@@ -92,6 +92,7 @@
     "scripts/e2e/guardian_35_route_matching.py",
     "scripts/e2e/guardian_36_gl_readiness.py",
     "scripts/e2e/guardian_42_users_role_scope_permissions.py",
+    "scripts/e2e/guardian_43_users_password_initial.py",
     "scripts/e2e/guardian_45_users_mobile_actions.py",
     "scripts/e2e/guardian_49_users_backend_n1.py",
     "backend/integration_tests/test_cors_and_hosts.py",

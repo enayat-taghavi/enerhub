@@ -211,6 +211,22 @@
   - `doc/raw_api_dump.json` (خروجی حساب شخصی یک اپ دیگر) و دو فایل مرجع موقت کاروران وارد git نشدند.
 - **یافته‌ها برای ب۳:** ۱۸ فایل آزمون وابسته به ماژول‌های حذفی همه در `backend/integration_tests` هستند (فهرست در `scratch/logs/b_core_refs.txt`)؛ در فرانت فقط `src/app/app.legacy-redirects.spec.ts` و `installed-modules.ts`؛ ارجاع‌های پیکربندی در `tsconfig.json`، `tsconfig.spec.json`، `tsconfig.companies.spec.json`، `package.json`، `tools/dom-verify.js`، `.importlinter` و `pyproject.toml`.
 
-**قدم بعد (دقیق):** ب۳ (حذف آن ۱۸ فایل و آزمون فرانت، بازسازی `installed-modules.ts`، پاک‌سازی ارجاع‌های پیکربندی و فهرست مجاز نگهبان‌ها) ← ب۴ (`new_module.py --code energy`) ← ب۵ (`.env`، پورت‌ها، `branding.ts`) ← ب۶ و ب۷ (`core-sync.json`، فهرست تفاوت با هسته، مخزن خصوصی `enerhub` در GitHub، اسکریپت `scripts/core_sync`) ← ب۸ (قوانین و بازبین‌ها؛ از جمله برداشتن `model` از `.claude/settings.json` و کوچک کردن `settings.local.json`) ← معیار پذیرش مرحله ب.
+**ادامه‌ی مرحله ب (شب ۱۶ نوامبر ۲۰۲۶):**
+
+- **ب۳.** ۳۸ فایل آزمون بک‌اند کنار رفت (نه ۱۸): ۱۸ فایل اولیه، ۱۷ آزمون چت که به پایه‌ی آزمون مبتنی بر انبار (`communications/base.py`) وابسته بودند، و ۳ آزمون دیگر (`test_cors_and_hosts` مخصوص دامنه‌های comanager، `test_module_spec_auth_fields`، `test_report_entities_registry`). یک آزمون فرانت و ابزار `dom-verify` هم حذف شد. فهرست کامل در `removed_here` فایل `config/core-sync.json`.
+- **نگهبان‌ها.** ۲۲ نگهبان ماند (۲۹ و ۳۳، ۳۴، ۳۷ تا ۴۱، ۴۴، ۴۶ تا ۴۸، ۵۱ تا ۶۰). حذف شد: فاز ۱ تا ۵، ۳۰، ۳۱، ۳۵، ۳۶، ۴۲، ۴۳، ۴۵، ۴۹، شمارش و سرستون (وابسته به انبار و حسابداری یا کهنه نسبت به هسته). `.importlinter` برای ماژول انرژی بازنویسی و `pyproject.toml` حذف شد. مبنای نگهبان‌های ۲۹، ۵۷ و ۵۸ روی همین درخت ثبت شد.
+- **ب۴.** ماژول `energy` با `new_module.py` ساخته شد. ایراد هسته: `new_module.py` نیم‌فاصله را در عنوان فارسی نمی‌پذیرد؛ عنوان پس از ساخت اصلاح شد.
+- **ب۵.** `backend/.env` (بیرون از git؛ الگو: `backend/env.example`)، پایگاه داده‌ی `enerhub_db`، پورت‌های ۸۱۰۰/۴۴۰۰/۴۵۰۰، نام سامانه «سامانه بهینه‌سازی مصرف گاز» و نام کوتاه «انرهاب» در `branding.ts`، `index.html` و `manifest.webmanifest`.
+- **ب۶.** مخزن خصوصی `enayat-taghavi/enerhub` در GitHub ساخته و push شد. `config/core-sync.json` نسخه‌ی مبدأ، مسیرهای هسته، مسیرهای حذف‌شده و فهرست «تفاوت با هسته» را دارد.
+- **ب۷.** `scripts/core_sync/core_sync.py` (`status` و `apply`): روی برخورد با فهرست تفاوت‌ها، تغییر ثبت‌نشده یا تغییر commitنشده متوقف می‌شود. `status` نسبت به سر فعلی comanager (`b06b70e3`) آزموده شد: ۴ فایل هسته آماده‌ی آوردن، بدون برخورد؛ هنوز اعمال نشده است.
+- **ب۸.** `CLAUDE.md` (بخش «Repository facts»)، سه بازبین، مهارت‌ها و `AGENTS.md` با زیرعامل به‌روز شد؛ بازبین تازه‌ی `security-reviewer`؛ `scripts/dev/dev-manager.bat`؛ `.claude/launch.json` با پورت‌های تازه؛ کلید `model` از `.claude/settings.json` برداشته و `settings.local.json` کوچک شد.
+
+**ایرادهای هسته که باید در comanager رفع شوند (اینجا دست نخوردند):**
+
+1. نگهبان ۵۹: یک `window.confirm` در `chat-drawer.component.ts`؛ در خود comanager هم قرمز است.
+2. نگهبان ۵۵: افزایش عرض ثابت در نوار تب؛ در خود comanager هم قرمز است.
+3. `new_module.py` نیم‌فاصله را رد می‌کند.
+4. متن ثابت در هسته به‌جای `BRANDING`: عنوان صفحه‌ی انتخاب سامانه («سامانه مدیریت جامع یکپارچه») و «نسخه ۱.۰ · شیراز» در پوسته.
+5. `requirements.lock` فقط روی لینوکس نصب می‌شود؛ روی ویندوز از `requirements.txt` نصب شد.
 
 </div>

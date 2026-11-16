@@ -5,6 +5,8 @@ from urllib.parse import parse_qs
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
 from platform_core.registry import normalize_ws_app_scope
+# چرخهٔ احراز هویت مشترک سوکت‌ها (توکن در پیام اول)؛ همان که چت و کامنت دارند
+from communications.consumers import WsAuthLifecycleMixin
 
 logger = logging.getLogger(__name__)
 
@@ -15,9 +17,18 @@ WS_ACTIVE_CHECK_INTERVAL_SECONDS = 60
 WS_CLOSE_AUTH = 4003
 # رویدادهایی که دامنهٔ شرکت‌های همین اتصال را دوباره حساب می‌کنند (اگر به همین کاربر مربوط باشند)
 ACCESS_REFRESH_EVENTS = ('permissions_updated', 'sync_changed')
+# اتصال ناشناس (بی‌توکن، کلاینت قدیمی) فقط این نوع رویدادها را می‌گیرد؛ هیچ رویداد دارای دادهٔ سند یا انبار
+ANONYMOUS_EVENT_TYPES = ('system_broadcast',)
 
-class NotificationConsumer(AsyncWebsocketConsumer):
+class NotificationConsumer(WsAuthLifecycleMixin, AsyncWebsocketConsumer):
+    """
+    سوکت اعلان‌ها. برنامه با JWT وارد می‌شود و کوکی نشست جنگو ندارد، پس کاربر با پیام اول
+    `{type: 'authenticate', token}` شناخته می‌شود و فقط پس از آن عضو کانال شرکت‌ها، کانال شخصی و کانال
+    مدیران کل می‌شود. اتصال بی‌توکن (کلاینت قدیمی) باز می‌ماند ولی فقط رویداد سراسریِ بی‌شرکت می‌گیرد.
+    """
+
     async def connect(self):
+        self._init_auth_state()
         self.group_name = 'global_notifications'
         self.app_group_name = None
         self.client_tab_id = None
@@ -49,30 +60,57 @@ class NotificationConsumer(AsyncWebsocketConsumer):
                     self.app_group_name,
                     self.channel_name
                 )
-            # ۳. عضویت در کانال‌های تفکیک‌شده شرکتی (Tenant Isolation)
-            user = self.scope.get('user')
-            if user and user.is_authenticated:
-                self.allowed_company_ids = await self.get_user_allowed_companies(user)
-                for cid in self.allowed_company_ids:
-                    await self.channel_layer.group_add(
-                        f'company_{cid}_notifications',
-                        self.channel_name
-                    )
-                # ۴. عضویت در کانال اختصاصی کاربر (User Private Channel)
-                self.user_group_name = f'user_{user.id}'
-                await self.channel_layer.group_add(
-                    self.user_group_name,
-                    self.channel_name
-                )
-                # ۵. کانال مدیران کل سامانه: رویداد شرکت تازه‌ساخته که هنوز کسی عضو کانال شرکتی‌اش نیست
-                if getattr(user, 'is_superuser', False):
-                    self.superuser_group_name = SUPERUSER_GROUP
-                    await self.channel_layer.group_add(SUPERUSER_GROUP, self.channel_name)
+            # ۳. کاربر نشست جنگو (مثلاً پنل ادمین در همین مرورگر)؛ کاربر برنامه با پیام authenticate می‌آید
+            scope_user = self.scope.get('user')
+            if scope_user is not None and getattr(scope_user, 'is_authenticated', False):
+                await self._join_user_groups(scope_user)
 
             await self.accept()
         except Exception as e:
             logger.error(f"[NotificationConsumer] Connection error: {e}")
             await self.close()
+
+    async def _join_user_groups(self, user):
+        """عضویت در کانال شرکت‌های مجاز، کانال شخصی و (برای مدیر کل) کانال مدیران کل."""
+        self.user = user
+        self._last_active_check = time.monotonic()
+        # ۱. کانال‌های تفکیک‌شده شرکتی (Tenant Isolation)
+        self.allowed_company_ids = await self.get_user_allowed_companies(user)
+        for cid in self.allowed_company_ids:
+            await self.channel_layer.group_add(f'company_{cid}_notifications', self.channel_name)
+        # ۲. کانال اختصاصی کاربر (User Private Channel)
+        self.user_group_name = f'user_{user.id}'
+        await self.channel_layer.group_add(self.user_group_name, self.channel_name)
+        # ۳. کانال مدیران کل سامانه: رویداد شرکت تازه‌ساخته که هنوز کسی عضو کانال شرکتی‌اش نیست
+        if getattr(user, 'is_superuser', False):
+            self.superuser_group_name = SUPERUSER_GROUP
+            await self.channel_layer.group_add(SUPERUSER_GROUP, self.channel_name)
+
+    async def _leave_user_groups(self):
+        """خروج از همهٔ کانال‌های وابسته به کاربر (شخصی، مدیران کل، شرکت‌ها)."""
+        groups = [getattr(self, 'user_group_name', None), getattr(self, 'superuser_group_name', None)]
+        groups += [f'company_{cid}_notifications' for cid in getattr(self, 'allowed_company_ids', None) or []]
+        self.user_group_name = None
+        self.superuser_group_name = None
+        self.allowed_company_ids = []
+        for group in groups:
+            if not group:
+                continue
+            try:
+                await self.channel_layer.group_discard(group, self.channel_name)
+            except Exception:
+                pass
+
+    async def _setup_authenticated_session(self, user, send_ack=True):
+        """
+        پس از پذیرش توکن (WsAuthLifecycleMixin): کانال‌های کاربر پیشین (نشست جنگو) کنار می‌رود
+        و کانال‌های همین کاربر می‌آید، تا دو هویت روی یک اتصال جمع نشود.
+        """
+        await self._leave_user_groups()
+        await self._join_user_groups(user)
+        self.is_authenticated = True
+        if send_ack:
+            await self.send(text_data=json.dumps({'type': 'authenticated', 'user_id': user.id}))
 
     async def disconnect(self, close_code):
         try:
@@ -85,27 +123,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
                     self.app_group_name,
                     self.channel_name
                 )
-            if getattr(self, 'user_group_name', None):
-                try:
-                    await self.channel_layer.group_discard(
-                        self.user_group_name,
-                        self.channel_name
-                    )
-                except Exception:
-                    pass
-            if getattr(self, 'superuser_group_name', None):
-                try:
-                    await self.channel_layer.group_discard(self.superuser_group_name, self.channel_name)
-                except Exception:
-                    pass
-            for cid in getattr(self, 'allowed_company_ids', []):
-                try:
-                    await self.channel_layer.group_discard(
-                        f'company_{cid}_notifications',
-                        self.channel_name
-                    )
-                except Exception:
-                    pass
+            await self._leave_user_groups()
         except Exception as e:
             logger.warning(f"[NotificationConsumer] Disconnect discard error: {e}")
 
@@ -118,7 +136,9 @@ class NotificationConsumer(AsyncWebsocketConsumer):
         try:
             payload = json.loads(text_data)
             msg_type = payload.get('type')
-            if msg_type == 'ping':
+            if msg_type == 'authenticate':
+                await self._handle_authenticate(payload)
+            elif msg_type == 'ping':
                 # گام ۹: هر ۶۰ ثانیه کاربر هنوز فعال است و دامنهٔ شرکت‌ها تازه است (رویداد دسترسی گم‌شده هم جبران می‌شود)
                 if not await self._session_still_valid():
                     return
@@ -186,11 +206,26 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             logger.warning(f"[NotificationConsumer] Receive error: {e}")
 
     def _scope_user(self):
-        user = self.scope.get('user')
+        """کاربر این اتصال: کاربر توکن (یا نشست جنگو) که در _join_user_groups نشسته؛ وگرنه کاربر scope."""
+        user = getattr(self, 'user', None) or self.scope.get('user')
         return user if user is not None and getattr(user, 'is_authenticated', False) else None
 
+    def _company_allowed(self, company_id):
+        allowed = getattr(self, 'allowed_company_ids', None) or []
+        try:
+            return int(company_id) in {int(c) for c in allowed}
+        except (TypeError, ValueError):
+            return company_id in allowed
+
     async def _session_still_valid(self):
-        """روی ping، حداکثر هر ۶۰ ثانیه: کاربر غیرفعال‌شده بیرون می‌رود و دامنهٔ شرکت‌ها دوباره حساب می‌شود."""
+        """
+        توکن منقضی اتصال را می‌بندد (کلاینت با توکن تازه دوباره وصل می‌شود). روی ping، حداکثر هر ۶۰ ثانیه:
+        کاربر غیرفعال‌شده بیرون می‌رود و دامنهٔ شرکت‌ها دوباره حساب می‌شود.
+        """
+        token_exp = getattr(self, 'token_exp', None)
+        if token_exp is not None and time.time() >= token_exp:
+            await self.close(code=WS_CLOSE_AUTH)
+            return False
         user = self._scope_user()
         if user is None:
             return True
@@ -199,6 +234,10 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             return True
         self._last_active_check = now
         if not await self.user_is_active(user.id):
+            await self.close(code=WS_CLOSE_AUTH)
+            return False
+        # مدیر کلی که این سمت را از دست داده: اتصال بسته می‌شود تا با دسترسی تازه دوباره وصل شود
+        if getattr(user, 'is_superuser', False) and not await self.user_is_superuser(user.id):
             await self.close(code=WS_CLOSE_AUTH)
             return False
         await self.refresh_company_groups()
@@ -234,6 +273,11 @@ class NotificationConsumer(AsyncWebsocketConsumer):
     def user_is_active(self, user_id):
         from django.contrib.auth import get_user_model
         return get_user_model().objects.filter(id=user_id, is_active=True).exists()
+
+    @database_sync_to_async
+    def user_is_superuser(self, user_id):
+        from django.contrib.auth import get_user_model
+        return get_user_model().objects.filter(id=user_id, is_active=True, is_superuser=True).exists()
 
     @database_sync_to_async
     def get_user_allowed_companies(self, user):
@@ -295,10 +339,14 @@ class NotificationConsumer(AsyncWebsocketConsumer):
                 return
 
             # ایزولاسیون قلمرو شرکت: جلوگیری از نشت داده‌های شرکت‌های دیگر به کلاینت
+            # اتصال ناشناس (بی‌توکن) فقط رویدادهای فهرست مجاز را می‌گیرد و هیچ رویداد دارای شرکت،
+            # حتی اگر از کانال عمومی آمده باشد
             event_company_id = event.get('company_id')
-            user = self.scope.get('user')
-            if event_company_id is not None and user and user.is_authenticated and not getattr(user, 'is_superuser', False):
-                if event_company_id not in getattr(self, 'allowed_company_ids', []):
+            user = self._scope_user()
+            if user is None and event.get('type_str') not in ANONYMOUS_EVENT_TYPES:
+                return
+            if event_company_id is not None and not (user is not None and getattr(user, 'is_superuser', False)):
+                if user is None or not self._company_allowed(event_company_id):
                     return
 
             message = event.get('message', '')
@@ -308,6 +356,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
                 'message': message,
                 'type': type_str,
                 'event': type_str,
+                'type_str': type_str,  # صفحه‌هایی که همین نام را می‌خوانند (ساختار سازمانی، طرف‌حساب)
             }
             for k in (
                 'warehouse_id', 'company_id', 'task_id', 'task', 'log', 'log_id',
@@ -323,6 +372,8 @@ class NotificationConsumer(AsyncWebsocketConsumer):
                 'url',  # آدرس اعلان (طرح ۲.۴، ص۵)
                 'doc_type', 'doc_id', 'status',  # رویداد عمومی «سند تغییر کرد» (ص۶ طرح ۲.۵)
                 'seq', 'access',  # sync_changed (گام ۹ طرح آفلاین‌محور)
+                # جزئیات ردیف (دلیل رد، عنوان شغل، تاریخ‌ها و…) عمداً فرستاده نمی‌شود: همهٔ اعضای کانال شرکت
+                # رویداد را می‌گیرند، نه فقط دارندگان مجوز همان بخش؛ صفحه جزئیات را با API دامنه‌دار دوباره می‌خواند
             ):
                 if k in event:
                     out_data[k] = event[k]

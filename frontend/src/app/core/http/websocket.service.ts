@@ -120,19 +120,32 @@ export class WebSocketService implements OnDestroy {
   }
 
   private isDestroyed = false;
+  /** این اتصال پس از یک اتصال موفق پیشین باز شده و هنوز پاسخ احراز هویتش نرسیده است */
+  private reconnectAwaitingAuth = false;
   /** اتصال پایدار مشترک (گام ۹): عقب‌نشینی، مهلت pong و اتصال فوری با برگشت شبکه یا برنامه */
   private readonly socket = new ReliableSocket({
     logTag: 'WebSocket',
     url: () => wsUrl(`/ws/notifications/?app=${encodeURIComponent(this.activeApp())}&tab_id=${encodeURIComponent(this.tabId)}`),
     shouldReconnect: () => !this.isDestroyed,
-    onOpen: (_ws, reconnect) => {
+    onOpen: (ws, reconnect) => {
       this.connected$.next(true);
+      this.reconnectAwaitingAuth = reconnect;
+      // پیام اول: توکن در بدنه (نه در نشانی). سرور فقط پس از آن کانال شرکت‌ها و کانال شخصی را وصل می‌کند
+      this.authenticateSocket(ws);
       if (reconnect) this.reconnected$.next();
       this.switchAppChannel(this.activeApp());
     },
     onClose: () => this.connected$.next(false),
     onMessage: (data) => this.handleMessage(data),
   });
+
+  private authenticateSocket(ws: WebSocket): void {
+    const token = this.auth?.getAccessToken?.();
+    if (!token || !ws || ws.readyState !== WebSocket.OPEN) return;
+    try {
+      ws.send(JSON.stringify({ type: 'authenticate', token }));
+    } catch {}
+  }
 
   constructor(private auth: AuthService, private toast: ToastService) {
     this.setupBrowserLifecycleListeners();
@@ -198,6 +211,17 @@ export class WebSocketService implements OnDestroy {
   }
 
   private handleMessage(data: any): void {
+    // پیام‌های چرخهٔ احراز هویت سوکت به صفحه‌ها نمی‌روند و اعلان هم نمی‌شوند
+    if (data?.type === 'authenticated') {
+      // کانال‌های شرکت تازه وصل شده‌اند: هر رویدادی که در زمان قطعی افتاده با یک بازخوانی جبران می‌شود
+      if (this.reconnectAwaitingAuth) this.reconnected$.next();
+      this.reconnectAwaitingAuth = false;
+      return;
+    }
+    if (data?.type === 'error' && typeof data.code === 'number') {
+      console.warn('[WebSocket] auth error', data.code);
+      return;
+    }
     this.notifications$.next(data);
 
     // نمایش اعلان‌های سیستم در Toast (صرفاً برای رویدادهای کاربری و پیام‌های معتبر، نه لاگ‌های پس‌زمینه و ممیزی)

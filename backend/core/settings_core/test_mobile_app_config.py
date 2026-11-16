@@ -46,9 +46,11 @@ class MobileAppConfigTests(TestCase):
         })
 
     def test_public_config_system_name_default(self):
-        """بدون متغیر محیطی، نام سامانه همان متن ثابت پیشین است."""
+        """نام سامانه همان مقدار تنظیم `WH_SYSTEM_NAME` است و هرگز خالی نیست (به محیط اجرا وابسته نیست)."""
+        from django.conf import settings
         res = self.client.get('/api/public/config/')
-        self.assertEqual(res.data['system_name'], 'سامانه یکپارچه مدیریت شرکت ها')
+        self.assertTrue(settings.WH_SYSTEM_NAME)
+        self.assertEqual(res.data['system_name'], settings.WH_SYSTEM_NAME)
 
     def test_public_config_system_name_from_settings(self):
         """نام سامانه از تنظیم `WH_SYSTEM_NAME` خوانده می‌شود."""

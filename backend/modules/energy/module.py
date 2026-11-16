@@ -1,0 +1,51 @@
+"""
+مشخصات ماژول بهینه‌سازی مصرف گاز (energy) — مانیفست رسمی ماژول بک‌اند
+"""
+from platform_core.registry import ModuleSpec
+
+ENERGY_SPEC = ModuleSpec(
+    code='energy',
+    title_fa='بهینه‌سازی مصرف گاز',
+    django_apps=('energy.apps.EnergyConfig',),
+    api_prefixes=('api/energy/',),
+    permission_markers=(
+        'accounts.view_sys_energy',
+    ),
+    roles=('operator', 'supervisor', 'manager'),
+    url_includes=(
+        ('api/energy/', 'energy.urls'),
+    ),
+    audit_modules=(
+        ('energy', 'بهینه‌سازی مصرف گاز'),
+    ),
+)
+
+MODULE_SPEC = ENERGY_SPEC
+SPEC = ENERGY_SPEC
+
+# مجوزهای سفارشی این ماژول روی accounts.CustomUser در قالب اعلام طرح ۲.۲ (ت۱، ت۲، ت۳، ت۶).
+# هسته ردیف‌های Permission ماژول نصب‌شده را در post_migrate می‌سازد (فقط ایجاد، هرگز حذف) و فهرست کامل،
+# دسته‌ها و بسته‌های پیش‌فرض نقش‌ها را از همین اعلام به فرانت می‌دهد؛ فرانت ماژول قالب جدید
+# permissionGroup، shortPermissionNames و rolePresets ندارد (نگهبان ۵۷ / module_coupling_scan می‌سنجد).
+
+# دسته‌ها (اختیاری): menu کلید مبهمی است که فرانت به آیتم منوی همین ماژول نگاشت می‌کند، یا None.
+ENERGY_PERMISSION_CATEGORIES = (
+    {'key': 'main', 'label_fa': 'بهینه‌سازی مصرف گاز', 'order': 10, 'menu': None},
+)
+
+PERMISSION_CATEGORIES = ENERGY_PERMISSION_CATEGORIES
+
+# هر مجوز:
+#   scope='section': «کجا» فقط از انتساب کاربر به شرکت/پروژه/بخش می‌آید (ق۶)؛ بررسی با
+#     accounts.scoped_permissions.can(user, code, section) / sections_where() / section_q()، نه has_perm سراسری (نگهبان ۵۸).
+#     defaults: کلید نقش‌های انتساب (section_roles) که این مجوز در بستهٔ پیش‌فرض آن‌هاست.
+#   scope='system' (پیش‌فرض): مجوز سامانه‌ای، فقط از نقش سامانه‌ای یا تیک مستقیم؛ defaults ندارد.
+#   قالب قدیم ('code', 'نام') همچنان پذیرفته است و سامانه‌ای حساب می‌شود.
+ENERGY_PERMISSIONS = (
+    {'code': 'view_sys_energy', 'label_fa': 'بهینه‌سازی مصرف گاز', 'category': 'main',
+     'scope': 'section', 'defaults': ('energy_member',)},
+    {'code': 'manage_energy_settings', 'label_fa': 'تنظیمات بهینه‌سازی مصرف گاز', 'category': 'main',
+     'scope': 'system'},
+)
+
+PERMISSIONS = ENERGY_PERMISSIONS

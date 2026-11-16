@@ -1,0 +1,37 @@
+from django.apps import AppConfig
+
+# نقش‌های انتساب به بخش که این ماژول به هسته اعلام می‌کند (contribute('section_roles', ...)): (کلید، برچسب، رتبه).
+# رتبه بالاترین نقش کاربر در یک بخش را تعیین می‌کند. کلیدی که ماژول دیگری هم اعلام کرده باید همان برچسب و رتبه را
+# داشته باشد (وگرنه ValueError)؛ کلید نقش حداکثر ۳۰ نویسه است. defaults مجوزهای بخشی module.py به این کلیدها اشاره می‌کند.
+SECTION_ROLES = (
+    ('energy_member', 'عضو بهینه‌سازی مصرف گاز', 10),
+)
+
+
+class EnergyConfig(AppConfig):
+    default_auto_field = 'django.db.models.BigAutoField'
+    name = 'energy'
+    verbose_name = 'بهینه‌سازی مصرف گاز'
+
+    def ready(self):
+        # ثبت خودکار ماژول در رجیستری قابلیت‌های پلتفرم هسته (platform_core)
+        from platform_core.registry import register_module
+        from platform_core.module_catalog import MODULE_CATALOG
+        if 'energy' in MODULE_CATALOG:
+            register_module(MODULE_CATALOG['energy'])
+        from platform_core.registry import contribute
+        contribute('section_roles', SECTION_ROLES)
+
+        # نمونهٔ اعلام گردش کار روی موتور هسته (طرح ۲.۳؛ نمونهٔ کامل: personnel/workflows.py حسابداری).
+        # هسته مرحله، دریافت‌کننده (نقش انتساب + مجوز بخشی مرحله)، سابقه و «کارهای من» را نگه می‌دارد؛
+        # ماژول وضعیت سند خودش را در on_state_change به‌روز می‌کند.
+        # from workflow.registry import APPROVE, StepSpec, WorkflowSpec
+        # from .models import SampleDocument
+        # contribute('workflows', WorkflowSpec(
+        #     key='energy_doc', version=1, entity_kind='energy_doc', title_fa='سند بهینه‌سازی مصرف گاز',
+        #     steps=(StepSpec('member_ok', 'تأیید عضو', 'energy_member', '<مجوز بخشی module.py>', APPROVE),),
+        #     on_state_change=lambda doc, state, instance: None,
+        #     summary=lambda doc: {'title': str(doc)},
+        #     route='/app/energy/docs/{id}',
+        # ))
+        # contribute('entity_resolver:energy_doc', lambda pk: SampleDocument.objects.filter(pk=pk).first())

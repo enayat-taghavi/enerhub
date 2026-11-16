@@ -1,6 +1,6 @@
 # Project rules — Enerhub (gas consumption optimization)
 
-Rules agreed with the user on 16 Nov 2026, after reviewing the rules of the previous project (`E:\comanager`). Items marked "set at repo creation" get their exact paths, ports and commands when the repository is built.
+Rules agreed with the user on 16 Nov 2026, after reviewing the rules of the previous project (`E:\comanager`). Exact paths, ports and commands are in "Repository facts" below.
 
 **Language:** always reply to the user in fluent Persian; English only for file names, paths, commands and code. Reports are in very simple language and short: results, not technical detail. All user-facing UI text in the app is Persian.
 
@@ -53,7 +53,7 @@ The names differ from comanager, where `app` was the test environment. Here:
 3. **Enrolment is not limited to our list.** Any gas subscription number may be registered, by staff or by the subscriber. The imported target list is for targeting and coverage reporting only. Protection against abuse comes from mobile verification and request limits, never from a list check.
 4. **Modular from day one.** All energy code lives in its own module (`module.py` on the backend, `module.ts` on the frontend). Core never names a module; module-specific behaviour goes through the platform registry and extension points, never through a branch in core.
 5. **No duplicated code.** Before writing a component, service, utility or style, look for an existing shared one and use it. Logic needed in two places is written once in a shared place. Staff panel and subscriber portal share services and API clients even though they look different.
-6. **Core stays in step with comanager, one way.** Core fixes are made in comanager and brought here periodically. A core file is changed here only when unavoidable, and each such change is recorded in a "difference from core" list (set at repo creation) so the next update does not lose it.
+6. **Core stays in step with comanager, one way.** Core fixes are made in comanager and brought here periodically. A core file is changed here only when unavoidable, and each such change is recorded in the "difference from core" list (`differences` in `config/core-sync.json`) so the next update does not lose it. Updates come only through `python scripts/core_sync/core_sync.py status|apply`, which stops on any conflict with that list.
 7. **Subscribers are not core users.** Subscriber accounts have their own table, token and API prefix. They never appear in the staff user list or chat contacts. The comanager decisions "chat contacts returns all active users" and "no global rate limit for signed-in users" apply to staff only.
 8. **Secrets.** `.env` files, the Karvar password, SMS panel keys and `deploy_config.json` are never read into chat, logged or committed. The Karvar credentials are stored encrypted on the server and never reach the browser.
 
@@ -68,9 +68,9 @@ User decision (16 Nov 2026): the only restriction is that real subscriber data n
 - **Security reviewer.** A `security-reviewer` runs once per step on the step's diff when it touches public endpoints, SMS login, subscriber accounts or the Karvar integration.
 - **Release note.** Every release to production has a short Persian note of what changed, kept for the supervisor's notice and for updating the escrowed source code (contract article 13).
 
-## Quality tools (brought from comanager, set at repo creation)
+## Quality tools (brought from comanager)
 
-- **Guardians:** the general core guardians (module independence from core, shared icon registry, template change integrity, scoped permissions, no browser dialogs, deploy safety). Warehouse- and accounting-specific guardians are dropped.
+- **Guardians:** `python scripts/e2e/guardian_all.py` runs all of them: 29 (`guardian_modularization.py`, import contracts in `.importlinter`) and every `guardian_NN_*.py` (module independence from core, front module fence, shared icon registry, template change integrity, scoped permissions, no browser dialogs, deploy safety, superuser write fence, users page, offline and bundle isolation). Warehouse- and accounting-specific guardians were dropped. Guardians 55 and 59 fail on a core finding that also fails in comanager; the fix is made there and arrives with a core sync.
 - **Reviewers,** each once per step on that step's diff, before commit: `data-loss-reviewer` (offline queue, migrations, deletes, service worker), `tenant-scope-reviewer` (views, serializers, querysets, permissions, reports), `ui-reviewer` (templates, styles, components), and the new `security-reviewer`.
 - **Skills:** `design-system`, `safe-migration`, `systematic-debugging`, `verification-before-completion`; each invoked at most once per session.
 - **Hook guard:** blocks Persian text search in Bash (use the Grep tool), `sleep` longer than 15 seconds and unchecked `migrate`; warns when the conversation grows large.
@@ -107,4 +107,15 @@ Internal technical names inherited from comanager (`WH_MODULES`, `dist/warehouse
 
 - Which SMS panel provider, and its account: at stage ه Claude compares the options and guides the user to a choice.
 - The Iran server details (stage ز) and the user's own subscription number for the real Karvar test (stages ج and ه): ask the user when each is needed, not before.
-- Exact module code, ports, database name and the test release steps: set at repo creation.
+- The test release steps (tunnel, both test addresses): set at stage و.
+
+## Repository facts
+
+- **Source of the core:** `E:\comanager`; the last synced commit is `source_commit` in `config/core-sync.json`, which also lists the core paths, the paths removed here on purpose and the differences from core.
+- **Module:** code `energy`, title «بهینه‌سازی مصرف گاز». Backend `backend/modules/energy` (app `energy`, API `api/energy/`; app `energy_portal`, API `api/portal/`, comes at stage ه). Frontend `frontend/src/app/modules/energy`. Installed profile: `WH_MODULES=energy`.
+- **Ports on this machine:** backend 8100; staff panel 4400 (built, `node server.js` with `WH_FRONT_PORT=4400` and `WH_BACKEND_URL=http://127.0.0.1:8100`) and 4500 (dev); subscriber portal 4600 (built) and 4700 (dev). comanager keeps 8000, 4200 and 4300.
+- **Database:** PostgreSQL `enerhub_db`, test database `test_enerhub_db`, set in `backend/.env` (template: `backend/env.example`).
+- **Backend commands** (in `backend/`): `./venv/Scripts/python.exe manage.py check`; tests by app label, `./venv/Scripts/python.exe manage.py test <app> ...` (a bare `manage.py test` only finds `config` and `integration_tests`). On Windows the venv is installed from `requirements.txt`; `requirements.lock` is for the Linux server.
+- **Frontend build** (in `frontend/`): `node tools/build-for-modules.js --modules=energy --delete-output-path=false`. Install with `PUPPETEER_SKIP_DOWNLOAD=1 npm ci`.
+- **Running:** `scripts/dev/dev-manager.bat` for people; `.claude/launch.json` (`backend-daphne-8100`, `panel-built-4400`, `panel-dev-4500`) for Claude's preview.
+- **Local dev admin:** user `admin`; its generated password is in `scratch/dev_admin.txt` (outside git).

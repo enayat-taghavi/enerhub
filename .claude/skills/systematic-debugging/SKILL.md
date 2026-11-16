@@ -10,13 +10,14 @@ description: Systematic debugging. Whenever you encounter an error, bug, unexpec
 - This rule holds even when there is a rush or the problem seems simple.
 
 ## Step zero: which layer is the error from?
-Every request's path: browser (Service Worker and offline queue) → Cloudflare Tunnel → express on port 4200 → daphne on port 8000 → Postgres. All of these run on this same machine, i.e. the `app.farsalish.ir` test/staging environment (no real users; production is `soft.farsalish.ir`).
+Every request's path: browser (Service Worker and offline queue) → Cloudflare Tunnel → express (`node server.js`) on port 4400 (staff panel, `test-panel.enerhub.ir`) or 4600 (subscriber portal, `test.enerhub.ir`, once it exists) → daphne on port 8100 → Postgres (`enerhub_db`). All of these run on this same machine, i.e. the Enerhub test environment (no real users; Karvar simulator). Production is the Iran server (`app.enerhub.ir`, `panel.enerhub.ir`), direct DNS without Cloudflare. The comanager stack runs beside it on its own ports (8000, 4200); do not confuse them.
 - **520 to 530, and 502 to 504:** the origin is unreachable and it is not a Django bug. Check these:
-  - `netstat -ano | grep -E ":(8000|4200) .*LISTENING"`
+  - `netstat -ano | grep -E ":(8100|4400|4600) .*LISTENING"`
   - `tasklist //FI "IMAGENAME eq cloudflared.exe"`
-  - `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/api/public/config/`
+  - `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8100/api/public/config/`
 - **500 from Django:** DEBUG is off and the error page shows no details. The traceback is saved in `backend/logs/django-errors.log`; read it with the Read tool. If it is not there, obtain it via "Safe reproduction" (below).
-- **4xx:** read the full response body; the cause is usually validation, permissions, or company and warehouse scope.
+- **4xx:** read the full response body; the cause is usually validation, permissions, company or section scope, a request limit (429), or the wrong token type (staff vs. subscriber).
+- **Karvar errors:** the test environment and tests use the Karvar simulator. Never reproduce a Karvar problem with a real `submit-key`, `verify-otp` or `resend-otp` call (each texts a real subscriber and locks the subscription for three days); a real `login` or `key-list` call only when the user asks for it.
 - **Only in the browser or in offline mode:** check the Dexie queue, the Service Worker (`ngsw`) and the `isServerUnreachable()` logic.
 
 ## Phase 1: Investigate the cause
@@ -44,11 +45,11 @@ Every request's path: browser (Service Worker and offline queue) → Cloudflare 
 4. If three fixes in a row fail, stop. The problem is probably in the architecture; raise it with the user.
 
 ## Safe reproduction
-The local database is the `app` test/staging database; it has no real users, but its data is still never deleted.
-- Any reproduction that writes to the database must run inside `transaction.atomic()` with `transaction.set_rollback(True)` (like guardian 43). Do not create any persistent test data.
+The local database is the Enerhub test database (`enerhub_db`); it has no real users, but its data is still never deleted.
+- Any reproduction that writes to the database must run inside `transaction.atomic()` with `transaction.set_rollback(True)`. Do not create any persistent test data.
 - To get an endpoint's traceback, call it in `manage.py shell` with `rest_framework.test.APIClient` and `force_authenticate(user=...)`. Errors surface in that same shell. Send write requests inside a rollback transaction.
 - A fix that opens a path to data deletion or loss must be raised with the user before it is applied.
-- Search Persian text with the Grep tool, and do not read `.env`.
+- Search Persian text with the Grep tool, and do not read `.env`. Never log or print Karvar passwords, tokens or one-time codes while debugging.
 
 ## Red flags: stop and return to Phase 1
 - "I'll make a quick fix for now and investigate later."

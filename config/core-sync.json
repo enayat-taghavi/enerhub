@@ -1,0 +1,164 @@
+{
+  "_readme": "One-way core sync from comanager (CLAUDE.md hard rule 6). Used by scripts/core_sync/core_sync.py. source_commit is the comanager commit the core here was last synced to. differences is the 'difference from core' list: every core file changed here, with the reason; the sync stops when comanager changes one of them. removed_here are core paths deleted here on purpose; the sync skips them.",
+  "source_repo": "E:/comanager",
+  "source_commit": "95a43d9c",
+  "core_paths": [
+    ".gitattributes",
+    "deploy.ps1",
+    "run_tasks.bat",
+    "run_tasks.py",
+    "config/deploy",
+    "backend/.gitignore",
+    "backend/backend_paths.py",
+    "backend/manage.py",
+    "backend/requirements.txt",
+    "backend/requirements.lock",
+    "backend/config",
+    "backend/core",
+    "backend/integration_tests",
+    "frontend",
+    "scripts/automation",
+    "scripts/deploy",
+    "scripts/deploy_tests",
+    "scripts/e2e",
+    "scripts/module-template",
+    "scripts/new_module.py",
+    "scripts/remote-setup.sh",
+    "scripts/test_guard_hooks.py"
+  ],
+  "removed_here": [
+    "frontend/android",
+    "frontend/ios",
+    "frontend/src/app/modules/warehouse",
+    "frontend/src/app/modules/accounting",
+    "frontend/src/app/modules/letters",
+    "frontend/src/app/modules/showcase",
+    "frontend/src/app/app.legacy-redirects.spec.ts",
+    "frontend/tools/dom-verify.js",
+    "frontend/tools/dom-test-results.json",
+    "frontend/audit_report.json",
+    "frontend/audit_screenshots",
+    "frontend/comprehensive_audit_report.json",
+    "frontend/debug-browser.js",
+    "frontend/debug.js",
+    "frontend/test-*.js",
+    "frontend/test_browser_audit.js",
+    "frontend/tsconfig.letters.spec.json",
+    "frontend/tsconfig.treasury.spec.json",
+    "frontend/tsconfig.test21.spec.json",
+    "backend/integration_tests/test_audit_app_scope_characterization.py",
+    "backend/integration_tests/test_comment_target_models.py",
+    "backend/integration_tests/test_companies_cross_module.py",
+    "backend/integration_tests/test_company_extension_points.py",
+    "backend/integration_tests/test_company_scope_reports_import.py",
+    "backend/integration_tests/test_permission_aliases.py",
+    "backend/integration_tests/test_personnel_cross_module.py",
+    "backend/integration_tests/test_report_scope_handlers.py",
+    "backend/integration_tests/test_reports_integration.py",
+    "backend/integration_tests/test_user_company_multitenant.py",
+    "backend/integration_tests/test_user_warehouse_extension_calls.py",
+    "backend/integration_tests/test_vehicle_trip_actions_scope.py",
+    "backend/integration_tests/communications/base.py",
+    "backend/integration_tests/communications/test_access_rest.py",
+    "backend/integration_tests/communications/test_admin_security.py",
+    "backend/integration_tests/communications/test_attachments.py",
+    "backend/integration_tests/communications/test_c2_delete_for_me.py",
+    "backend/integration_tests/communications/test_c4_reminders.py",
+    "backend/integration_tests/communications/test_c6_chat_tasks.py",
+    "backend/integration_tests/communications/test_forward.py",
+    "backend/integration_tests/communications/test_groups.py",
+    "backend/integration_tests/communications/test_integrity.py",
+    "backend/integration_tests/communications/test_performance.py",
+    "backend/integration_tests/communications/test_phase8_delivery_and_bulk_delete.py",
+    "backend/integration_tests/communications/test_pinning.py",
+    "backend/integration_tests/communications/test_presence.py",
+    "backend/integration_tests/communications/test_reactions.py",
+    "backend/integration_tests/communications/test_settings_and_purge.py",
+    "backend/integration_tests/communications/test_stage2_hardening.py",
+    "backend/integration_tests/communications/test_stage4.py",
+    "backend/integration_tests/communications/test_stage5.py",
+    "backend/integration_tests/communications/test_stage5b.py",
+    "backend/integration_tests/communications/test_staged_upload_11c.py",
+    "backend/integration_tests/communications/test_ws_access.py",
+    "backend/integration_tests/communications/test_ws_comments.py",
+    "scripts/e2e/guardian_phase*.py",
+    "scripts/e2e/test_phase*.js",
+    "scripts/e2e/e2e_helper.js",
+    "scripts/e2e/zero_scroll_probe.js",
+    "scripts/e2e/guardian_count_tracking.py",
+    "scripts/e2e/guardian_header_harmonization.py",
+    "scripts/e2e/guardian_30_settings_core.py",
+    "scripts/e2e/guardian_31_install_profiles.py",
+    "scripts/e2e/guardian_35_route_matching.py",
+    "scripts/e2e/guardian_36_gl_readiness.py",
+    "scripts/e2e/guardian_42_users_role_scope_permissions.py",
+    "scripts/e2e/guardian_45_users_mobile_actions.py",
+    "scripts/e2e/guardian_49_users_backend_n1.py",
+    "backend/integration_tests/test_cors_and_hosts.py",
+    "backend/integration_tests/test_module_spec_auth_fields.py",
+    "backend/integration_tests/test_report_entities_registry.py"
+  ],
+  "differences": [
+    {
+      "path": "frontend/src/app/modules/installed-modules.ts",
+      "reason": "Generated file: lists only the energy module."
+    },
+    {
+      "path": "frontend/src/app/core/branding.ts",
+      "reason": "Enerhub system name and short name."
+    },
+    {
+      "path": "config/deploy/branding-presets.json",
+      "reason": "Enerhub system name choice for deploy.ps1."
+    },
+    {
+      "path": "frontend/proxy.conf.json",
+      "reason": "Dev proxy points to the Enerhub backend port 8100 instead of 8000."
+    },
+    {
+      "path": "frontend/package.json",
+      "reason": "Removed the build:accounting and build:warehouse scripts."
+    },
+    {
+      "path": "frontend/tsconfig.json",
+      "reason": "Removed the warehouse-ui and accounting-ui path aliases."
+    },
+    {
+      "path": "frontend/tsconfig.spec.json",
+      "reason": "Removed the exclude line of the accounting module."
+    },
+    {
+      "path": "frontend/tsconfig.companies.spec.json",
+      "reason": "Removed the accounting spec and the deleted legacy-redirects spec."
+    },
+    {
+      "path": "scripts/e2e/guardian_all.py",
+      "reason": "Phase 1-5 warehouse scenario guardians are not run here."
+    },
+    {
+      "path": "scripts/e2e/module_coupling_scan.py",
+      "reason": "Removed the allowlist row of an accounting development script."
+    },
+    {
+      "path": "scripts/e2e/modularization_baseline.json",
+      "reason": "Baseline measured on this repository's tree."
+    },
+    {
+      "path": "scripts/e2e/front_fence_baseline.json",
+      "reason": "Baseline measured on this repository's tree."
+    },
+    {
+      "path": "scripts/e2e/scoped_has_perm_baseline.json",
+      "reason": "Baseline measured on this repository's tree."
+    },
+    {
+      "path": "frontend/src/index.html",
+      "reason": "Enerhub page title and description (deploy.ps1 rewrites them for production)."
+    },
+    {
+      "path": "frontend/public/manifest.webmanifest",
+      "reason": "Enerhub app name, short name and description (deploy.ps1 rewrites them for production)."
+    }
+  ],
+  "not_core": "Project-owned and never synced: CLAUDE.md, .gitignore, .importlinter, .agentignore, .claude/, .agents/, config/core-sync.json, scripts/core_sync/, scripts/dev/, backend/modules/, backend/env.example, frontend/src/app/modules/energy/, Documents/, doc/, logo/."
+}

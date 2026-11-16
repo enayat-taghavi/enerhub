@@ -6,14 +6,13 @@
     "non_production_violations": 0,
     "composition_root_hardcoded_lines": 0,
     "core_module_app_refs": 0,
-    "core_module_literals": 65,
+    "core_module_literals": 51,
+    "cross_module_app_refs": 0,
     "contract:c1-layering": 0,
-    "contract:c2-accounting-independent-of-warehouse": 0,
-    "contract:c2-warehouse-independent-of-accounting": 0,
     "contract:c3-core-purity": 0
   },
   "lint_imports": {
-    "kept": 4,
+    "kept": 2,
     "broken": 0
   },
   "composition_root": {

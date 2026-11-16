@@ -1,13 +1,13 @@
 ---
 name: safe-migration
-description: Safety check for Django migrations before running migrate on this machine's database (`app` test/staging; the same migrations later run on `soft`'s real data). Whenever you want to run makemigrations or migrate, or a new file in */migrations/ is created or reviewed, run this skill first. Invoke at most once per session; re-invoke only if it is no longer in context.
+description: Safety check for Django migrations before running migrate on this machine's database (`enerhub_db`, the Enerhub test environment; the same migrations later run on the production server's real data). Whenever you want to run makemigrations or migrate, or a new file in */migrations/ is created or reviewed, run this skill first. Invoke at most once per session; re-invoke only if it is no longer in context.
 ---
 
 # Safe migration
 
-The local database (`warehouse_db` on 127.0.0.1:5432) is the `app.farsalish.ir` test/staging database with no real users. Its data is still never deleted, and every migration later runs on `soft.farsalish.ir`'s real data. Hard project rule: **no data may be lost.**
+The local database (PostgreSQL `enerhub_db`, set in `backend/.env`; never read or print that file) is the Enerhub test database behind `test.enerhub.ir` and `test-panel.enerhub.ir`, with no real users. Its data is still never deleted, and every migration later runs on the production server's real data (`app.enerhub.ir`, `panel.enerhub.ir`). Hard project rule: **no data may be lost.** Never edit or delete an applied migration; always add a new forward migration.
 
-All commands run in the `backend` folder.
+All commands run in the `backend` folder, with the installed module profile `WH_MODULES=energy`.
 
 ## 1. Models and migrations in sync
 ```bash
@@ -21,10 +21,10 @@ PYTHONUTF8=1 ./venv/Scripts/python.exe manage.py showmigrations --plan | grep -F
 ```
 Empty output means there is nothing to migrate and the work ends here.
 
-**Warning:** empty output sometimes lies. The `django_migrations` table has old records from before the squash (e.g. `accounts` from `0006` to `0034`). A new migration whose name matches one of them is assumed "applied" and never runs.
+**Warning:** empty output can lie. If the `django_migrations` table holds records from migrations that were later squashed or renamed, a new migration whose name matches one of them is assumed "applied" and never runs.
 
 ## 2-b. New migration name colliding with `django_migrations`
-Before migrate, check every migration on disk against the table's records. The definitive sign of a collision is that the same-named record was recorded **before that migration's same-app dependencies**; a real migration is never applied earlier than its dependency (cross-app dependencies are not checked because of the old fake records):
+Before migrate, check every migration on disk against the table's records. The definitive sign of a collision is that the same-named record was recorded **before that migration's same-app dependencies**; a real migration is never applied earlier than its dependency (cross-app dependencies are not checked because of possible old fake records):
 ```bash
 PYTHONUTF8=1 ./venv/Scripts/python.exe manage.py shell -c "
 from django.db import connection
@@ -47,7 +47,7 @@ Read every unapplied migration and look for these operations:
 - `AlterField`: type change, shortened `max_length`, or `null=False` without `default`
 - `RenameField` and `RenameModel`
 - `RunSQL` and `RunPython`: missing `reverse_code`, or deleting and rewriting data
-- `AlterUniqueTogether` and `AddConstraint`: may fail on existing data
+- `AlterUniqueTogether` and `AddConstraint`: may fail on existing data (for example a unique constraint on subscription number over imported target-list rows)
 - `SeparateDatabaseAndState`: check the `database_operations` part separately
 
 Also look at the actual SQL:
@@ -57,7 +57,7 @@ PYTHONUTF8=1 ./venv/Scripts/python.exe manage.py sqlmigrate <app> <migration_nam
 Watch for `DROP COLUMN`, `DROP TABLE`, `ALTER COLUMN ... TYPE`, `DELETE` and `TRUNCATE`. For a deeper review, use the `data-loss-reviewer` subagent.
 
 ## 4. Decision
-- **No destructive operations:** take a backup (step 5), then migrate the local `app` database; no yes/no is needed there. Migrating `soft.farsalish.ir` (production) goes through `deploy.ps1` and needs one short yes/no from the user.
+- **No destructive operations:** take a backup (step 5), then migrate the local test database; no yes/no is needed there. Migrating production (the Iran server) goes only through `deploy.ps1`, after a verified off-server backup, and needs the user's explicit approval.
 - **With destructive operations:** do not run it. Tell the user exactly which column, table or data will be lost. Propose the safe path (expand-contract): first the new column and a data copy, and the removal in a later migration.
 
 ## 5. Backup before migrate (mandatory by guard hook)

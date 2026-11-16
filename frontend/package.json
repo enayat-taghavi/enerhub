@@ -5,8 +5,6 @@
     "ng": "ng",
     "start": "ng serve --proxy-config proxy.conf.json",
     "build": "node tools/sync-app-version.js && ng build && node tools/patch-ngsw-530.js",
-    "build:accounting": "node tools/build-for-modules.js --modules=accounting",
-    "build:warehouse": "node tools/build-for-modules.js --modules=warehouse",
     "build:modules": "node tools/build-for-modules.js",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",

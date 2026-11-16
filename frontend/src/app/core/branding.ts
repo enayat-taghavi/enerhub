@@ -4,7 +4,7 @@
  * (SystemName، AppShortName و OrganizationName). مقدار خالی یعنی همین مقدار پیش‌فرض بماند.
  */
 export const BRANDING = {
-  systemName: 'سامانه یکپارچه مدیریت شرکت ها',
-  shortName: 'اتوماسیون هوشمند',
+  systemName: 'سامانه بهینه‌سازی مصرف گاز',
+  shortName: 'انرهاب',
   organizationName: '',
 } as const;

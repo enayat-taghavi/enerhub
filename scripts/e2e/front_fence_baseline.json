@@ -5,8 +5,9 @@
     "cross_module_imports": 0,
     "is_module_installed_outside_module": 0,
     "core_hardcoded_module_api_paths": 0,
-    "core_module_literals": 10,
-    "core_module_route_paths": 0
+    "core_module_literals": 11,
+    "core_module_route_paths": 0,
+    "cross_module_literals": 0
   },
   "violations": {
     "core_to_module_imports": [],
@@ -16,49 +17,49 @@
     "core_module_literals": [
       {
         "file": "core/error/error.interceptor.ts",
-        "line": 96,
+        "line": 118,
         "match": "warehouse",
         "text": "(firstField === 'warehouse' || firstField === 'warehouse_id') &&"
       },
       {
         "file": "core/interceptors/offline.interceptor.ts",
-        "line": 133,
+        "line": 140,
         "match": "warehouse",
         "text": "const reqWarehouseId = parsedUrl.searchParams.get('warehouse_id') || parsedUrl.searchParams.get('warehouse');"
       },
       {
         "file": "core/services/offline-db.ts",
-        "line": 166,
+        "line": 260,
         "match": "warehouse",
         "text": "const WH_SCOPE: AppScope = 'warehouse';"
       },
       {
         "file": "core/services/offline-db.ts",
-        "line": 167,
+        "line": 261,
         "match": "finance",
         "text": "const FIN_SCOPE: AppScope = 'finance';"
       },
       {
         "file": "core/services/offline-db.ts",
-        "line": 168,
+        "line": 262,
         "match": "accounting",
         "text": "const ACCT_SCOPE: AppScope = 'accounting';"
       },
       {
         "file": "core/services/offline-db.ts",
-        "line": 169,
+        "line": 263,
         "match": "personnel",
         "text": "const PERS_SCOPE: AppScope = 'personnel';"
       },
       {
         "file": "core/services/offline-db.ts",
-        "line": 307,
+        "line": 401,
         "match": "warehouse",
         "text": "[WH_SCOPE]: { tokenKey: 'wh_access_token_warehouse', activeAppHeader: 'warehouse', defaultOfflineRole: 'counter' },"
       },
       {
         "file": "core/services/offline-db.ts",
-        "line": 308,
+        "line": 402,
         "match": "personnel",
         "text": "[FIN_SCOPE]: { tokenKey: 'wh_access_token_finance', activeAppHeader: 'personnel', defaultOfflineRole: 'operator' },"
       },
@@ -69,12 +70,19 @@
         "text": "export const DEFAULT_ACTIVE_APP_MODULE: AppModuleScope = 'personnel';"
       },
       {
+        "file": "modules/common/components/audit/audit.ts",
+        "line": 343,
+        "match": "warehouse",
+        "text": "{ key: 'warehouse', label: 'انبار', defaultChecked: true },"
+      },
+      {
         "file": "shared/components/conflict-resolution-modal/conflict-resolution-modal.component.ts",
         "line": 65,
         "match": "warehouse",
         "text": "'warehouse',"
       }
     ],
-    "core_module_route_paths": []
+    "core_module_route_paths": [],
+    "cross_module_literals": []
   }
 }

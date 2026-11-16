@@ -34,10 +34,8 @@ ALLOWED_FILES = {
     "module_permission_literals": {},
     # ارجاع بین‌ماژولی مجوز: از گام ۸ با alias مجوز (permission_aliases / permissionAliases) جایگزین شد؛
     # فقط اسکریپت توسعهٔ زیر می‌ماند که عمداً کاربر شمارشگر ماژول دیگر می‌سازد.
-    "cross_module_permission_literals": {
-        "backend:modules/accounting/personnel/phase_guardian_approval.py|view_sys_counter":
-            "اسکریپت نگهبان فاز توسعه که هر دو ماژول را لازم دارد و عمداً کاربر شمارشگر انبار می‌سازد؛ مسیر اجرایی نیست",
-    },
+    # تفاوت با comanager: ردیف اسکریپت توسعهٔ ماژول حسابداری برداشته شد (آن ماژول در این مخزن نیست).
+    "cross_module_permission_literals": {},
     "locked_scope_refs": {
         "front:shared/components/deep-sync-modal/deep-sync-modal.component.ts":
             "پروتکل زندهٔ payload بروزرسانی عمیق (warehouseIds/projectIds) برای دو قلمرو قفل‌شده؛ قلمرو سوم با idsByScope",

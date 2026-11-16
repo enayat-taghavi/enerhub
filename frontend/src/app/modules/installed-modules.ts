@@ -3,10 +3,8 @@
 // a subset based on WH_MODULES and restores the committed version after build.
 
 import { WhFrontendModule } from '../core/modules/module-contract';
-import { MODULE as accountingModule } from './accounting/module';
-import { MODULE as warehouseModule } from './warehouse/module';
+import { MODULE as energyModule } from './energy/module';
 
 export const INSTALLED_MODULES: WhFrontendModule[] = [
-  accountingModule,
-  warehouseModule,
+  energyModule,
 ];

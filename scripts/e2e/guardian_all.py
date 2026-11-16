@@ -9,13 +9,8 @@ except Exception:
     pass
 
 def run_all_guardians():
-    guardians = [
-        ("فاز ۱: گردش کار ۳ سطحی و بازشماری (سناریوهای ۱ و ۲)", "guardian_phase1.py"),
-        ("فاز ۲: مسیرهای هوشمند دور زدن و رد مدیر (سناریوهای ۳ و ۴)", "guardian_phase2.py"),
-        ("فاز ۳: استخرهای عمومی و مدیریت وظایف (سناریوهای ۵ و ۶)", "guardian_phase3.py"),
-        ("فاز ۴: شمارش کور، تفکیک انبارها و مغایرت (سناریوهای ۷ و ۸)", "guardian_phase4.py"),
-        ("فاز ۵: کارکرد آفلاین، سینک دستی، فیلترها و اکسل (سناریوهای ۹ و ۱۰)", "guardian_phase5.py"),
-    ]
+    # تفاوت با comanager: نگهبان‌های فاز ۱ تا ۵ (سناریوهای انبار) در این مخزن نیستند.
+    guardians = []
 
     script_dir = os.path.dirname(os.path.abspath(__file__))
     backend_python = os.path.join(os.path.dirname(os.path.dirname(script_dir)), "backend", "venv", "Scripts", "python.exe")

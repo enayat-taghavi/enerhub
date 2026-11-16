@@ -1,0 +1,1599 @@
+<!-- Backdrop (drawer mode only) -->
+<div *ngIf="mode() === 'drawer' && commService.isChatDrawerOpen() && !isOnChatPage()" 
+     (click)="closeDrawer()" 
+     class="above-bottom-nav fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-[60] transition-opacity duration-300">
+</div>
+
+<!-- Slide Drawer Panel OR Full Page Container -->
+<div *ngIf="mode() === 'page' || (commService.isChatDrawerOpen() && !isOnChatPage())"
+     [attr.data-testid]="mode() === 'page' ? 'chat-page-container' : null"
+     [attr.data-back-closes]="mode() === 'drawer' && commService.isChatDrawerOpen() ? '' : null"
+     [ngClass]="mode() === 'page'
+       ? 'chat-page-panel pt-safe pb-safe w-full h-[100dvh] bg-surface-canvas flex flex-col md:flex-row overflow-hidden relative'
+       : 'chat-drawer-panel above-bottom-nav fixed top-0 start-0 bottom-0 pt-safe pb-safe w-full sm:w-[400px] bg-white dark:bg-slate-900 shadow-2xl z-[70] flex flex-col border-e border-slate-200 dark:border-slate-800 animate-slide-in'"
+     (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDrop($event)"
+     dir="rtl">
+
+  <!-- رها کردن فایل روی گفتگو -->
+  <div *ngIf="dragOver()" data-testid="drop-overlay" aria-hidden="true"
+       class="absolute inset-2 z-30 rounded-2xl border-2 border-dashed border-indigo-500 bg-indigo-50/90 dark:bg-indigo-950/80 flex flex-col items-center justify-center gap-2 pointer-events-none">
+    <svg class="w-8 h-8 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-paper-clip"></svg>
+    <span class="text-sm font-bold text-indigo-700 dark:text-indigo-200">فایل‌ها را اینجا رها کنید</span>
+  </div>
+
+  <!-- ─── ستون ۱: فهرست گفتگوها و همکاران (در حالت صفحه: سایدبار ۳۶۰px در دسکتاپ؛ در حالت کشو: ستون اصلی) ─── -->
+  <aside data-testid="chat-page-sidebar"
+         class="flex flex-col h-full bg-white dark:bg-slate-900 border-e border-slate-200 dark:border-slate-800 relative z-10"
+         [ngClass]="mode() === 'page'
+           ? (activeTab() === 'chat' && activeConv() !== null ? 'hidden md:flex md:w-[360px] md:shrink-0' : 'flex w-full md:w-[360px] md:shrink-0')
+           : (activeTab() === 'chat' ? 'hidden' : 'flex flex-1 w-full')">
+
+    <!-- هدر ستون فهرست -->
+    <div class="relative h-14 sm:h-16 px-2 sm:px-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/50 backdrop-blur shrink-0">
+      <div class="flex items-center gap-2">
+        <button *ngIf="mode() === 'drawer' && activeTab() === 'conversations'" appAction="close" display="icon" (click)="closeDrawer()"></button>
+        <button *ngIf="mode() === 'page' && activeTab() !== 'contacts'" appAction="back" display="icon" (click)="exitFullPage(false)" data-testid="chat-page-back-btn" title="بازگشت به برنامه" aria-label="بازگشت به برنامه"></button>
+        <button *ngIf="activeTab() === 'contacts'" appAction="back" display="icon" (click)="activeTab.set('conversations')" title="بازگشت به گفتگوها" aria-label="بازگشت به گفتگوها"></button>
+
+        <div *ngIf="activeTab() !== 'contacts'" class="flex items-center gap-2">
+          <div class="shrink-0 w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="message-square"></svg>
+          </div>
+          <h2 class="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">پیام‌رسان سازمانی</h2>
+        </div>
+        <h2 *ngIf="activeTab() === 'contacts'" data-testid="contacts-title" class="text-sm font-bold text-fg">همکاران و پرسنل</h2>
+      </div>
+
+      <div class="flex items-center gap-1">
+        <ng-container *ngIf="activeTab() !== 'contacts'">
+          <button type="button" (click)="toggleSearch()"
+                  data-testid="conv-search-btn" [attr.aria-pressed]="searchOpen()"
+                  title="جستجو در گفتگوها" aria-label="جستجو در گفتگوها"
+                  [class.text-indigo-600]="searchOpen()" [class.bg-indigo-50]="searchOpen()"
+                  class="p-2 min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors flex items-center justify-center cursor-pointer tap-target focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="action-search"></svg>
+          </button>
+        </ng-container>
+
+        <button *ngIf="activeTab() !== 'contacts'" type="button" (click)="openRemindersList()"
+                data-testid="reminders-btn"
+                title="یادآوری‌های من" aria-label="یادآوری‌های من"
+                class="p-2 min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors flex items-center justify-center gap-1.5 cursor-pointer tap-target focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="bell" aria-hidden="true"></svg>
+          <span class="hidden lg:inline text-xs font-bold">یادآوری‌ها</span>
+        </button>
+
+        <button (click)="commService.toggleMute()"
+                [title]="commService.isMuted() ? 'فعال‌سازی صدا' : 'بی‌صدا کردن'"
+                [attr.aria-label]="commService.isMuted() ? 'فعال‌سازی صدا' : 'بی‌صدا کردن'"
+                class="p-2 min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center cursor-pointer tap-target">
+          <svg *ngIf="!commService.isMuted()" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-volume-up"></svg>
+          <svg *ngIf="commService.isMuted()" class="w-4 h-4 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-volume-off"></svg>
+        </button>
+
+        <!-- دکمه باز کردن در صفحه کامل (فقط در کشو) -->
+        <button *ngIf="mode() === 'drawer'" appAction="expand" display="icon" (click)="expandToPage()" data-testid="drawer-expand-btn" title="باز کردن در صفحه کامل" aria-label="باز کردن در صفحه کامل"></button>
+        <!-- دکمه بازگشت به حالت کشو (فقط در صفحه کامل) -->
+        <button *ngIf="mode() === 'page'" appAction="collapse" display="icon" (click)="exitFullPage(true)" data-testid="chat-page-collapse-btn" title="بازگشت به حالت کشو" aria-label="بازگشت به حالت کشو"></button>
+        <button *ngIf="mode() === 'drawer' && activeTab() === 'contacts'" appAction="close" display="icon" (click)="closeDrawer()"></button>
+      </div>
+    </div>
+
+    <!-- بالای فهرست: یک ردیف (همه، شخصی، گروه + همکاران) -->
+    <div class="px-4 pt-3 pb-2 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
+      <div *ngIf="activeTab() !== 'contacts'" class="flex items-center gap-2">
+        <div role="radiogroup" aria-label="نوع گفتگو" data-testid="conv-filter"
+             class="flex-1 min-w-0 flex bg-slate-100/90 p-1 rounded-xl border border-slate-200/80">
+          <button *ngFor="let f of convFilters" type="button" role="radio"
+                  [attr.aria-label]="f.label" [attr.aria-checked]="convFilter() === f.id" [attr.data-testid]="'conv-filter-' + f.id"
+                  (click)="convFilter.set(f.id)"
+                  [class.bg-white]="convFilter() === f.id" [class.text-indigo-700]="convFilter() === f.id"
+                  [class.shadow-sm]="convFilter() === f.id" [class.font-black]="convFilter() === f.id"
+                  [class.text-slate-600]="convFilter() !== f.id" [class.font-bold]="convFilter() !== f.id"
+                  class="flex-1 min-w-0 min-h-[40px] px-1.5 rounded-lg text-xs flex items-center justify-center gap-1 hover:text-slate-900 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+            <span>{{ f.label }}</span>
+            <span class="text-[10px] font-mono font-bold px-1 rounded-md tabular-nums"
+                  [class.bg-indigo-50]="convFilter() === f.id" [class.bg-slate-200]="convFilter() !== f.id">{{ convKindCount(f.id).toLocaleString('fa-IR') }}</span>
+          </button>
+        </div>
+        <button type="button" (click)="openContacts()" data-testid="open-contacts-btn"
+                title="همکاران و شروع گفتگو" aria-label="همکاران و شروع گفتگو"
+                class="shrink-0 self-stretch min-w-[44px] px-2.5 rounded-xl border border-line text-indigo-700 bg-indigo-50 hover:bg-indigo-100 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer tap-target focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="user-plus"></svg>
+          <span class="hidden sm:inline">همکاران</span>
+        </button>
+      </div>
+
+      <div *ngIf="activeTab() === 'contacts' && canCreateGroup()" class="mb-2.5">
+        <button type="button" (click)="openCreate()" data-testid="new-group-btn"
+                title="گروه جدید" aria-label="گروه جدید"
+                class="w-full min-h-[40px] px-3 rounded-xl border border-line text-fg text-xs font-bold hover:bg-surface-muted transition-colors flex items-center justify-center gap-2 cursor-pointer tap-target">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="users"></svg>
+          <span>گروه جدید</span>
+        </button>
+      </div>
+
+      <div *ngIf="activeTab() === 'contacts' || searchOpen() || searchQuery()" class="relative"
+           [class.mt-2.5]="activeTab() !== 'contacts'">
+        <input type="text" data-testid="drawer-search-input"
+               [ngModel]="searchQuery()"
+               (ngModelChange)="searchQuery.set($event)"
+               [attr.aria-label]="activeTab() !== 'contacts' ? 'جستجو در گفتگوها' : 'جستجوی نام همکار'"
+               [placeholder]="activeTab() !== 'contacts' ? 'جستجو در گفتگوها...' : 'جستجوی نام همکار...'"
+               class="w-full bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-800 dark:text-slate-100 ps-3 pe-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all" />
+        <svg class="w-4 h-4 text-slate-400 absolute end-2.5 top-2.5 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="action-search"></svg>
+      </div>
+    </div>
+
+    <!-- محتوای اسکرول فهرست گفتگوها و همکاران -->
+    <div class="flex-1 overflow-y-auto bg-slate-50/50 dark:bg-slate-950/40 relative">
+    <!-- 1. Conversations List -->
+    <div *ngIf="activeTab() !== 'contacts'" class="p-2 space-y-1">
+      <div *ngIf="filteredConversations().length === 0" class="text-center py-12 text-slate-400 text-xs">
+        <ng-container *ngIf="convFilter() === 'group' && !searchQuery().trim(); else noConvText">هنوز گروهی ندارید.</ng-container>
+        <ng-template #noConvText>گفتگویی یافت نشد. با دکمهٔ «همکاران» گفتگوی تازه شروع کنید.</ng-template>
+      </div>
+
+      <button *ngFor="let conv of filteredConversations(); trackBy: trackByConvId"
+              (click)="selectConversation(conv)"
+              [attr.data-testid]="'conv-item-' + conv.id"
+              [class.bg-indigo-50/90]="activeConv()?.id === conv.id"
+              [class.dark:bg-indigo-950/60]="activeConv()?.id === conv.id"
+              [class.border-indigo-200/80]="activeConv()?.id === conv.id"
+              [class.dark:border-indigo-800/70]="activeConv()?.id === conv.id"
+              [class.border-transparent]="activeConv()?.id !== conv.id"
+              [class.hover:bg-slate-100/70]="activeConv()?.id !== conv.id"
+              [class.dark:hover:bg-slate-800/60]="activeConv()?.id !== conv.id"
+              class="w-full p-2.5 rounded-2xl flex items-center gap-3 border transition-all text-start cursor-pointer group">
+        
+        <!-- 48x48 (w-12 h-12) Circular Avatar on the Right (in RTL) -->
+        <div class="relative shrink-0">
+          <div class="w-12 h-12 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 text-white font-bold flex items-center justify-center text-sm shadow-sm group-hover:scale-105 transition-transform">
+            <svg *ngIf="conv.conv_type === 'group'" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="users" aria-hidden="true"></svg>
+            <ng-container *ngIf="conv.conv_type !== 'group'">{{ getConversationTitle(conv).charAt(0) }}</ng-container>
+          </div>
+          <span *ngIf="conv.conv_type === 'direct' && isOtherUserOnline(conv)"
+                class="absolute bottom-0 start-0 w-3.5 h-3.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"
+                title="آنلاین"></span>
+        </div>
+
+        <!-- Content Container (2 rows) -->
+        <div class="flex-1 min-w-0">
+          <!-- Top row: Title + Muted icon + Time -->
+          <div class="flex items-center justify-between gap-1">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <h4 class="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                {{ getConversationTitle(conv) }}
+              </h4>
+              <svg *ngIf="conv.is_muted" class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-volume-off" aria-label="بی‌صدا"></svg>
+              <span *ngIf="conv.conv_type === 'group' && conv.member_count" class="text-[10px] font-normal text-slate-400 ms-0.5 truncate hidden sm:inline">
+                · {{ conv.member_count.toLocaleString('fa-IR') }} عضو
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <svg *ngIf="conv.is_pinned" data-testid="conv-pinned-badge" class="w-3.5 h-3.5 text-indigo-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="pin" title="گفتگوی سنجاق‌شده" aria-label="گفتگوی سنجاق‌شده"></svg>
+              <span class="text-[11px] text-slate-400 font-mono shrink-0 tabular-nums">
+                {{ formatTime(conv.last_message?.created_at) }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Bottom row: Single-line preview + Unread counter pill -->
+          <div class="flex items-center justify-between gap-2 mt-1">
+            <p class="text-xs text-slate-500 dark:text-slate-400 truncate flex-1 min-w-0 flex items-center gap-1">
+              <ng-container *ngIf="getDraft(conv.id) as draft; else regularPreview">
+                <span class="text-rose-600 dark:text-rose-400 font-bold shrink-0" data-testid="draft-prefix">پیش‌نویس: </span>
+                <span class="truncate text-slate-700 dark:text-slate-300" data-testid="draft-preview">{{ draft }}</span>
+              </ng-container>
+              <ng-template #regularPreview>
+                <span *ngIf="isLastMessageMine(conv) && !conv.last_message?.text?.startsWith('شما:')" class="font-bold text-indigo-600 dark:text-indigo-400 shrink-0">شما: </span>
+                <ng-container *ngIf="conv.last_message?.text; else noText">{{ conv.last_message?.text }}</ng-container>
+                <ng-template #noText>
+                  <ng-container *ngIf="conv.last_message?.has_attachment; else noMsg">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-paper-clip" aria-hidden="true"></svg>
+                    <span data-testid="last-file">فایل</span>
+                  </ng-container>
+                </ng-template>
+                <ng-template #noMsg><span class="text-slate-400 dark:text-slate-500">بدون پیام</span></ng-template>
+              </ng-template>
+            </p>
+
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button"
+                      data-testid="toggle-conv-pin"
+                      (click)="toggleConversationPin(conv, $event)"
+                      [title]="conv.is_pinned ? 'برداشتن سنجاق گفتگو' : 'سنجاق کردن گفتگو'"
+                      [attr.aria-label]="conv.is_pinned ? 'برداشتن سنجاق گفتگو' : 'سنجاق کردن گفتگو'"
+                      class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-indigo-500 transition-opacity hover:bg-slate-200/60 dark:hover:bg-slate-700/60 text-slate-500 hover:text-indigo-600 cursor-pointer tap-target"
+                      [class.opacity-100]="conv.is_pinned">
+                <svg class="w-3.5 h-3.5" [class.text-indigo-600]="conv.is_pinned" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="pin" aria-hidden="true"></svg>
+              </button>
+              <span *ngIf="conv.unread_count && conv.unread_count > 0" 
+                    [class.bg-indigo-600]="!conv.is_muted"
+                    [class.bg-slate-600]="conv.is_muted"
+                    class="min-w-5 h-5 px-1.5 text-white text-[11px] font-bold rounded-full flex items-center justify-center shrink-0 tabular-nums shadow-sm">
+                {{ conv.unread_count.toLocaleString('fa-IR') }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </button>
+    </div>
+
+
+    <!-- 2. Contacts List -->
+    <div *ngIf="activeTab() === 'contacts'" class="p-2 space-y-1">
+      <button *ngFor="let user of filteredContacts()"
+              (click)="startDirectChat(user)"
+              class="w-full p-2.5 rounded-xl flex items-center justify-between hover:bg-white dark:hover:bg-slate-800/80 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-all text-right">
+        <div class="flex items-center gap-3">
+          <div class="relative">
+            <div class="w-9 h-9 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold flex items-center justify-center text-xs">
+              {{ user.full_name.charAt(0) }}
+            </div>
+            <span *ngIf="commService.isUserOnline(user.id)" 
+                  class="absolute -bottom-0.5 -start-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"
+                  title="آنلاین"></span>
+          </div>
+          <div>
+            <h4 class="text-xs font-bold text-slate-800 dark:text-slate-100">{{ user.full_name }}</h4>
+            <span class="text-[10px] text-slate-400 font-mono">@{{ user.username }}</span>
+          </div>
+        </div>
+        <span class="text-xs text-blue-600 dark:text-blue-400 font-bold flex items-center gap-1">
+          شروع چت
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="message-square" aria-hidden="true"></svg>
+        </span>
+      </button>
+    </div>
+
+    </div>
+  </aside>
+
+  <!-- ─── ستون ۲: رشته پیام‌ها و پیام‌ساز (یا حالت خالی در دسکتاپ) ─── -->
+  <main class="flex flex-col h-full bg-surface-canvas relative min-w-0"
+        [ngClass]="mode() === 'page'
+          ? (activeTab() === 'chat' && activeConv() !== null ? 'flex flex-1 w-full' : 'hidden md:flex md:flex-1')
+          : (activeTab() === 'chat' ? 'flex flex-1 w-full' : 'hidden')">
+
+    <!-- حالت خالی (انتخاب نشده در دسکتاپ) -->
+    <div *ngIf="!activeConv()" data-testid="chat-empty-state"
+         class="flex-1 flex flex-col items-center justify-center p-8 text-center bg-surface-canvas select-none">
+      <div class="w-20 h-20 rounded-3xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-4 shadow-sm border border-indigo-100 dark:border-indigo-900/60">
+        <svg class="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="message-square"></svg>
+      </div>
+      <h3 class="text-base font-bold text-fg mb-1">یک گفتگو را برای شروع انتخاب کنید</h3>
+      <p class="text-xs text-fg-muted max-w-xs leading-relaxed">
+        از ستون راست گفتگوی مورد نظر خود را برگزینید یا با دکمهٔ «همکاران» گفتگوی تازه‌ای را آغاز نمایید.
+      </p>
+    </div>
+
+    <!-- وقتی گفتگو فعال است -->
+    <ng-container *ngIf="activeConv()">
+      <!-- هدر حالت انتخاب چندتایی (Multi-Select Action Bar) -->
+      <div *ngIf="isSelectionMode()" data-testid="selection-bar" data-back-closes
+           class="h-16 px-2 sm:px-4 border-b border-indigo-100 dark:border-indigo-900/50 flex items-center justify-between bg-indigo-50/90 dark:bg-indigo-950/80 backdrop-blur shrink-0 z-10">
+        <div class="flex items-center gap-2">
+          <button type="button" (click)="clearSelection()" data-testid="selection-cancel-btn"
+                  title="لغو انتخاب" aria-label="لغو انتخاب"
+                  class="min-w-[40px] min-h-[40px] rounded-xl text-fg-muted hover:text-fg hover:bg-surface-muted flex items-center justify-center cursor-pointer tap-target">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="x"></svg>
+          </button>
+          <span class="text-xs sm:text-sm font-bold text-fg tabular-nums" data-testid="selection-count">
+            {{ selectedMessageCount().toLocaleString('fa-IR') }} پیام انتخاب شده
+          </span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" (click)="copySelectedMessages()" data-testid="selection-copy-btn"
+                  title="کپی پیام‌های انتخاب‌شده" aria-label="کپی پیام‌های انتخاب‌شده"
+                  class="min-w-[40px] min-h-[40px] px-3 rounded-xl bg-white dark:bg-slate-800 border border-line hover:bg-surface-muted text-fg text-xs font-bold flex items-center gap-1.5 cursor-pointer tap-target shadow-sm">
+            <svg class="w-4 h-4 text-fg-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="copy"></svg>
+            <span class="hidden sm:inline">کپی</span>
+          </button>
+          <button type="button"
+                  data-testid="selection-forward-btn"
+                  (click)="openForwardModalForSelected()"
+                  [disabled]="!isOnline() || selectedMessageCount() === 0 || selectedMessageCount() > 20"
+                  [title]="!isOnline() ? 'در حالت آفلاین در دسترس نیست' : (selectedMessageCount() > 20 ? 'حداکثر ۲۰ پیام مجاز است' : 'بازارسال')"
+                  [attr.aria-label]="!isOnline() ? 'در حالت آفلاین در دسترس نیست' : (selectedMessageCount() > 20 ? 'حداکثر ۲۰ پیام مجاز است' : 'بازارسال')"
+                  class="min-w-[40px] min-h-[40px] px-3 rounded-xl bg-white dark:bg-slate-800 border border-line hover:bg-surface-muted text-fg text-xs font-bold flex items-center gap-1.5 cursor-pointer tap-target shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+            <svg class="w-4 h-4 text-fg-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="message-forward"></svg>
+            <span class="hidden sm:inline">بازارسال</span>
+          </button>
+          <button type="button"
+                  data-testid="selection-delete-btn"
+                  (click)="openBulkDeleteModal()"
+                  [disabled]="!isOnline() || !canDeleteSelectedMessages()"
+                  [title]="!isOnline() ? 'در حالت آفلاین در دسترس نیست' : (!canDeleteSelectedMessages() ? 'اجازه حذف برخی پیام‌های انتخاب‌شده را ندارید' : 'حذف پیام‌های انتخاب‌شده')"
+                  [attr.aria-label]="!isOnline() ? 'در حالت آفلاین در دسترس نیست' : (!canDeleteSelectedMessages() ? 'اجازه حذف برخی پیام‌های انتخاب‌شده را ندارید' : 'حذف پیام‌های انتخاب‌شده')"
+                  class="min-w-[40px] min-h-[40px] px-3 rounded-xl bg-white dark:bg-slate-800 border border-line hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer tap-target shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+            <svg class="w-4 h-4 text-rose-600 dark:text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="action-delete"></svg>
+            <span class="hidden sm:inline">حذف</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- هدر معمولی گفتگو -->
+      <div *ngIf="!isSelectionMode()" class="h-16 px-2 sm:px-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-white/80 dark:bg-slate-900/80 backdrop-blur shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <!-- دکمه بازگشت در کشو یا موبایلِ صفحه -->
+          <button [class.md:hidden]="mode() === 'page'"
+                  appAction="back" display="icon" (click)="backToList()" data-testid="drawer-back"
+                  title="بازگشت به فهرست" aria-label="بازگشت به فهرست"></button>
+
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="relative shrink-0">
+              <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 text-white font-bold flex items-center justify-center text-xs shadow-sm">
+                <svg *ngIf="activeConv()?.conv_type === 'group'" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="users" aria-hidden="true"></svg>
+                <ng-container *ngIf="activeConv()?.conv_type !== 'group'">{{ getConversationTitle(activeConv()!).charAt(0) }}</ng-container>
+              </div>
+              <span *ngIf="activeConv()?.conv_type === 'direct' && isOtherUserOnline()" 
+                    class="absolute bottom-0 start-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"
+                    title="آنلاین"></span>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate max-w-[170px] sm:max-w-xs">
+                {{ getConversationTitle(activeConv()!) }}
+              </h3>
+              <p class="text-[10px] text-emerald-500 font-medium" *ngIf="typingUserText()">{{ typingUserText() }}</p>
+              <ng-container *ngIf="!typingUserText()">
+                <p *ngIf="activeConv()?.conv_type === 'direct' && isOtherUserOnline()" class="text-[10px] text-emerald-500 font-medium flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse inline-block"></span>
+                  آنلاین
+                </p>
+                <p *ngIf="activeConv()?.conv_type === 'direct' && !isOtherUserOnline()" class="text-[10px] text-slate-400">
+                  {{ getDirectPresenceText() }}
+                </p>
+                <p *ngIf="activeConv()?.conv_type !== 'direct'" class="text-[10px] text-slate-400">
+                  {{ (activeConv()?.member_count ?? activeConv()?.participants_details?.length ?? 0).toLocaleString('fa-IR') }} عضو
+                </p>
+              </ng-container>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1">
+          <button *ngIf="isGroup()" type="button" (click)="openInfo()"
+                  data-testid="group-info-btn"
+                  title="اطلاعات گروه" aria-label="اطلاعات گروه"
+                  class="p-2 min-w-10 min-h-10 rounded-xl text-fg-muted hover:text-fg hover:bg-surface-muted transition-colors flex items-center justify-center gap-1.5 cursor-pointer tap-target">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="info"></svg>
+            <span class="hidden sm:inline text-[11px] font-bold">اطلاعات</span>
+          </button>
+
+          <button (click)="commService.toggleMute()"
+                  [title]="commService.isMuted() ? 'فعال‌سازی صدا' : 'بی‌صدا کردن'"
+                  [attr.aria-label]="commService.isMuted() ? 'فعال‌سازی صدا' : 'بی‌صدا کردن'"
+                  class="p-2 min-w-[40px] min-h-[40px] rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center cursor-pointer tap-target">
+            <svg *ngIf="!commService.isMuted()" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-volume-up"></svg>
+            <svg *ngIf="commService.isMuted()" class="w-4 h-4 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-volume-off"></svg>
+          </button>
+
+          <!-- دکمه باز کردن در صفحه کامل (فقط در کشو) -->
+          <button *ngIf="mode() === 'drawer'" appAction="expand" display="icon" (click)="expandToPage()" data-testid="drawer-expand-btn" title="باز کردن در صفحه کامل" aria-label="باز کردن در صفحه کامل"></button>
+          <!-- دکمه بازگشت به حالت کشو (فقط در صفحه کامل) -->
+          <button *ngIf="mode() === 'page'" appAction="collapse" display="icon" (click)="exitFullPage(true)" data-testid="chat-thread-collapse-btn" title="بازگشت به حالت کشو" aria-label="بازگشت به حالت کشو"></button>
+          <button *ngIf="mode() === 'drawer'" appAction="close" display="icon" (click)="closeDrawer()"></button>
+        </div>
+      </div>
+
+      <!-- نوار پیام‌های سنجاق‌شده تلگرامی -->
+      <app-chat-pinned-bar
+        *ngIf="activeConv()?.pinned_messages && activeConv()!.pinned_messages!.length > 0"
+        [pinnedMessages]="activeConv()!.pinned_messages!"
+        [canUnpin]="canPinMessage()"
+        [isOnline]="isOnline()"
+        (messageClick)="onPinnedBarMessageClick($event)"
+        (unpinClick)="onPinnedBarUnpinClick($event)">
+      </app-chat-pinned-bar>
+
+      <!-- محتوای پیام‌ها (اسکرول) -->
+      <div #messagesScrollContainer (scroll)="onThreadScroll()" class="flex-1 overflow-y-auto chat-thread-bg relative custom-scrollbar">
+    <div *ngIf="activeTab() === 'chat'" class="p-4 min-h-full flex flex-col w-full max-w-[760px] mx-auto">
+      <!-- Load older messages button -->
+      <div *ngIf="messages().length >= 30 && hasMoreMessages()" class="text-center pb-2 shrink-0">
+        <button (click)="loadOlder()" 
+                [disabled]="isLoadingOlder()"
+                class="text-[11px] font-bold text-fg bg-surface-muted hover:bg-line-subtle min-h-[40px] px-3 py-1 rounded-full transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer">
+          <span *ngIf="!isLoadingOlder()" class="inline-flex items-center gap-1.5">
+            بارگذاری پیام‌های قدیمی‌تر
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="arrow-up" aria-hidden="true"></svg>
+          </span>
+          <span *ngIf="isLoadingOlder()">در حال دریافت...</span>
+        </button>
+      </div>
+
+      <!-- فاصله انعطاف‌پذیر جهت چسبیدن پیام‌ها به بالای کادر تایپ در چت‌های کم‌پیام -->
+      <div class="flex-1 min-h-0"></div>
+
+      <ng-container *ngFor="let it of items(); trackBy: trackItem; let i = index">
+      <!-- جداکنندهٔ روز (چیپ تاریخ چسبان) -->
+      <div *ngIf="it.kind === 'sep'" data-testid="date-sep"
+           class="sticky top-2 z-10 mx-auto w-fit px-3 py-0.5 rounded-full bg-slate-800/75 dark:bg-slate-950/80 backdrop-blur-sm text-white text-[11px] font-bold shadow-sm select-none">
+        {{ $any(it).label }}
+      </div>
+
+      <ng-container *ngIf="asMsg(it) as msg">
+      <!-- پیام سیستمی: وسط، کوچک، بدون حباب -->
+      <div *ngIf="msg.is_system" data-testid="system-message"
+           class="shrink-0 text-center text-[11px] text-fg-muted px-4 py-1">
+        {{ msg.text }}
+      </div>
+
+      <div *ngIf="!msg.is_system"
+           class="chat-msg-row flex flex-col shrink-0 group transition-all"
+           [attr.data-msg-id]="msg.id"
+           [class.relative]="isMenuOpen(msg)"
+           [class.z-30]="isMenuOpen(msg)"
+           [class.mt-2.5]="isFirstInGroup(items(), i)"
+           [class.mt-0.5]="!isFirstInGroup(items(), i)"
+           [class.items-start]="msg.is_me"
+           [class.items-end]="!msg.is_me">
+
+        <!-- Sender info for incoming (فقط در گروه روی پیام اول دسته) -->
+        <span *ngIf="!msg.is_me && isGroup() && isFirstInGroup(items(), i)"
+              data-testid="sender-name"
+              class="text-[10px] font-bold mb-1 px-1 me-8" [ngClass]="senderColor(msg)">
+          {{ msg.sender_details?.full_name || 'کاربر' }}
+        </span>
+
+        <div class="flex items-end gap-1.5 max-w-full" [attr.data-msg-menu-root]="msg.id">
+          <!-- نشانگر انتخاب در حالت چندتایی -->
+          <div *ngIf="isSelectionMode()"
+               data-testid="msg-select-check"
+               (click)="toggleMessageSelection(msg); $event.stopPropagation()"
+               class="shrink-0 self-center me-2 cursor-pointer tap-target">
+            <div [class.bg-indigo-600]="isMessageSelected(msg)"
+                 [class.border-indigo-600]="isMessageSelected(msg)"
+                 [class.border-slate-300]="!isMessageSelected(msg)"
+                 [class.dark:border-slate-600]="!isMessageSelected(msg)"
+                 class="w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors">
+              <svg *ngIf="isMessageSelected(msg)" class="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3" appIcon="check"></svg>
+            </div>
+          </div>
+
+          <!-- آیکون پاسخ هنگام کشیدن حباب (Swipe-to-Reply) -->
+          <div *ngIf="getSwipeDelta(msg) > 0"
+               data-testid="swipe-reply-icon"
+               class="flex items-center justify-center w-8 h-8 rounded-full shrink-0 self-center transition-all"
+               [class.bg-indigo-600]="getSwipeDelta(msg) >= 60"
+               [class.text-white]="getSwipeDelta(msg) >= 60"
+               [class.bg-slate-200]="getSwipeDelta(msg) < 60"
+               [class.dark:bg-slate-700]="getSwipeDelta(msg) < 60"
+               [class.text-slate-600]="getSwipeDelta(msg) < 60"
+               [class.dark:text-slate-300]="getSwipeDelta(msg) < 60"
+               [style.opacity]="getSwipeDelta(msg) / 60">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="hero-reply" aria-hidden="true"></svg>
+          </div>
+
+          <!-- Message Bubble -->
+          <div class="relative max-w-[80%] min-w-0 p-3 text-xs leading-relaxed shadow-sm break-words flow-root rounded-2xl select-text cursor-pointer transition-all duration-500"
+               data-testid="msg-bubble"
+               [class.ring-2]="highlightedMessageId() === (msg.id + '')"
+               [class.ring-indigo-500]="highlightedMessageId() === (msg.id + '')"
+               [class.bg-indigo-100/60]="highlightedMessageId() === (msg.id + '')"
+               [style.transform]="getBubbleTransform(msg)"
+               [style.transition]="isSwipingMsg(msg) ? 'none' : 'transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1), ring 0.5s ease, background-color 0.5s ease'"
+               (contextmenu)="onBubbleContextMenu($event, msg)"
+               (pointerdown)="onBubblePointerDown($event, msg)"
+               (pointermove)="onBubblePointerMove($event, msg)"
+               (pointerup)="onBubblePointerUp($event, msg)"
+               (pointercancel)="onBubblePointerCancel($event, msg)"
+               (click)="onBubbleClick($event, msg)"
+               (dblclick)="!isSelectionMode() && replyToMessage(msg)"
+               [class.order-1]="msg.is_me"
+               [class.order-2]="!msg.is_me"
+               [class.bg-indigo-50/95]="msg.is_me"
+               [class.dark:bg-indigo-950/70]="msg.is_me"
+               [class.border]="true"
+               [class.border-indigo-200/70]="msg.is_me"
+               [class.dark:border-indigo-800/60]="msg.is_me"
+               [class.text-slate-900]="msg.is_me"
+               [class.dark:text-slate-100]="msg.is_me"
+               [class.rounded-br-xs]="msg.is_me && isLastInGroup(items(), i)"
+               [class.bg-white]="!msg.is_me"
+               [class.dark:bg-slate-800]="!msg.is_me"
+               [class.border-slate-200/80]="!msg.is_me"
+               [class.dark:border-slate-700]="!msg.is_me"
+               [class.text-slate-800]="!msg.is_me"
+               [class.rounded-bl-xs]="!msg.is_me && isLastInGroup(items(), i)">
+
+          <!-- برچسب بازارسال (Forwarded from) -->
+          <div *ngIf="msg.forwarded_from_name"
+               class="text-[11px] font-bold text-indigo-600 flex items-center gap-1 mb-1 select-none"
+               data-testid="forwarded-label">
+            <svg class="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="message-forward"></svg>
+            <span>بازارسال از {{ msg.forwarded_from_name }}</span>
+          </div>
+
+          <!-- نقل‌قول پیام اصلی (پاسخ) -->
+          <ng-container *ngIf="replyInfo(msg) as ri">
+            <button type="button" data-testid="reply-quote"
+                    (click)="goToQuoted(ri)"
+                    [attr.title]="ri.deleted ? 'پیام حذف شد' : 'رفتن به پیام اصلی'"
+                    [class.border-indigo-500]="true"
+                    [class.bg-indigo-100/80]="msg.is_me"
+                    [class.dark:bg-indigo-900/40]="msg.is_me"
+                    [class.bg-slate-100/80]="!msg.is_me"
+                    [class.dark:bg-slate-700/50]="!msg.is_me"
+                    class="block w-full text-start mb-2 rounded-lg border-s-2 px-2 py-1 text-[11px] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">
+              <ng-container *ngIf="ri.deleted"><span class="italic opacity-80">پیام حذف شد</span></ng-container>
+              <ng-container *ngIf="!ri.deleted">
+                <span *ngIf="ri.sender" class="block font-bold truncate text-indigo-700 dark:text-indigo-300">{{ ri.sender }}</span>
+                <span class="block truncate opacity-90 text-slate-800 dark:text-slate-200">
+                  <ng-container *ngIf="ri.text">{{ ri.text }}</ng-container>
+                  <ng-container *ngIf="!ri.text && ri.hasAttachment">📎 فایل پیوست</ng-container>
+                </span>
+              </ng-container>
+            </button>
+          </ng-container>
+
+          <!-- Attachment Preview -->
+          <div *ngIf="msg.attachments && msg.attachments.length > 0" class="mb-2 space-y-1.5">
+            <!-- عکس‌ها -->
+            <ng-container *ngIf="msg.attachments.filter((a) => attachmentKind(a) === 'image') as images">
+              <!-- یک عکس -->
+              <div *ngIf="images.length === 1">
+                <button
+                  type="button"
+                  data-testid="att-image"
+                  (click)="openAttachment(msg, images[0])"
+                  [attr.aria-label]="'نمایش ' + images[0].file_name"
+                  [attr.title]="'نمایش ' + images[0].file_name"
+                  class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 block w-full text-start rounded-xl overflow-hidden border border-white/20 hover:opacity-90 transition-opacity bg-black/5 dark:bg-white/5 cursor-pointer">
+                  <div
+                    class="w-full max-h-64 overflow-hidden flex items-center justify-center bg-black/10 dark:bg-white/10"
+                    [style.aspect-ratio]="images[0].width && images[0].height ? images[0].width + ' / ' + images[0].height : null">
+                    <div *ngIf="!attachmentPreview(images[0])" class="animate-pulse bg-black/10 dark:bg-white/10 w-full h-full min-h-[120px]"></div>
+                    <img
+                      *ngIf="attachmentPreview(images[0]) as src"
+                      [src]="src"
+                      [alt]="images[0].file_name"
+                      loading="lazy"
+                      class="w-full h-full object-cover" />
+                  </div>
+                </button>
+              </div>
+
+              <!-- دو یا چند عکس -->
+              <div *ngIf="images.length > 1" class="grid grid-cols-2 gap-1" data-testid="att-grid">
+                <button
+                  *ngFor="let img of images.slice(0, 4); let i = index"
+                  type="button"
+                  data-testid="att-image"
+                  (click)="openAttachment(msg, img)"
+                  [attr.aria-label]="'نمایش ' + img.file_name"
+                  [attr.title]="'نمایش ' + img.file_name"
+                  class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 relative aspect-square w-full rounded-xl overflow-hidden border border-white/20 hover:opacity-90 transition-opacity bg-black/5 dark:bg-white/5 cursor-pointer">
+                  <div *ngIf="!attachmentPreview(img)" class="animate-pulse bg-black/10 dark:bg-white/10 w-full h-full"></div>
+                  <img
+                    *ngIf="attachmentPreview(img) as src"
+                    [src]="src"
+                    [alt]="img.file_name"
+                    loading="lazy"
+                    class="w-full h-full object-cover" />
+                  <div
+                    *ngIf="i === 3 && images.length > 4"
+                    data-testid="att-more"
+                    class="absolute inset-0 bg-black/60 flex items-center justify-center text-white text-base font-bold">
+                    +{{ (images.length - 3).toLocaleString('fa-IR') }}
+                  </div>
+                </button>
+              </div>
+            </ng-container>
+
+            <!-- سایر پیوست‌ها (PDF و فایل‌ها) -->
+            <ng-container *ngFor="let att of msg.attachments.filter((a) => attachmentKind(a) !== 'image')">
+              <!-- پیام صوتی: پخش، نوار جای پخش، مدت و دانلود -->
+              <div *ngIf="attachmentKind(att) === 'audio'" data-testid="att-audio"
+                   class="rounded-xl border border-white/20 bg-black/5 p-1.5 flex items-center gap-1.5 min-w-[200px]">
+                <button type="button" (click)="toggleAudio(att)" data-testid="audio-toggle"
+                        [attr.aria-label]="audioLoadingId() === att.id + '' ? 'در حال بارگیری پیام صوتی' : (isPlaying(att) ? 'توقف پیام صوتی' : 'پخش پیام صوتی')"
+                        [attr.title]="isPlaying(att) ? 'توقف' : 'پخش'"
+                        class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-black/10 hover:bg-black/20 flex items-center justify-center shrink-0 cursor-pointer tap-target">
+                  <svg *ngIf="audioLoadingId() === att.id + ''" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="refresh-cw" aria-hidden="true"></svg>
+                  <svg *ngIf="audioLoadingId() !== att.id + ''" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1" [appIcon]="isPlaying(att) ? 'pause' : 'play'" aria-hidden="true"></svg>
+                </button>
+                <div class="flex-1 min-w-0">
+                  <input type="range" dir="ltr" min="0" step="0.1" data-testid="audio-seek"
+                         [max]="playingAudioId() === att.id + '' ? (audioDur() || att.duration || 0) : (att.duration || 0)"
+                         [value]="playingAudioId() === att.id + '' ? audioPos() : 0"
+                         [disabled]="playingAudioId() !== att.id + ''"
+                         (input)="seekAudio(att, $any($event.target).valueAsNumber)"
+                         aria-label="جای پخش پیام صوتی"
+                         [attr.aria-valuetext]="playingAudioId() === att.id + '' ? durationFa(audioPos()) + ' از ' + durationFa(audioDur() || att.duration) : durationFa(att.duration)"
+                         class="w-full h-6 cursor-pointer accent-current disabled:cursor-default disabled:opacity-60" />
+                  <p class="text-[11px] font-bold opacity-90 flex justify-between gap-2" data-testid="audio-time">
+                    <span>پیام صوتی</span>
+                    <span>{{ playingAudioId() === att.id + '' ? durationFa(audioPos()) + ' / ' : '' }}{{ durationFa(playingAudioId() === att.id + '' ? (audioDur() || att.duration) : att.duration) }}</span>
+                  </p>
+                </div>
+                <button type="button" (click)="downloadAttachment(att)"
+                        aria-label="دانلود پیام صوتی" title="دانلود پیام صوتی"
+                        class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl opacity-80 hover:bg-black/10 flex items-center justify-center shrink-0 cursor-pointer tap-target">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="action-download" aria-hidden="true"></svg>
+                </button>
+                <button *ngIf="canShare" type="button" (click)="shareAttachment(att)"
+                        [attr.aria-label]="'اشتراک‌گذاری ' + att.file_name"
+                        [title]="'اشتراک‌گذاری ' + att.file_name"
+                        class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl opacity-80 hover:bg-black/10 flex items-center justify-center shrink-0 cursor-pointer tap-target">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="share" aria-hidden="true"></svg>
+                </button>
+              </div>
+
+              <!-- PDF -->
+              <div *ngIf="attachmentKind(att) === 'pdf'" data-testid="att-card-pdf" class="rounded-xl border border-white/20 bg-black/5 dark:bg-white/5 overflow-hidden">
+                <button
+                  type="button"
+                  (click)="openAttachment(msg, att)"
+                  [attr.aria-label]="'نمایش ' + att.file_name"
+                  [attr.title]="'نمایش ' + att.file_name"
+                  class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 block w-full text-start cursor-pointer hover:opacity-90 transition-opacity">
+                  <div *ngIf="att.thumbnail_url || att.preview_status === 'pending'"
+                       class="w-full max-h-64 overflow-hidden flex items-center justify-center bg-black/10 dark:bg-white/10"
+                       [style.aspect-ratio]="att.width && att.height ? att.width + ' / ' + att.height : null">
+                    <div *ngIf="!attachmentPreview(att)" class="animate-pulse bg-black/10 dark:bg-white/10 w-full h-full min-h-[100px]"></div>
+                    <img *ngIf="attachmentPreview(att) as src" [src]="src" [alt]="att.file_name" loading="lazy" class="w-full h-full object-cover" />
+                  </div>
+                  <div *ngIf="!att.thumbnail_url && att.preview_status !== 'pending'"
+                       [class.text-rose-500]="!msg.is_me" class="w-full h-24 flex items-center justify-center bg-rose-500/10">
+                    <svg class="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" appIcon="file-pdf"></svg>
+                  </div>
+                </button>
+                <div class="p-2.5 flex items-center justify-between gap-2 border-t border-white/10">
+                  <button
+                    type="button"
+                    (click)="openAttachment(msg, att)"
+                    [attr.aria-label]="'نمایش ' + att.file_name"
+                    class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 min-w-0 flex-1 text-start cursor-pointer">
+                    <p class="truncate text-[11px] font-bold" [title]="att.file_name">{{ att.file_name }}</p>
+                    <p class="text-[10px] opacity-80 font-bold mt-0.5">{{ fileMetaFa(att) }}</p>
+                  </button>
+                  <button
+                    type="button"
+                    (click)="downloadAttachment(att)"
+                    [attr.aria-label]="'دانلود ' + att.file_name"
+                    [attr.title]="'دانلود ' + att.file_name"
+                    class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl opacity-80 hover:bg-black/10 dark:hover:bg-white/10 flex items-center justify-center shrink-0 cursor-pointer tap-target">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="action-download"></svg>
+                  </button>
+                </div>
+              </div>
+
+              <!-- سایر فایل‌ها -->
+              <div
+                *ngIf="attachmentKind(att) !== 'pdf' && attachmentKind(att) !== 'audio'"
+                data-testid="att-card-file"
+                class="rounded-xl border border-white/20 bg-black/5 dark:bg-white/5 p-2.5 flex items-center justify-between gap-2">
+                <button type="button" (click)="downloadAttachment(att)" [attr.aria-label]="'دانلود ' + att.file_name"
+                        class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 flex items-center gap-2 min-w-0 flex-1 text-start cursor-pointer hover:opacity-90 transition-opacity rounded-lg">
+                  <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-black/5 dark:bg-white/5">
+                    <svg [class.text-blue-500]="!msg.is_me" *ngIf="attachmentKind(att) === 'word'" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="file-word"></svg>
+                    <svg [class.text-emerald-500]="!msg.is_me" *ngIf="attachmentKind(att) === 'excel'" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="file-excel"></svg>
+                    <svg [class.text-slate-500]="!msg.is_me" *ngIf="attachmentKind(att) === 'text'" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="file-text"></svg>
+                    <svg [class.text-slate-400]="!msg.is_me" *ngIf="attachmentKind(att) === 'file'" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="hero-paper-clip"></svg>
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p class="truncate text-[11px] font-bold" [title]="att.file_name">{{ att.file_name }}</p>
+                    <div class="flex items-center gap-1.5 mt-0.5">
+                      <span *ngIf="fileExt(att.file_name)" dir="ltr" class="text-[10px] font-mono font-bold uppercase px-1 py-0.5 rounded bg-black/10 dark:bg-white/10 opacity-80">
+                        {{ fileExt(att.file_name).toUpperCase() }}
+                      </span>
+                      <span *ngIf="fileSizeFa(att.file_size) as size" class="text-[10px] opacity-80 font-bold">{{ size }}</span>
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  (click)="downloadAttachment(att)"
+                  [attr.aria-label]="'دانلود ' + att.file_name"
+                  [attr.title]="'دانلود ' + att.file_name"
+                  class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl opacity-80 hover:bg-black/10 dark:hover:bg-white/10 flex items-center justify-center shrink-0 cursor-pointer tap-target">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="action-download"></svg>
+                </button>
+                <button
+                  *ngIf="canShare"
+                  type="button"
+                  (click)="shareAttachment(att)"
+                  [attr.aria-label]="'اشتراک‌گذاری ' + att.file_name"
+                  [title]="'اشتراک‌گذاری ' + att.file_name"
+                  class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl opacity-80 hover:bg-black/10 dark:hover:bg-white/10 flex items-center justify-center shrink-0 cursor-pointer tap-target">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="share"></svg>
+                </button>
+              </div>
+            </ng-container>
+          </div>
+
+          <!-- فایلی که هنوز آپلود نشده (در انتظار یا ناموفق) -->
+          <div *ngIf="msg.pending_file_name && (msg.delivery_status === 'pending' || msg.delivery_status === 'failed')"
+               class="mb-2 flex items-center gap-1.5 rounded-lg border border-white/20 bg-black/5 dark:bg-white/5 p-2 text-[11px]">
+            <svg class="w-4 h-4 shrink-0 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-paper-clip"></svg>
+            <span class="truncate font-bold">{{ msg.pending_file_name }}</span>
+            <span class="shrink-0 opacity-80">{{ msg.delivery_status === 'failed' ? '(ارسال نشد)' : (msg.waiting_network ? '' : '(در حال ارسال)') }}</span>
+          </div>
+
+          <!-- پیشرفت آپلود فایل جاری و لغو -->
+          <div *ngIf="msg.delivery_status === 'pending' && msg.upload_progress !== null && msg.upload_progress !== undefined"
+               data-testid="upload-progress" class="mb-2 flex items-center gap-2 text-[10px]">
+            <div class="flex-1 min-w-0">
+              <span class="block font-bold">
+                فایل {{ (msg.upload_index || 1).toLocaleString('fa-IR') }} از {{ (msg.upload_total || 1).toLocaleString('fa-IR') }} · {{ (msg.upload_progress || 0).toLocaleString('fa-IR') }}٪
+              </span>
+              <div class="mt-1 h-1.5 rounded-full bg-white/30 overflow-hidden" role="progressbar"
+                   aria-label="پیشرفت آپلود" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="msg.upload_progress">
+                <div class="h-full bg-white transition-all" [style.width.%]="msg.upload_progress"></div>
+              </div>
+            </div>
+            <button type="button" (click)="cancelUpload(msg)" data-testid="upload-cancel"
+                    title="لغو ارسال فایل" aria-label="لغو ارسال فایل"
+                    class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 min-w-[40px] min-h-[40px] shrink-0 rounded-xl hover:bg-white/20 flex items-center justify-center cursor-pointer tap-target">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" appIcon="x" aria-hidden="true"></svg>
+            </button>
+          </div>
+
+          <p *ngIf="msg.text" class="whitespace-pre-wrap leading-relaxed"><ng-container *ngFor="let seg of segments(msg.text)"><a *ngIf="seg.url" [href]="seg.text" target="_blank" rel="noopener noreferrer" class="underline break-all text-indigo-600 dark:text-indigo-400" dir="ltr">{{ seg.text }}</a><ng-container *ngIf="!seg.url">{{ seg.text }}</ng-container></ng-container><span class="float-end ms-2.5 mt-1 text-[10px] select-none inline-flex items-center gap-1 text-slate-500 dark:text-slate-400"><span *ngIf="hasReminder(msg)" data-testid="msg-reminder-badge" role="img" title="یادآوری دارد" aria-label="یادآوری دارد" class="inline-flex items-center text-amber-600"><svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="clock" aria-hidden="true"></svg></span><span *ngIf="msg.is_pinned" data-testid="msg-pinned-icon" title="پیام سنجاق‌شده" class="inline-flex items-center text-indigo-600"><svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="pin" aria-hidden="true"></svg></span><span *ngIf="msg.edited_at" data-testid="edited-label" class="text-[10px] opacity-80">ویرایش‌شده</span><span class="font-mono tabular-nums">{{ formatTime(msg.created_at) }}</span><ng-container *ngIf="msg.is_me"><svg *ngIf="msg.delivery_status === 'pending' || (msg.is_pending && msg.delivery_status !== 'failed')" class="w-3 h-3 animate-pulse text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="clock" role="img" title="در حال ارسال..." aria-label="در حال ارسال"></svg><ng-container *ngIf="msg.delivery_status !== 'failed' && !msg.is_pending"><svg *ngIf="msg.read_by_count && msg.read_by_count > 0" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="check-check" role="img" title="خوانده شده" aria-label="خوانده شده" data-testid="tick-read"></svg><svg *ngIf="(!msg.read_by_count || msg.read_by_count === 0) && (msg.is_delivered || (msg.delivered_count && msg.delivered_count > 0))" class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="check-check" role="img" title="تحویل شده" aria-label="تحویل شده" data-testid="tick-delivered"></svg><svg *ngIf="(!msg.read_by_count || msg.read_by_count === 0) && !msg.is_delivered && (!msg.delivered_count || msg.delivered_count === 0)" class="w-3 h-3 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="check" role="img" title="ارسال شده" aria-label="ارسال شده" data-testid="tick-sent"></svg><button *ngIf="canShowReadBy(msg)" type="button" (click)="openReadBy(msg)" data-testid="read-by-btn" title="خوانده‌شده توسط" aria-label="خوانده‌شده توسط" class="min-w-[40px] min-h-[40px] -my-3 rounded-xl flex items-center justify-center cursor-pointer tap-target hover:bg-black/5 dark:hover:bg-white/10"><svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="eye"></svg></button></ng-container><div *ngIf="msg.delivery_status === 'failed'" class="flex items-center gap-1 bg-rose-500/10 text-rose-600 dark:text-rose-300 px-1.5 py-0.5 rounded border border-rose-300 dark:border-rose-700"><span title="خطا در ارسال پیام" class="inline-flex items-center gap-1"><svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="alert-triangle" aria-hidden="true"></svg>ناموفق</span><button (click)="retryMessage(msg)" type="button" title="تلاش مجدد برای ارسال" aria-label="تلاش مجدد برای ارسال" class="underline font-bold transition-colors flex items-center gap-1 cursor-pointer"><span>تلاش مجدد</span><svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" appIcon="action-refresh"></svg></button><button (click)="discardMessage(msg)" type="button" title="حذف این پیام ارسال‌نشده" aria-label="حذف این پیام ارسال‌نشده" class="underline font-bold transition-colors flex items-center gap-1 cursor-pointer"><span>حذف</span><svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" appIcon="action-delete"></svg></button></div></ng-container></span></p>
+
+          <!-- پیام در صندوق خروجی منتظر اینترنت است و خودکار فرستاده می‌شود -->
+          <p *ngIf="msg.delivery_status === 'pending' && msg.waiting_network" data-testid="waiting-network" role="status"
+             class="mt-1 text-[11px] font-bold text-amber-700 dark:text-amber-400">در انتظار اینترنت؛ پس از وصل شدن خودکار فرستاده می‌شود</p>
+
+          <!-- علت رد قطعی سرور برای پیام ناموفق -->
+          <p *ngIf="msg.delivery_status === 'failed' && msg.failure_reason"
+             role="alert"
+             class="mt-1 text-[10px] font-bold text-rose-600 dark:text-rose-300 bg-rose-500/10 rounded px-1.5 py-0.5">{{ msg.failure_reason }}</p>
+
+          <!-- برچسب کار ساخته‌شده از این پیام (فقط سازنده و گیرنده‌ها می‌بینند؛ چ۷) -->
+          <div *ngIf="tasksOf(msg).length" class="mt-1 flex flex-col gap-1">
+            <button *ngFor="let t of tasksOf(msg)" type="button" data-testid="msg-task-label"
+                    (click)="openTask(t); $event.stopPropagation()"
+                    [title]="taskLabel(t)" [attr.aria-label]="'باز کردن ' + taskLabel(t)"
+                    class="max-w-full inline-flex items-center gap-1 self-start min-h-10 sm:min-h-[28px] px-2 rounded-lg text-xs font-bold cursor-pointer border"
+                    [ngClass]="t.priority === 'urgent' ? 'border-rose-300 bg-rose-50 text-rose-700' : 'border-indigo-200 bg-indigo-50 text-indigo-700'">
+              <svg class="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="clipboard-check" aria-hidden="true"></svg>
+              <span class="truncate">{{ taskLabel(t) }}</span>
+            </button>
+          </div>
+
+          <!-- Timestamp & Status if no text -->
+          <div *ngIf="!msg.text" class="flex items-center justify-end gap-1.5 mt-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+            <span *ngIf="hasReminder(msg)" data-testid="msg-reminder-badge" role="img" title="یادآوری دارد" aria-label="یادآوری دارد" class="inline-flex items-center text-amber-600"><svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="clock" aria-hidden="true"></svg></span>
+            <span *ngIf="msg.is_pinned" data-testid="msg-pinned-icon" title="پیام سنجاق‌شده" class="inline-flex items-center text-indigo-600"><svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="pin" aria-hidden="true"></svg></span>
+            <span *ngIf="msg.edited_at" data-testid="edited-label" class="text-[10px] opacity-80">ویرایش‌شده</span>
+            <span class="font-mono tabular-nums">{{ formatTime(msg.created_at) }}</span>
+            <ng-container *ngIf="msg.is_me">
+              <!-- Pending State -->
+              <svg *ngIf="msg.delivery_status === 'pending' || (msg.is_pending && msg.delivery_status !== 'failed')"
+                   class="w-3 h-3 animate-pulse text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="clock"
+                   role="img" title="در حال ارسال..." aria-label="در حال ارسال"></svg>
+
+              <!-- Sent vs Read State -->
+              <ng-container *ngIf="msg.delivery_status !== 'failed' && !msg.is_pending">
+                <!-- Two ticks: Read / Seen (Green) -->
+                <svg *ngIf="msg.read_by_count && msg.read_by_count > 0"
+                     class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="check-check"
+                     role="img" title="خوانده شده" aria-label="خوانده شده" data-testid="tick-read"></svg>
+                <!-- Two ticks: Delivered (Grey) -->
+                <svg *ngIf="(!msg.read_by_count || msg.read_by_count === 0) && (msg.is_delivered || (msg.delivered_count && msg.delivered_count > 0))"
+                     class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="check-check"
+                     role="img" title="تحویل شده" aria-label="تحویل شده" data-testid="tick-delivered"></svg>
+                <!-- Single tick: Sent to server (Grey) -->
+                <svg *ngIf="(!msg.read_by_count || msg.read_by_count === 0) && !msg.is_delivered && (!msg.delivered_count || msg.delivered_count === 0)"
+                     class="w-3 h-3 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="check"
+                     role="img" title="ارسال شده" aria-label="ارسال شده" data-testid="tick-sent"></svg>
+                <!-- خوانده‌شده توسط (فقط گروه) -->
+                <button *ngIf="canShowReadBy(msg)" type="button" (click)="openReadBy(msg)"
+                        data-testid="read-by-btn"
+                        title="خوانده‌شده توسط" aria-label="خوانده‌شده توسط"
+                        class="min-w-[40px] min-h-[40px] -my-3 rounded-xl flex items-center justify-center cursor-pointer tap-target hover:bg-black/5 dark:hover:bg-white/10">
+                  <svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="eye"></svg>
+                </button>
+              </ng-container>
+              
+              <!-- Failed State + Retry Button -->
+              <div *ngIf="msg.delivery_status === 'failed'" class="flex items-center gap-1 bg-rose-500/10 text-rose-600 dark:text-rose-300 px-1.5 py-0.5 rounded border border-rose-300 dark:border-rose-700">
+                <span title="خطا در ارسال پیام" class="inline-flex items-center gap-1">
+                  <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="alert-triangle" aria-hidden="true"></svg>
+                  ناموفق
+                </span>
+                <button (click)="retryMessage(msg)" 
+                        type="button"
+                        title="تلاش مجدد برای ارسال"
+                        aria-label="تلاش مجدد برای ارسال"
+                        class="underline font-bold transition-colors flex items-center gap-1 cursor-pointer">
+                  <span>تلاش مجدد</span>
+                  <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" appIcon="action-refresh"></svg>
+                </button>
+                <button (click)="discardMessage(msg)"
+                        type="button"
+                        title="حذف این پیام ارسال‌نشده"
+                        aria-label="حذف این پیام ارسال‌نشده"
+                        class="underline font-bold transition-colors flex items-center gap-1 cursor-pointer">
+                  <span>حذف</span>
+                  <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" appIcon="action-delete"></svg>
+                </button>
+              </div>
+            </ng-container>
+          </div>
+
+          <!-- قرص‌های واکنش (Reaction Pills - فاز ۴) -->
+          <div *ngIf="msg.reactions && msg.reactions.length > 0"
+               class="flex flex-wrap items-center gap-1 mt-1.5 select-none"
+               data-testid="reaction-pills">
+            <button *ngFor="let r of msg.reactions"
+                    type="button"
+                    data-testid="reaction-pill"
+                    [disabled]="!isOnline()"
+                    (click)="onReactionPillClick(r, msg, $event)"
+                    [title]="isOnline() ? (r.mine ? 'برداشتن واکنش ' + r.emoji : 'واکنش ' + r.emoji) : 'در حالت آفلاین در دسترس نیست'"
+                    [attr.aria-label]="isOnline() ? (r.mine ? 'برداشتن واکنش ' + r.emoji : 'واکنش ' + r.emoji) : 'در حالت آفلاین در دسترس نیست'"
+                    [class.bg-indigo-100]="r.mine"
+                    [class.text-indigo-800]="r.mine"
+                    [class.border-indigo-300]="r.mine"
+                    [class.font-bold]="r.mine"
+                    [class.dark:bg-indigo-900/60]="r.mine"
+                    [class.dark:text-indigo-200]="r.mine"
+                    [class.dark:border-indigo-700]="r.mine"
+                    [class.bg-white/90]="!r.mine"
+                    [class.text-slate-700]="!r.mine"
+                    [class.border-slate-200]="!r.mine"
+                    [class.dark:bg-slate-700/80]="!r.mine"
+                    [class.dark:text-slate-200]="!r.mine"
+                    [class.dark:border-slate-600]="!r.mine"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border shadow-sm transition-all cursor-pointer select-none active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+              <span>{{ r.emoji }}</span>
+              <span class="text-[11px] font-mono">{{ r.count }}</span>
+            </button>
+
+            <!-- دکمه مشاهده افراد واکنش‌دهنده -->
+            <button type="button"
+                    (click)="openReactorsModal(msg, $event)"
+                    data-testid="show-reactors-btn"
+                    title="مشاهده واکنش‌دهندگان"
+                    aria-label="مشاهده واکنش‌دهندگان"
+                    class="inline-flex items-center justify-center w-6 h-6 rounded-full text-slate-400 hover:text-slate-700 hover:bg-black/5 dark:hover:bg-white/10 text-[10px] cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="eye" aria-hidden="true"></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- منوی پیام -->
+        <div *ngIf="hasMenu(msg)" class="relative shrink-0"
+             [class.order-2]="msg.is_me"
+             [class.order-1]="!msg.is_me">
+          <button type="button" (click)="toggleMenu(msg, $event)"
+                  data-testid="msg-menu-btn"
+                  title="گزینه‌های پیام" aria-label="گزینه‌های پیام"
+                  [attr.aria-expanded]="isMenuOpen(msg)"
+                  class="min-w-[40px] min-h-[40px] rounded-xl text-fg-muted hover:text-fg hover:bg-surface-muted flex items-center justify-center cursor-pointer tap-target transition-opacity sm:opacity-60 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
+                  [class.sm:opacity-100]="isMenuOpen(msg)">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="more-vertical"></svg>
+          </button>
+          <app-chat-message-menu *ngIf="isMenuOpen(msg)"
+                                 [msg]="msg"
+                                 [isGroup]="isGroup()"
+                                 [canReply]="canReply()"
+                                 [canEdit]="canEdit(msg)"
+                                 [canDelete]="canDelete(msg)"
+                                 [canPin]="canPinMessage(msg)"
+                                 [canRemind]="canRemindMessage(msg)"
+                                 [canTask]="canTaskMessage(msg)"
+                                 [isOnline]="isOnline()"
+                                 [menuPlacement]="menuPlacement()"
+                                 [selectionText]="menuSelection()"
+                                 [canShare]="canShareText"
+                                 [showSelectText]="isTouchDevice"
+                                 (reaction)="onReaction($event, msg)"
+                                 (reply)="startReply(msg)"
+                                 (copy)="copyText(msg, menuSelection())"
+                                 (share)="shareMessage(msg)"
+                                 (selectText)="openSelectText(msg)"
+                                 (pin)="togglePinMessage(msg)"
+                                 (remind)="openReminderPicker(msg)"
+                                 (makeTask)="openTaskForm(msg)"
+                                 (edit)="startEdit(msg)"
+                                 (select)="startSelection(msg)"
+                                 (readReceipts)="showReadReceipts(msg)"
+                                 (forward)="openForwardModal([msg])"
+                                 (delete)="askRemoveMsg(msg)"
+                                 (close)="closeMenu()">
+          </app-chat-message-menu>
+        </div>
+
+        <!-- Sender Avatar (فقط در گروه برای دیگران روی پیام آخر دسته) -->
+        <div *ngIf="isGroup() && !msg.is_me" class="shrink-0 self-end order-3 mb-0.5">
+          <div *ngIf="isLastInGroup(items(), i)"
+               class="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold flex items-center justify-center text-[10px] select-none"
+               [title]="msg.sender_details?.full_name || 'کاربر'">
+            {{ (msg.sender_details?.full_name || 'ک').charAt(0) }}
+          </div>
+          <div *ngIf="!isLastInGroup(items(), i)" class="w-7 h-7" aria-hidden="true"></div>
+        </div>
+        </div>
+      </div>
+      </ng-container>
+      </ng-container>
+
+      <!-- دکمهٔ شناور «پیام جدید» -->
+      <div *ngIf="showNewBtn()" class="sticky bottom-2 h-0 shrink-0 flex justify-center overflow-visible z-10">
+        <button type="button" data-testid="new-msg-btn" (click)="jumpToNew()"
+                title="رفتن به پیام جدید" aria-label="رفتن به پیام جدید"
+                class="-translate-y-full min-h-[40px] px-3 rounded-full bg-indigo-600 text-white text-xs font-bold shadow-lg inline-flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="arrow-down" aria-hidden="true"></svg>
+          پیام جدید
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- تأیید حذف پیام -->
+  <div *ngIf="deleteTarget() || isBulkDeleteOpen()" data-back-closes class="absolute inset-0 z-[80] bg-surface-canvas/80 flex items-center justify-center p-4"
+       (keydown)="onDialogKey($event, cancelRemoveMsg.bind(this))">
+    <div role="alertdialog" aria-modal="true" aria-labelledby="msg-delete-title" data-testid="delete-dialog"
+         class="w-full max-w-sm bg-surface border border-line rounded-2xl shadow-xl p-4">
+      <h3 id="msg-delete-title" class="text-sm font-bold text-fg">
+        {{ isBulkDeleteOpen() ? 'حذف گروهی پیام‌ها' : 'حذف پیام' }}
+      </h3>
+      <p class="text-xs text-fg-muted mt-2">
+        {{ isBulkDeleteOpen()
+           ? (selectedMessageCount().toLocaleString('fa-IR') + ' پیام انتخاب‌شده حذف شود؟ برگشت‌پذیر نیست.')
+           : 'این پیام حذف شود؟ برگشت‌پذیر نیست.' }}
+      </p>
+      <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
+        <button id="msg-delete-cancel" type="button" (click)="cancelRemoveMsg()" data-testid="delete-cancel"
+                class="min-h-[40px] px-4 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">انصراف</button>
+        <button type="button" (click)="isBulkDeleteOpen() ? runBulkDelete(false) : runRemoveMsg(false)" [disabled]="deleteBusy()" data-testid="delete-for-me"
+                title="پیام فقط از گفتگوی شما برداشته می‌شود"
+                class="min-h-[40px] px-4 rounded-xl border border-rose-300 text-rose-700 text-xs font-bold hover:bg-rose-50 disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="action-delete" aria-hidden="true"></svg>
+          <span>حذف برای من</span>
+        </button>
+        <button *ngIf="isBulkDeleteOpen() ? canDeleteSelectedForEveryone() : (deleteTarget() && canDeleteForEveryone(deleteTarget()!))"
+                type="button" (click)="isBulkDeleteOpen() ? runBulkDelete() : runRemoveMsg()" [disabled]="deleteBusy()" data-testid="delete-confirm"
+                title="پیام از گفتگوی همه برداشته می‌شود"
+                class="min-h-[40px] px-4 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="action-delete" aria-hidden="true"></svg>
+          <span>{{ deleteBusy() ? 'در حال حذف...' : 'حذف برای همه' }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+      <!-- ─── Bottom Bar: Composer ─── -->
+  <!-- ─── Message Input Footer (In Chat Mode) ─── -->
+  <div *ngIf="activeTab() === 'chat' && activeConv()?.can_post === false" data-testid="cannot-post-note"
+       class="p-3 border-t border-line bg-surface text-center text-[11px] font-bold text-fg-muted">
+    فقط مدیران می‌توانند در این کانال پیام بفرستند
+  </div>
+  <div *ngIf="activeTab() === 'chat' && activeConv()?.can_post !== false" class="p-3 max-md:pb-4 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900" data-testid="chat-composer-bar">
+    <div class="w-full max-w-[760px] mx-auto">
+
+    <!-- نوار فایل‌های پیش از ارسال: عکس واقعی، صفحهٔ اول PDF یا کارت فایل؛ متن پیام توضیح آن‌هاست -->
+    <div *ngIf="pickedFiles().length > 0" data-testid="picked-strip" class="mb-2">
+      <ul class="flex gap-2 overflow-x-auto pb-1" aria-label="فایل‌های آمادهٔ ارسال">
+        <li *ngFor="let p of pickedFiles(); trackBy: trackPick" [attr.data-testid]="'picked-' + p.kind"
+            class="relative shrink-0 w-24 rounded-xl border border-line bg-surface-muted overflow-hidden">
+          <img *ngIf="p.previewUrl" [src]="p.previewUrl" [alt]="p.file.name" class="w-24 h-24 object-cover bg-white" />
+          <!-- پیام صوتیِ آمادهٔ ارسال: کاربر پیش از فرستادن گوش می‌دهد -->
+          <div *ngIf="p.kind === 'audio'" class="w-24 h-24 flex flex-col items-center justify-center gap-1 p-2 text-fg">
+            <button type="button" (click)="togglePickedAudio(p)" data-testid="picked-audio-toggle"
+                    [attr.aria-label]="isPickPlaying(p) ? 'توقف پیام صوتی' : 'گوش دادن به پیام صوتی پیش از فرستادن'"
+                    [attr.title]="isPickPlaying(p) ? 'توقف' : 'گوش دادن'"
+                    class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 w-11 h-11 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center cursor-pointer tap-target">
+              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1" [appIcon]="isPickPlaying(p) ? 'pause' : 'play'" aria-hidden="true"></svg>
+            </button>
+            <span class="text-[11px] font-bold tabular-nums" data-testid="picked-audio-time">{{ playingAudioId() === 'pick:' + p.key ? durationFa(audioPos()) + ' / ' : '' }}{{ durationFa(voiceNameSeconds(p.file.name) || audioDur()) }}</span>
+          </div>
+          <div *ngIf="!p.previewUrl && p.kind !== 'audio'" class="w-24 h-24 flex flex-col items-center justify-center gap-1 p-2 text-fg-muted">
+            <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="file-text" aria-hidden="true"></svg>
+            <span class="text-[10px] font-bold uppercase" dir="ltr">{{ fileExt(p.file.name) }}</span>
+          </div>
+          <div class="px-1.5 py-1 text-[10px] text-fg">
+            <span class="block truncate font-bold" [title]="p.file.name">{{ p.kind === 'audio' ? 'پیام صوتی' : p.file.name }}</span>
+            <span class="block text-fg-muted">{{ fileSizeFa(p.file.size) }}</span>
+          </div>
+          <button type="button" (click)="removePicked(p.key)" data-testid="picked-remove"
+                  [attr.aria-label]="'حذف ' + p.file.name" [attr.title]="'حذف ' + p.file.name"
+                  class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 absolute top-0 end-0 w-10 h-10 flex items-center justify-center cursor-pointer tap-target">
+            <span class="w-6 h-6 rounded-full bg-slate-900/70 text-white flex items-center justify-center">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" appIcon="x" aria-hidden="true"></svg>
+            </span>
+          </button>
+        </li>
+      </ul>
+    </div>
+
+    <!-- نوار پاسخ / ویرایش -->
+    <div *ngIf="replyTo() as r" data-testid="reply-strip" data-back-closes
+         class="flex items-center justify-between gap-2 p-2 mb-2 bg-surface-muted rounded-lg border-s-4 border-indigo-500 text-xs">
+      <div class="min-w-0">
+        <span class="block font-bold text-fg truncate">پاسخ به {{ r.is_me ? 'خودم' : (r.sender_details?.full_name || 'کاربر') }}</span>
+        <span class="block text-fg-muted truncate">{{ r.text || getMessageAttachmentFallbackLabel(r) }}</span>
+      </div>
+      <button type="button" (click)="cancelCompose()" data-testid="reply-cancel"
+              title="لغو پاسخ" aria-label="لغو پاسخ"
+              class="min-w-[40px] min-h-[40px] shrink-0 rounded-xl text-fg-muted hover:bg-line-subtle flex items-center justify-center cursor-pointer tap-target">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="x"></svg>
+      </button>
+    </div>
+    <div *ngIf="editing() as e" data-testid="edit-strip" data-back-closes
+         class="flex items-center justify-between gap-2 p-2 mb-2 bg-surface-muted rounded-lg border-s-4 border-amber-500 text-xs">
+      <div class="min-w-0">
+        <span class="block font-bold text-fg">ویرایش پیام</span>
+        <span class="block text-fg-muted truncate">{{ e.text }}</span>
+      </div>
+      <button type="button" (click)="cancelCompose()" data-testid="edit-cancel"
+              title="لغو ویرایش" aria-label="لغو ویرایش"
+              class="min-w-[40px] min-h-[40px] shrink-0 rounded-xl text-fg-muted hover:bg-line-subtle flex items-center justify-center cursor-pointer tap-target">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="x"></svg>
+      </button>
+    </div>
+
+    <!-- در حال ضبط پیام صوتی -->
+    <div *ngIf="recording()" data-testid="recording-bar" class="flex items-center gap-1.5">
+      <button type="button" (click)="stopRecording(false)" data-testid="record-cancel"
+              aria-label="لغو پیام صوتی" title="لغو پیام صوتی"
+              class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 min-w-[44px] min-h-[44px] rounded-xl text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer tap-target">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="trash-2" aria-hidden="true"></svg>
+      </button>
+      <div class="flex-1 flex items-center gap-2 bg-surface-muted border border-line rounded-xl px-3 min-h-[44px] text-xs text-fg">
+        <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" aria-hidden="true"></span>
+        <span class="font-bold">در حال ضبط</span>
+        <span class="ms-auto font-bold tabular-nums" data-testid="record-time" role="timer" aria-label="مدت ضبط">{{ durationFa(recordSeconds()) }}</span>
+      </div>
+      <button type="button" (click)="stopRecording('review')" data-testid="record-review"
+              aria-label="پایان ضبط و گوش دادن پیش از فرستادن" title="پایان ضبط و گوش دادن"
+              class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 min-w-[44px] min-h-[44px] rounded-xl border border-line text-fg hover:bg-line-subtle flex items-center justify-center cursor-pointer tap-target">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="check" aria-hidden="true"></svg>
+      </button>
+      <button type="button" (click)="stopRecording(true)" data-testid="record-send"
+              aria-label="فرستادن پیام صوتی" title="فرستادن پیام صوتی"
+              class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 min-w-[44px] min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center cursor-pointer tap-target">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="send" aria-hidden="true"></svg>
+      </button>
+    </div>
+
+    <!-- Input Form -->
+    <div *ngIf="!recording()" class="flex items-end gap-1.5 relative">
+      <label class="min-w-[44px] min-h-[44px] p-2.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors flex items-center justify-center tap-target" title="پیوست فایل" aria-label="پیوست فایل">
+        <input type="file" multiple data-testid="file-input" (change)="onFileSelected($event)" class="hidden" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.xlsx,.xls,.doc,.docx,.txt,.csv,.webm,.ogg,.m4a" />
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-paper-clip"></svg>
+      </label>
+
+      <!-- دکمهٔ باز کردن انتخابگر شکلک (ایموجی) -->
+      <div class="relative shrink-0">
+        <button type="button" (click)="toggleEmojiPicker($event)"
+                data-testid="emoji-picker-btn"
+                title="شکلک و ایموجی" aria-label="شکلک و ایموجی"
+                [class.text-indigo-600]="emojiPickerOpen()"
+                class="min-w-[44px] min-h-[44px] p-2.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors flex items-center justify-center tap-target">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="smile"></svg>
+        </button>
+        <div *ngIf="emojiPickerOpen()"
+             data-back-closes
+             class="absolute bottom-full mb-2 start-0 z-30 shadow-2xl"
+             (click)="$event.stopPropagation()">
+          <app-chat-emoji-picker (emojiSelect)="onEmojiSelected($event)"
+                                 (closePicker)="closeEmojiPicker()">
+          </app-chat-emoji-picker>
+        </div>
+      </div>
+
+      <textarea #composer rows="1"
+                data-testid="composer"
+                [(ngModel)]="messageInputText"
+                (input)="onInputTyping(); autoGrow()"
+                (keydown.enter)="onComposerKey($any($event))"
+                (keydown.arrowup)="onComposerArrowUp($any($event))"
+                (paste)="onComposerPaste($event)"
+                aria-label="متن پیام"
+                placeholder="پیام خود را بنویسید..."
+                class="flex-1 resize-none text-xs bg-surface-muted border border-line rounded-xl px-3 py-3 min-h-[44px] max-h-[120px] text-fg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all"></textarea>
+
+      <!-- میکروفون فقط وقتی متن و فایلی نیست (مثل پیام‌رسان‌های رایج)؛ سقف مدت ندارد -->
+      <button *ngIf="canRecord() && !messageInputText.trim() && pickedFiles().length === 0 && !editing(); else sendBtn"
+              type="button" (click)="startRecording()" data-testid="record-start"
+              aria-label="ضبط پیام صوتی" title="ضبط پیام صوتی"
+              class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 min-w-[44px] min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center cursor-pointer tap-target">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="mic" aria-hidden="true"></svg>
+      </button>
+      <ng-template #sendBtn>
+      <button appAction="send"
+              size="lg"
+              display="icon"
+              tone="primary"
+              [disabled]="(!messageInputText.trim() && pickedFiles().length === 0) || isSending()"
+              [busy]="isSending()"
+              (click)="sendMessage()">
+      </button>
+      </ng-template>
+    </div>
+    </div>
+  </div>
+
+  <!-- ─── انتخاب‌گر کاربران (مشترک بین ساخت گروه و افزودن عضو) ─── -->
+    </ng-container>
+  </main>
+
+  <!-- ─── مدال‌ها و پنجره‌های شناور (مشترک) ─── -->
+  <ng-template #userPicker>
+    <div class="relative">
+      <input type="text" [ngModel]="pickerSearch()" (ngModelChange)="pickerSearch.set($event)"
+             placeholder="جستجوی همکار..." aria-label="جستجوی همکار" data-testid="picker-search"
+             class="w-full bg-surface-muted text-xs text-fg ps-3 pe-8 py-2 rounded-xl border border-line focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      <svg class="w-4 h-4 text-fg-subtle absolute end-2.5 top-2.5 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="search"></svg>
+    </div>
+    <p class="text-[11px] text-fg-muted mt-2" data-testid="picked-count">{{ pickedIds().length.toLocaleString('fa-IR') }} نفر انتخاب شده</p>
+    <ul class="mt-1 max-h-56 overflow-y-auto divide-y divide-line-subtle border border-line rounded-xl">
+      <li *ngFor="let u of pickerCandidates()">
+        <label class="flex items-center gap-3 px-3 py-2 min-h-[40px] cursor-pointer hover:bg-surface-muted">
+          <input type="checkbox" class="w-4 h-4" [checked]="isPicked(u.id)" (change)="togglePick(u.id)" [attr.data-testid]="'pick-' + u.id" />
+          <span class="text-xs text-fg font-bold">{{ u.full_name || u.username }}</span>
+          <span class="text-[10px] text-fg-muted font-mono"><bdi dir="ltr">@{{ u.username }}</bdi></span>
+        </label>
+      </li>
+      <li *ngIf="pickerCandidates().length === 0" class="px-3 py-4 text-center text-[11px] text-fg-muted">کاربری یافت نشد</li>
+    </ul>
+    <p *ngIf="groupError()" role="alert" data-testid="group-error" class="mt-2 text-[11px] font-bold text-rose-600">{{ groupError() }}</p>
+  </ng-template>
+
+  <!-- ─── گفتگوی ساخت گروه ─── -->
+  <div *ngIf="createOpen()" data-back-closes class="absolute inset-0 z-[80] bg-surface-canvas/80 flex items-end sm:items-center justify-center px-3 pt-safe-3 pb-safe-3"
+       (keydown)="onDialogKey($event, closeCreate.bind(this))">
+    <div role="dialog" aria-modal="true" aria-labelledby="new-group-title" data-testid="create-dialog"
+         class="w-full bg-surface border border-line rounded-2xl shadow-xl p-4 max-h-full overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="new-group-title" class="text-sm font-bold text-fg">گروه جدید</h3>
+        <button type="button" (click)="closeCreate()" title="بستن" aria-label="بستن"
+                class="min-w-[40px] min-h-[40px] rounded-xl text-fg-muted hover:bg-surface-muted flex items-center justify-center cursor-pointer tap-target">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="x"></svg>
+        </button>
+      </div>
+      <label class="block text-[11px] font-bold text-fg-muted mb-1" for="group-title-input">نام گروه</label>
+      <input id="group-title-input" type="text" maxlength="120" autofocus data-testid="group-title-input"
+             [ngModel]="groupTitle()" (ngModelChange)="groupTitle.set($event)"
+             class="w-full mb-3 bg-surface-muted text-xs text-fg px-3 py-2 min-h-[40px] rounded-xl border border-line focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      <ng-container *ngTemplateOutlet="userPicker"></ng-container>
+      <div class="mt-3 flex items-center justify-end gap-2">
+        <button type="button" (click)="closeCreate()"
+                class="min-h-[40px] px-4 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted cursor-pointer">انصراف</button>
+        <button type="button" (click)="submitCreateGroup()" [disabled]="!canSubmitGroup()" data-testid="create-submit"
+                class="min-h-[40px] px-4 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 cursor-pointer">
+          {{ groupBusy() ? 'در حال ساخت...' : 'ساخت گروه' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── پنل «خوانده‌شده توسط» ─── -->
+  <div *ngIf="readByMsg()" data-back-closes class="absolute inset-0 z-[80] bg-surface-canvas/80 flex items-end sm:items-center justify-center px-3 pt-safe-3 pb-safe-3"
+       (click)="$event.target === $event.currentTarget && closeReadBy()"
+       (keydown)="onDialogKey($event, closeReadBy.bind(this))">
+    <div role="dialog" aria-modal="true" aria-labelledby="read-by-title" data-testid="read-by-panel"
+         class="w-full bg-surface border border-line rounded-2xl shadow-xl p-4 max-h-full overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="read-by-title" tabindex="-1" class="text-sm font-bold text-fg focus:outline-none">خوانده‌شده توسط</h3>
+        <button type="button" (click)="closeReadBy()" title="بستن" aria-label="بستن"
+                class="min-w-[40px] min-h-[40px] rounded-xl text-fg-muted hover:bg-surface-muted flex items-center justify-center cursor-pointer tap-target">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="x"></svg>
+        </button>
+      </div>
+      <p *ngIf="readByLoading()" class="text-[11px] text-fg-muted py-2" data-testid="read-by-loading">در حال بارگذاری…</p>
+      <div *ngIf="readByError() && !readByLoading()" role="alert" data-testid="read-by-error" class="flex items-center justify-between gap-2 py-2">
+        <p class="text-[11px] font-bold text-rose-600">خطا در دریافت</p>
+        <button type="button" (click)="loadReadBy()"
+                class="min-h-[40px] px-3 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted cursor-pointer">تلاش دوباره</button>
+      </div>
+      <ng-container *ngIf="readByStatus() && !readByLoading()">
+        <ul *ngIf="readByReaders().length > 0" class="divide-y divide-line-subtle border border-line rounded-xl" data-testid="read-by-list">
+          <li *ngFor="let r of readByReaders()" class="px-3 py-2 text-xs font-bold text-fg" [attr.data-testid]="'read-by-' + r.user_id"><bdi>{{ r.name }}</bdi></li>
+        </ul>
+        <p *ngIf="readByReaders().length === 0" class="text-[11px] text-fg-muted py-2" data-testid="read-by-empty">هنوز کسی این پیام را نخوانده است</p>
+      </ng-container>
+    </div>
+  </div>
+
+  <!-- ─── پنل اطلاعات گروه ─── -->
+  <div *ngIf="infoOpen() && activeConv() as conv" data-back-closes class="absolute inset-0 z-[80] bg-surface flex flex-col"
+       (keydown)="onDialogKey($event, closeInfo.bind(this))">
+    <div role="dialog" aria-modal="true" aria-labelledby="group-info-title" data-testid="info-panel" class="flex flex-col h-full">
+      <div class="h-16 px-4 border-b border-line flex items-center justify-between shrink-0">
+        <h3 id="group-info-title" tabindex="-1" class="text-sm font-bold text-fg focus:outline-none">اطلاعات گروه</h3>
+        <button type="button" (click)="closeInfo()" title="بستن" aria-label="بستن"
+                class="min-w-[40px] min-h-[40px] rounded-xl text-fg-muted hover:bg-surface-muted flex items-center justify-center cursor-pointer tap-target">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="x"></svg>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 space-y-4">
+        <!-- نام گروه -->
+        <div>
+          <div *ngIf="!renaming()" class="flex items-center justify-between gap-2">
+            <p class="text-sm font-bold text-fg truncate" data-testid="info-title">{{ conv.title }}</p>
+            <button *ngIf="canManage()" type="button" (click)="startRename()" title="تغییر نام گروه" aria-label="تغییر نام گروه"
+                    class="min-w-[40px] min-h-[40px] rounded-xl text-fg-muted hover:bg-surface-muted flex items-center justify-center gap-1.5 cursor-pointer tap-target">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="edit"></svg>
+              <span class="hidden sm:inline text-[11px] font-bold">تغییر نام</span>
+            </button>
+          </div>
+          <div *ngIf="renaming()" class="flex items-center gap-2">
+            <input type="text" maxlength="120" [ngModel]="renameText()" (ngModelChange)="renameText.set($event)"
+                   (keydown.enter)="saveRename()" aria-label="نام گروه" data-testid="rename-input"
+                   class="flex-1 bg-surface-muted text-xs text-fg px-3 py-2 min-h-[40px] rounded-xl border border-line focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button type="button" (click)="saveRename()" [disabled]="!renameText().trim()" title="ذخیره نام" aria-label="ذخیره نام"
+                    class="min-w-[40px] min-h-[40px] rounded-xl bg-indigo-600 text-white flex items-center justify-center disabled:opacity-50 cursor-pointer tap-target">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="check"></svg>
+            </button>
+            <button type="button" (click)="renaming.set(false)" title="انصراف" aria-label="انصراف"
+                    class="min-w-[40px] min-h-[40px] rounded-xl text-fg-muted hover:bg-surface-muted flex items-center justify-center cursor-pointer tap-target">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="x"></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- اعضا -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h4 class="text-xs font-bold text-fg-muted">اعضا ({{ members().length.toLocaleString('fa-IR') }})</h4>
+            <button *ngIf="canManage() && !addOpen()" type="button" (click)="openAdd()" data-testid="add-member-btn"
+                    title="افزودن عضو" aria-label="افزودن عضو"
+                    class="min-h-[40px] px-3 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted flex items-center gap-1.5 cursor-pointer tap-target">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="user-plus"></svg>
+              <span class="hidden sm:inline">افزودن عضو</span>
+            </button>
+          </div>
+
+          <div *ngIf="addOpen()" class="mb-3 p-3 border border-line rounded-xl" data-testid="add-member-box">
+            <ng-container *ngTemplateOutlet="userPicker"></ng-container>
+            <div class="mt-3 flex items-center justify-end gap-2">
+              <button type="button" (click)="addOpen.set(false)"
+                      class="min-h-[40px] px-4 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted cursor-pointer">انصراف</button>
+              <button type="button" (click)="submitAddMembers()" [disabled]="pickedIds().length === 0 || groupBusy()" data-testid="add-member-submit"
+                      class="min-h-[40px] px-4 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 cursor-pointer">افزودن</button>
+            </div>
+          </div>
+
+          <p *ngIf="membersLoading()" class="text-[11px] text-fg-muted py-2">در حال دریافت...</p>
+          <div *ngIf="membersError() && !membersLoading()" role="alert" data-testid="members-error" class="flex items-center justify-between gap-2 py-2">
+            <p class="text-[11px] font-bold text-rose-600">دریافت فهرست اعضا انجام نشد</p>
+            <button type="button" (click)="loadMembers()"
+                    class="min-h-[40px] px-3 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted cursor-pointer">تلاش دوباره</button>
+          </div>
+          <ul class="divide-y divide-line-subtle border border-line rounded-xl" data-testid="member-list">
+            <li *ngFor="let m of members()" class="flex items-center justify-between gap-2 px-3 py-2" [attr.data-testid]="'member-' + m.id">
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-fg truncate">{{ m.full_name || m.username }}</p>
+                <span class="text-[10px] font-bold text-fg-muted" data-testid="role-badge">{{ roleLabel(m.role) }}</span>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button *ngIf="isOwner() && m.role !== 'owner'" type="button" (click)="toggleRole(m)"
+                        [title]="m.role === 'admin' ? 'تبدیل به عضو عادی' : 'ارتقا به مدیر گروه'"
+                        [attr.aria-label]="m.role === 'admin' ? 'تبدیل به عضو عادی' : 'ارتقا به مدیر گروه'"
+                        class="min-w-[40px] min-h-[40px] px-2 rounded-xl text-fg-muted hover:bg-surface-muted flex items-center justify-center gap-1.5 cursor-pointer tap-target">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="shield"></svg>
+                  <span class="hidden sm:inline text-[11px] font-bold">{{ m.role === 'admin' ? 'عضو عادی' : 'مدیر کن' }}</span>
+                </button>
+                <button *ngIf="canRemove(m)" type="button" (click)="askRemove(m)" data-testid="remove-member"
+                        title="حذف از گروه" aria-label="حذف از گروه"
+                        class="min-w-[40px] min-h-[40px] rounded-xl text-rose-600 hover:bg-surface-muted flex items-center justify-center cursor-pointer tap-target">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="trash-2"></svg>
+                </button>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- رسانه و فایل‌ها -->
+        <div data-testid="media-tab" class="space-y-3">
+          <div>
+            <h4 class="text-xs font-bold text-fg-muted">رسانه و فایل‌ها</h4>
+            <p class="text-[10px] text-fg-subtle mt-0.5">فقط پیام‌های بارگذاری‌شده</p>
+          </div>
+
+          <!-- عکس‌ها -->
+          <div>
+            <h5 class="text-[11px] font-bold text-fg-muted mb-1.5">عکس‌ها</h5>
+            <p *ngIf="mediaImages().length === 0" data-testid="media-empty" class="text-[11px] text-fg-subtle py-1">عکسی در این گفتگو نیست</p>
+            <div *ngIf="mediaImages().length > 0" class="grid grid-cols-3 gap-1">
+              <button
+                *ngFor="let e of mediaImages()"
+                type="button"
+                (click)="openAttachment(e.msg, e.att)"
+                data-testid="media-image"
+                [attr.aria-label]="'نمایش ' + e.att.file_name"
+                [attr.title]="'نمایش ' + e.att.file_name"
+                class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 relative aspect-square w-full rounded-lg overflow-hidden border border-line hover:opacity-90 transition-opacity bg-surface-muted cursor-pointer">
+                <div *ngIf="!attachmentPreview(e.att)" class="animate-pulse bg-black/10 dark:bg-white/10 w-full h-full"></div>
+                <img
+                  *ngIf="attachmentPreview(e.att) as src"
+                  [src]="src"
+                  [alt]="e.att.file_name"
+                  loading="lazy"
+                  class="w-full h-full object-cover" />
+              </button>
+            </div>
+          </div>
+
+          <!-- فایل‌ها -->
+          <div>
+            <h5 class="text-[11px] font-bold text-fg-muted mb-1.5">فایل‌ها</h5>
+            <p *ngIf="mediaFiles().length === 0" data-testid="media-empty" class="text-[11px] text-fg-subtle py-1">فایلی در این گفتگو نیست</p>
+            <ul *ngIf="mediaFiles().length > 0" class="divide-y divide-line-subtle border border-line rounded-xl overflow-hidden">
+              <li *ngFor="let e of mediaFiles()">
+                <button
+                  type="button"
+                  (click)="openAttachment(e.msg, e.att)"
+                  data-testid="media-file"
+                  [attr.aria-label]="'باز کردن ' + e.att.file_name"
+                  [attr.title]="'باز کردن ' + e.att.file_name"
+                  class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 w-full p-2.5 flex items-center justify-between gap-2 text-start hover:bg-surface-muted cursor-pointer transition-colors">
+                  <div class="flex items-center gap-2 min-w-0 flex-1">
+                    <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-surface-muted text-fg-muted">
+                      <svg *ngIf="attachmentKind(e.att) === 'pdf'" class="w-4 h-4 text-rose-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="file-pdf"></svg>
+                      <svg *ngIf="attachmentKind(e.att) === 'word'" class="w-4 h-4 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="file-word"></svg>
+                      <svg *ngIf="attachmentKind(e.att) === 'excel'" class="w-4 h-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="file-excel"></svg>
+                      <svg *ngIf="attachmentKind(e.att) === 'text'" class="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="file-text"></svg>
+                      <svg *ngIf="attachmentKind(e.att) === 'file'" class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="hero-paper-clip"></svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <p class="truncate text-xs font-bold text-fg">{{ e.att.file_name }}</p>
+                      <p class="text-[10px] text-fg-muted font-bold mt-0.5">{{ fileMetaFa(e.att) }}</p>
+                    </div>
+                  </div>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- صدا و ترک گروه -->
+        <div class="flex flex-wrap gap-2">
+          <button type="button" (click)="toggleGroupMute()" data-testid="group-mute-btn"
+                  class="min-h-[40px] px-3 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted flex items-center gap-1.5 cursor-pointer tap-target">
+            <svg *ngIf="!conv.is_muted" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-volume-off"></svg>
+            <svg *ngIf="conv.is_muted" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-volume-up"></svg>
+            <span>{{ conv.is_muted ? 'صدادار کردن' : 'بی‌صدا کردن' }}</span>
+          </button>
+          <button type="button" (click)="askLeave()" data-testid="leave-btn"
+                  class="min-h-[40px] px-3 rounded-xl border border-line text-xs font-bold text-rose-600 hover:bg-surface-muted flex items-center gap-1.5 cursor-pointer tap-target">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="log-out"></svg>
+            <span>ترک گروه</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- مرحلهٔ تأیید -->
+      <div *ngIf="confirmAction() as ca" data-back-closes role="alertdialog" aria-modal="true" aria-labelledby="confirm-text" data-testid="confirm-box"
+           class="shrink-0 border-t border-line bg-surface-muted p-4">
+        <p id="confirm-text" class="text-xs font-bold text-fg mb-3">
+          {{ ca.kind === 'leave' ? 'از این گروه خارج می‌شوید؟' : 'این عضو از گروه حذف شود؟' }}
+        </p>
+        <div class="flex items-center justify-end gap-2">
+          <button type="button" id="confirm-cancel" (click)="cancelConfirm()"
+                  class="min-h-[40px] px-4 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface cursor-pointer">انصراف</button>
+          <button type="button" (click)="runConfirm()" data-testid="confirm-yes"
+                  class="min-h-[40px] px-4 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 cursor-pointer">
+            {{ ca.kind === 'leave' ? 'ترک گروه' : 'حذف' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ساخت کار از پیام (چ۷) -->
+  <app-chat-task-form *ngIf="taskFormTarget() as tmsg"
+                      [message]="tmsg"
+                      [me]="taskFormMe()"
+                      [conversationMemberIds]="activeConv()?.participants || []"
+                      (closed)="closeTaskForm()"
+                      (created)="onTaskCreated()"></app-chat-task-form>
+
+  <!-- انتخاب زمان یادآوری (ساخت یا تعویق) -->
+  <div *ngIf="reminderTarget() || reminderSnoozeTarget()" data-back-closes data-testid="reminder-dialog"
+       class="absolute inset-0 z-[80] bg-surface-canvas/80 flex items-center justify-center p-4"
+       (keydown)="onDialogKey($event, closeReminderDialog.bind(this))">
+    <div role="dialog" aria-modal="true" aria-labelledby="reminder-title"
+         class="w-full max-w-sm bg-surface border border-line rounded-2xl shadow-xl p-4 max-h-full overflow-y-auto">
+      <h3 id="reminder-title" class="text-sm font-bold text-fg">{{ reminderSnoozeTarget() ? 'تعویق یادآوری' : 'یادآوری' }}</h3>
+      <div class="mt-3 grid grid-cols-2 gap-2">
+        <button *ngFor="let p of reminderPresetList()" type="button" [attr.data-testid]="'reminder-preset-' + p.key"
+                [disabled]="reminderBusy()" (click)="chooseReminder(p.at)"
+                class="min-h-[40px] px-3 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">{{ p.label }}</button>
+        <button type="button" data-testid="reminder-preset-custom" (click)="reminderCustom.set(!reminderCustom())"
+                [attr.aria-expanded]="reminderCustom()"
+                class="min-h-[40px] px-3 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">زمان دلخواه</button>
+      </div>
+      <div *ngIf="reminderCustom()" data-testid="reminder-custom" class="mt-3 space-y-2">
+        <div class="flex items-start gap-2">
+          <ng-persian-datepicker [(uiIsVisible)]="reminderDatePickerOpen" [dateInitValue]="false"
+                                 (dateOnSelect)="onReminderDateSelect($event)" class="datepicker-inline flex-1 block relative cursor-pointer">
+            <input type="text" [formControl]="reminderDateCtrl" (click)="reminderDatePickerOpen = true" readonly
+                   placeholder="تاریخ" aria-label="تاریخ یادآوری"
+                   class="w-full min-h-[40px] px-3 rounded-xl border border-line bg-surface text-xs font-bold text-fg cursor-pointer" />
+          </ng-persian-datepicker>
+          <input type="time" [ngModel]="reminderTime()" (ngModelChange)="reminderTime.set($event)" aria-label="ساعت یادآوری"
+                 data-testid="reminder-time" dir="ltr"
+                 class="min-h-[40px] px-2 rounded-xl border border-line bg-surface text-xs font-bold text-fg" />
+        </div>
+        <button type="button" data-testid="reminder-custom-ok" (click)="confirmCustomReminder()" [disabled]="reminderBusy()"
+                class="w-full min-h-[40px] rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">ثبت یادآوری</button>
+      </div>
+      <input *ngIf="reminderTarget()" type="text" maxlength="500" [ngModel]="reminderNote()" (ngModelChange)="reminderNote.set($event)"
+             placeholder="یادداشت (اختیاری)" aria-label="یادداشت یادآوری" data-testid="reminder-note"
+             class="mt-3 w-full min-h-[40px] px-3 rounded-xl border border-line bg-surface text-xs text-fg" />
+      <div class="mt-3 flex justify-end">
+        <button type="button" data-testid="reminder-cancel" (click)="closeReminderDialog()"
+                class="min-h-[40px] px-4 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">انصراف</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- یادآوری‌های من -->
+  <div *ngIf="remindersOpen()" data-back-closes data-testid="reminders-panel"
+       class="absolute inset-0 z-[75] bg-surface-canvas/80 flex items-center justify-center p-4"
+       (keydown)="onDialogKey($event, closeRemindersList.bind(this))">
+    <div role="dialog" aria-modal="true" aria-labelledby="reminders-title"
+         class="w-full max-w-md max-h-full flex flex-col bg-surface border border-line rounded-2xl shadow-xl p-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="reminders-title" class="text-sm font-bold text-fg">یادآوری‌های من</h3>
+        <button type="button" (click)="closeRemindersList()" data-testid="reminders-close" title="بستن" aria-label="بستن"
+                class="min-w-[40px] min-h-[40px] rounded-xl text-fg-muted hover:text-fg hover:bg-surface-muted flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="x" aria-hidden="true"></svg>
+        </button>
+      </div>
+      <p *ngIf="remindersLoading()" class="mt-3 text-xs text-fg-muted">در حال بارگذاری...</p>
+      <p *ngIf="!remindersLoading() && commService.openReminders().length === 0" data-testid="reminders-empty"
+         class="mt-3 text-xs text-fg-muted text-center py-6">یادآوری فعالی ندارید</p>
+      <ul class="mt-2 overflow-y-auto divide-y divide-line">
+        <li *ngFor="let r of commService.openReminders()" data-testid="reminder-row" class="py-2">
+          <button type="button" (click)="openReminderConversation(r)"
+                  class="w-full text-start min-h-[40px] rounded-lg hover:bg-surface-muted px-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+            <span class="block text-xs font-bold text-fg truncate">{{ r.sender_name || 'پیام' }}</span>
+            <span class="block text-xs text-fg-muted truncate">{{ r.note || r.message_text }}</span>
+            <span class="block text-[11px] text-fg-muted">{{ reminderWhen(r.remind_at) }}</span>
+          </button>
+          <div class="mt-1 flex items-center justify-end gap-2">
+            <button type="button" data-testid="reminder-snooze" (click)="openSnoozePicker(r)"
+                    title="تعویق یادآوری" aria-label="تعویق یادآوری"
+                    class="min-h-[40px] px-3 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="clock" aria-hidden="true"></svg>
+              <span class="hidden sm:inline">تعویق</span>
+            </button>
+            <button type="button" data-testid="reminder-cancel-row" (click)="cancelReminderRow(r)"
+                    title="لغو یادآوری" aria-label="لغو یادآوری"
+                    class="min-h-[40px] px-3 rounded-xl border border-rose-300 text-rose-700 text-xs font-bold hover:bg-rose-50 cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="x" aria-hidden="true"></svg>
+              <span class="hidden sm:inline">لغو</span>
+            </button>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- برگهٔ «انتخاب متن» روی گوشی: متن پیام قابل انتخاب، چون نگه داشتن انگشت منو را باز می‌کند -->
+<div *ngIf="selectTextMsg() as stMsg"
+     data-back-closes
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="select-text-title"
+     class="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/40 backdrop-blur-sm"
+     data-testid="select-text-sheet"
+     (click)="closeSelectText()">
+  <div class="w-full max-w-lg bg-surface rounded-t-3xl border border-line shadow-2xl flex flex-col max-h-[70vh] pb-[env(safe-area-inset-bottom)]"
+       (click)="$event.stopPropagation()">
+    <div class="px-4 py-3 border-b border-line flex items-center justify-between select-none">
+      <h3 id="select-text-title" class="text-sm font-bold text-fg">انتخاب متن</h3>
+      <div class="flex items-center gap-1">
+        <button type="button"
+                (click)="copyText(stMsg); closeSelectText()"
+                data-testid="select-text-copy-all"
+                title="کپی کل متن"
+                aria-label="کپی کل متن"
+                class="min-w-[40px] min-h-[40px] rounded-xl hover:bg-surface-muted flex items-center justify-center text-fg-muted cursor-pointer tap-target">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="copy" aria-hidden="true"></svg>
+        </button>
+        <button type="button"
+                (click)="closeSelectText()"
+                data-testid="select-text-close"
+                title="بستن"
+                aria-label="بستن"
+                class="min-w-[40px] min-h-[40px] rounded-xl hover:bg-surface-muted flex items-center justify-center text-fg-muted cursor-pointer tap-target">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="x" aria-hidden="true"></svg>
+        </button>
+      </div>
+    </div>
+    <p class="p-4 overflow-y-auto text-sm leading-7 text-fg whitespace-pre-wrap break-words select-text"
+       dir="auto"
+       data-testid="select-text-body">{{ stMsg.text }}</p>
+  </div>
+</div>
+
+<!-- مودال لیست افراد واکنش‌دهنده (فاز ۴) -->
+<div *ngIf="reactorsModalMsg() as rMsg"
+     data-back-closes
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="reactors-modal-title"
+     class="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-sm select-none"
+     data-testid="reactors-modal"
+     (click)="closeReactorsModal()">
+  <div class="w-full max-w-sm bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[80vh]"
+       (click)="$event.stopPropagation()">
+    <!-- هدر مودال -->
+    <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <h3 id="reactors-modal-title" class="text-sm font-bold text-slate-800 dark:text-slate-100">واکنش‌ها</h3>
+        <span class="text-xs text-slate-400 font-mono">({{ reactorsList().length }})</span>
+      </div>
+      <button type="button"
+              (click)="closeReactorsModal()"
+              data-testid="close-reactors-modal-btn"
+              title="بستن"
+              aria-label="بستن"
+              class="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center text-slate-500 cursor-pointer">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="x" aria-hidden="true"></svg>
+      </button>
+    </div>
+
+    <!-- تب فیلتر بر اساس ایموجی -->
+    <div *ngIf="rMsg.reactions && rMsg.reactions.length > 1"
+         class="px-3 py-2 border-b border-slate-100 dark:border-slate-700/40 flex items-center gap-1.5 overflow-x-auto">
+      <button type="button"
+              (click)="setReactorEmojiFilter(null)"
+              [class.bg-indigo-50]="selectedReactorEmojiFilter() === null"
+              [class.text-indigo-700]="selectedReactorEmojiFilter() === null"
+              [class.font-bold]="selectedReactorEmojiFilter() === null"
+              [class.text-slate-600]="selectedReactorEmojiFilter() !== null"
+              class="px-2.5 py-1 rounded-full text-xs hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer">
+        همه
+      </button>
+      <button *ngFor="let r of rMsg.reactions"
+              type="button"
+              (click)="setReactorEmojiFilter(r.emoji)"
+              [class.bg-indigo-50]="selectedReactorEmojiFilter() === r.emoji"
+              [class.text-indigo-700]="selectedReactorEmojiFilter() === r.emoji"
+              [class.font-bold]="selectedReactorEmojiFilter() === r.emoji"
+              [class.text-slate-600]="selectedReactorEmojiFilter() !== r.emoji"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer">
+        <span>{{ r.emoji }}</span>
+        <span class="text-[11px] font-mono">{{ r.count }}</span>
+      </button>
+    </div>
+
+    <!-- لیست کاربران واکنش‌دهنده -->
+    <div class="flex-1 overflow-y-auto p-2 divide-y divide-slate-100 dark:divide-slate-700/30">
+      <div *ngIf="isLoadingReactors()" class="py-8 text-center text-xs text-slate-400">
+        در حال بارگذاری...
+      </div>
+      <div *ngIf="!isLoadingReactors() && filteredReactors().length === 0" class="py-8 text-center text-xs text-slate-400">
+        واکنشی ثبت نشده است
+      </div>
+      <div *ngFor="let item of filteredReactors()"
+           data-testid="reactor-row"
+           class="py-2 px-2 flex items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-700/30 rounded-xl">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold flex items-center justify-center text-xs shrink-0 select-none">
+            {{ item.full_name ? item.full_name.charAt(0) : 'ک' }}
+          </div>
+          <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+            {{ item.full_name }}
+          </span>
+        </div>
+        <span class="text-lg shrink-0 select-none" [title]="item.emoji">
+          {{ item.emoji }}
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- لایت‌باکس پیوست‌ها (گالری عکس و PDF گفتگو) -->
+<app-document-preview #docPreview (goToMessage)="onGalleryGoTo($event)"></app-document-preview>
+
+<!-- پنجره بازارسال پیام (فاز ۵) -->
+<app-chat-forward-modal [isOpen]="isForwardModalOpen()"
+                        [messages]="messagesToForward()"
+                        [conversations]="conversations()"
+                        (close)="isForwardModalOpen.set(false)"
+                        (forwarded)="onMessagesForwarded($event)">
+</app-chat-forward-modal>

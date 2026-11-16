@@ -1,0 +1,131 @@
+<div dir="rtl" align="right" class="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4 sm:p-6 font-sans relative overflow-hidden selection:bg-indigo-500 selection:text-white">
+  
+  <!-- پس‌زمینه نوری داینامیک -->
+  <div class="absolute -top-40 -left-40 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl pointer-events-none"></div>
+  <div class="absolute -bottom-40 -right-40 w-96 h-96 bg-emerald-600/20 rounded-full blur-3xl pointer-events-none"></div>
+  <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-slate-900/50 rounded-full blur-3xl pointer-events-none"></div>
+
+  <div class="w-full max-w-md z-10 space-y-4">
+    
+    <!-- هدر سامانه استعلام -->
+    <div class="text-center space-y-2">
+      <div class="inline-flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/80 border border-slate-800 backdrop-blur-md shadow-inner text-xs font-bold text-slate-300">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+        <span>سامانه رسمی اصالت‌سنجی کارت‌های سازمانی و تردد</span>
+      </div>
+      <h1 class="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center justify-center gap-2">
+        <span>فارس عــالیش</span>
+        <span class="text-xs px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">SECURITY GATE</span>
+      </h1>
+    </div>
+
+    <!-- وضعیت بارگذاری -->
+    <div *ngIf="isLoading" class="bg-slate-900/90 border border-slate-800 rounded-3xl p-8 text-center space-y-4 shadow-2xl backdrop-blur-xl">
+      <div class="w-16 h-16 border-4 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin mx-auto"></div>
+      <p class="text-sm font-bold text-slate-300">در حال اتصال به سرور مرکزی و استعلام اصالت کارت...</p>
+      <span class="text-xs text-slate-500 font-mono">{{code || 'دریافت مشخصات'}}</span>
+    </div>
+
+    <!-- خطا یا عدم یافت شدن کارت -->
+    <div *ngIf="!isLoading && error && !personnel" class="border rounded-3xl p-6 text-center space-y-4 shadow-2xl backdrop-blur-xl"
+         [ngClass]="errorType === 'network' ? 'bg-amber-950/40 border-amber-800/60' : (errorType === 'rate_limit' ? 'bg-indigo-950/40 border-indigo-800/60' : 'bg-rose-950/40 border-rose-800/60')">
+      <div class="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto text-3xl shadow-inner border"
+           [ngClass]="errorType === 'network' ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' : (errorType === 'rate_limit' ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/30' : 'bg-rose-500/20 text-rose-400 border-rose-500/30')">
+        <svg *ngIf="errorType === 'network'" appIcon="status-offline" class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+        <svg *ngIf="errorType === 'rate_limit'" appIcon="status-pending" class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+        <svg *ngIf="errorType === 'invalid' || !errorType" appIcon="status-rejected" class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+      </div>
+      <div class="space-y-1">
+        <h2 class="text-base font-black"
+            [ngClass]="errorType === 'network' ? 'text-amber-300' : (errorType === 'rate_limit' ? 'text-indigo-300' : 'text-rose-300')">
+          {{errorTitle}}
+        </h2>
+        <p class="text-xs leading-relaxed"
+           [ngClass]="errorType === 'network' ? 'text-amber-200/80' : (errorType === 'rate_limit' ? 'text-indigo-200/80' : 'text-rose-200/80')">
+          {{error}}
+        </p>
+      </div>
+      <div class="pt-2">
+        <button (click)="verifyCode(code)" class="min-h-[48px] px-6 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white transition-all cursor-pointer">
+          استعلام مجدد
+        </button>
+      </div>
+    </div>
+
+    <!-- کارت اصالت تایید شده (Verified Digital Card) -->
+    <div *ngIf="!isLoading && personnel" class="space-y-4 fade-in zoom-in-95 duration-300">
+      
+      <!-- بنر وضعیت اصالت -->
+      <div class="bg-emerald-950/50 border-emerald-500/40 text-emerald-300 border rounded-2xl p-3 flex items-center justify-between shadow-lg backdrop-blur-md">
+        <div class="flex items-center gap-3">
+          <div class="bg-emerald-500/20 text-emerald-400 border-emerald-500/30 w-10 h-10 rounded-xl flex items-center justify-center text-xl font-bold border shrink-0">
+            <span>✓</span>
+          </div>
+          <div>
+            <div class="text-xs font-black">کارت شناسایی معتبر است</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">
+              تایید شده توسط دیتابیس مرکزی حراست و مدیریت سیستم
+            </div>
+          </div>
+        </div>
+        <div class="text-left shrink-0">
+          <span class="text-[9px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">VERIFIED</span>
+        </div>
+      </div>
+
+      <!-- کارت پرسنلی رسمی دیجیتال: فقط عکس و نام -->
+      <div class="bg-slate-900/80 border border-slate-800/80 rounded-3xl p-5 shadow-2xl backdrop-blur-xl relative overflow-hidden space-y-4">
+
+        <!-- نوار گرادیانت بالایی -->
+        <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-emerald-500 to-sky-500"></div>
+
+        <div class="flex items-center gap-4 pt-1">
+          <!-- تصویر پرسنلی -->
+          <div class="w-20 h-24 rounded-2xl bg-slate-800 border-2 border-slate-700 shadow-md flex items-center justify-center overflow-hidden shrink-0 relative">
+            <img *ngIf="personnel.avatar" [ngSrc]="getAvatarUrl(personnel.avatar)!" width="80" height="96" [alt]="personnel.first_name" class="w-full h-full object-cover">
+            <span *ngIf="!personnel.avatar" class="text-3xl font-black text-slate-500">{{getAvatarInitial(personnel.first_name)}}</span>
+          </div>
+
+          <div class="flex-1 min-w-0">
+            <h2 class="text-lg font-black text-white truncate leading-tight">{{personnel.first_name}} {{personnel.last_name}}</h2>
+          </div>
+        </div>
+
+        <!-- مهر رسمی و زمان استعلام -->
+        <div class="border-t border-slate-800/80 pt-3 flex items-center justify-between text-[10px] text-slate-400">
+          <div class="space-y-0.5">
+            <div class="flex items-center gap-1 text-slate-300 font-bold">
+              <span>🛡️ مهر الکترونیکی حراست سازمان</span>
+            </div>
+            <div class="text-[9px] text-slate-500 font-mono">
+              {{verificationTimestamp}}
+            </div>
+          </div>
+          <div class="w-12 h-12 rounded-full border border-dashed border-emerald-500/40 flex items-center justify-center text-[8px] font-bold text-emerald-400 text-center leading-tight">
+            اصالت<br>تایید شد
+          </div>
+        </div>
+
+      </div>
+
+      <!-- دکمه‌های اقدام -->
+      <div class="pt-1">
+        <button (click)="verifyCode(code)" class="w-full min-h-[48px] py-3.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-slate-200 transition-all flex items-center justify-center gap-2 shadow-lg cursor-pointer">
+          <svg appIcon="action-refresh" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+          <span>استعلام مجدد وضعیت</span>
+        </button>
+      </div>
+
+    </div>
+
+    <!-- فوتر امنیتی -->
+    <div class="text-center text-[10px] text-slate-500 space-y-0.5 pt-2">
+      @if (branding.organizationName) {
+        <p>کلیه حقوق و اطلاعات این سامانه متعلق به {{ branding.organizationName }} می‌باشد.</p>
+      }
+      <p class="font-mono text-[9px]">AALISH AUTHENTICATION ENGINE v5.0</p>
+    </div>
+
+  </div>
+
+</div>

@@ -1,0 +1,48 @@
+/* Companies Management Component Styles */
+:host {
+  display: block;
+}
+
+::ng-deep ng-persian-datepicker,
+::ng-deep .ng-persian-datepicker {
+  font-family: inherit;
+  direction: rtl;
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+}
+
+::ng-deep .ng-persian-datepicker .calendar-container {
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  border-radius: 1rem;
+  border: 1px solid #e2e8f0;
+}
+
+::ng-deep .datepicker-outer-container {
+  position: absolute !important;
+  top: calc(100% + 6px) !important;
+  right: 0 !important;
+  left: auto !important;
+  z-index: 99999 !important;
+  min-width: 280px !important;
+  width: 280px !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1) !important;
+  border-radius: 1rem !important;
+  border: 1px solid #cbd5e1 !important;
+  font-family: inherit !important;
+  padding: 12px !important;
+  box-sizing: border-box !important;
+}
+
+::ng-deep .datepicker-outer-container.hide {
+  display: none !important;
+}
+
+/* Left-aligned positioning for datepickers on the left edge of modal grids */
+::ng-deep .datepicker-left .datepicker-outer-container,
+::ng-deep .to-datepicker .datepicker-outer-container {
+  left: 0 !important;
+  right: auto !important;
+}
+

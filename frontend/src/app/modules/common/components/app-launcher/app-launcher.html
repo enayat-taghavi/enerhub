@@ -1,0 +1,330 @@
+<div dir="rtl" class="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between relative overflow-hidden font-sans select-none">
+  <!-- پس‌زمینه نئونی و گرید مدرن -->
+  <div class="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(99,102,241,0.25),rgba(255,255,255,0))] pointer-events-none"></div>
+  <div class="absolute -top-40 -left-40 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl pointer-events-none"></div>
+  <div class="absolute -bottom-40 -right-40 w-96 h-96 bg-emerald-600/20 rounded-full blur-3xl pointer-events-none"></div>
+
+  <!-- نوار بالای صفحه -->
+  <header class="relative z-10 w-full max-w-6xl mx-auto px-4 py-6 flex items-center justify-between border-b border-slate-800/80">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 to-indigo-400 flex items-center justify-center shadow-lg shadow-indigo-500/25 border border-indigo-400/30">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-white" appIcon="building"></svg>
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-black tracking-tight text-white">سامانه مدیریت جامع یکپارچه</h1>
+        <p class="text-xs text-slate-400 font-medium">پورتال دسترسی به سامانه‌های سازمانی</p>
+      </div>
+    </div>
+
+    <!-- اطلاعات کاربر و خروج -->
+    <div class="flex items-center gap-3">
+      <div class="hidden sm:flex flex-col text-left">
+        <span class="text-xs font-bold text-slate-200">{{ userName }}</span>
+        <span class="text-[11px] text-slate-400 font-mono">{{ userRoleTitles.join('، ') || 'کاربر سیستم' }}</span>
+      </div>
+      <button 
+        (click)="logout()"
+        class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-95"
+        title="خروج از حساب کاربری"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="log-out"></svg>
+        <span>خروج</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- محتوای اصلی و کارت‌های انتخاب برنامه -->
+  <main class="relative z-10 w-full max-w-5xl mx-auto px-4 py-8 sm:py-12 flex-1 flex flex-col justify-center items-center">
+    <div class="text-center max-w-xl mx-auto mb-10 sm:mb-12">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-bold mb-3 shadow-sm">
+        <span class="relative flex h-2 w-2">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
+        </span>
+        <span>{{ isSingleAppMode ? 'حالت اختصاصی تک‌ماژول' : 'معماری ماژولار و تفکیک‌شده' }}</span>
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-black text-white tracking-tight">
+        {{ isSingleAppMode ? 'سامانه کاری فعال سازمانی' : 'سامانه کاری مورد نظر خود را انتخاب کنید' }}
+      </h2>
+      <p class="text-xs sm:text-sm text-slate-400 mt-2 leading-relaxed">
+        {{ isSingleAppMode ? 'سیستم با توزیع ماژولار متناسب با این محیط آماده دسترسی است:' : 'شما بر اساس نقش‌ها و مجوزهای تعریف‌شده در سیستم به ماژول‌های زیر دسترسی دارید:' }}
+      </p>
+    </div>
+
+    <!-- گرید کارت‌های سامانه -->
+    <div class="grid grid-cols-1 gap-6 w-full" [ngClass]="gridContainerClass">
+
+      <!-- ۱. کارت‌های غنی ماژول‌های نصب‌شده (از launcherTile و مشخصات هر ماژول) -->
+      @for (card of richCards(); track card.code) {
+        <div
+          class="relative rounded-3xl p-6 sm:p-8 border transition-all duration-300 flex flex-col justify-between group overflow-hidden"
+          [ngClass]="card.hasAccess
+            ? 'bg-slate-900/80 hover:bg-slate-900 cursor-pointer ' + richTheme(card).cardActive
+            : 'bg-slate-900/40 border-slate-800/80 opacity-60 cursor-not-allowed'"
+          (click)="enterRich(card)"
+        >
+          <!-- افکت نور داخلی -->
+          <div *ngIf="card.hasAccess" class="absolute -right-20 -top-20 w-48 h-48 rounded-full blur-2xl transition-all pointer-events-none" [ngClass]="richTheme(card).glow"></div>
+
+          <div>
+            <!-- هدر کارت -->
+            <div class="flex items-start justify-between mb-5">
+              <div class="w-14 h-14 rounded-2xl border flex items-center justify-center text-3xl shadow-inner" [ngClass]="richTheme(card).iconBox">
+                {{ card.icon }}
+              </div>
+              <div>
+                <span *ngIf="card.hasAccess" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                  دسترسی مجاز
+                </span>
+                <span *ngIf="!card.hasAccess" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black bg-slate-800 border border-slate-700 text-slate-400">
+                  🔒 فاقد دسترسی
+                </span>
+              </div>
+            </div>
+
+            <!-- عنوان و توضیحات -->
+            <h3 class="text-lg sm:text-xl font-black text-white transition-colors" [ngClass]="richTheme(card).titleHover">
+              {{ card.title }}
+            </h3>
+            <p class="text-xs font-mono font-bold mt-1" [ngClass]="richTheme(card).route">{{ card.routePrefix }}</p>
+            <p class="text-xs sm:text-sm text-slate-400 mt-3 leading-relaxed">
+              {{ card.description }}
+            </p>
+          </div>
+
+          <!-- دکمه ورود و ماژول‌ها -->
+          <div class="mt-8 pt-5 border-t border-slate-800/80 flex items-center justify-between">
+            <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
+              @for (tag of card.tags; track $index) {
+                @if ($index > 0) {
+                  <span>•</span>
+                }
+                <span>{{ $index === 0 ? '🔹 ' + tag : tag }}</span>
+              }
+            </div>
+
+            <button
+              type="button"
+              [disabled]="!card.hasAccess"
+              (click)="$event.stopPropagation(); enterRich(card)"
+              class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all shadow-md active:scale-95"
+              [ngClass]="card.hasAccess
+                ? richTheme(card).button + ' text-white cursor-pointer'
+                : 'bg-slate-800 text-slate-500 cursor-not-allowed'"
+            >
+              <span>{{ card.enterLabel }}</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="rotate-180" appIcon="arrow-right"></svg>
+            </button>
+          </div>
+        </div>
+      }
+
+      <!-- ۳. کارت مرکز عملیات، پدافند و زیرساخت سازمان (ویژه مدیران ارشد) -->
+      <div 
+        *ngIf="hasOperations"
+        class="relative rounded-3xl p-6 sm:p-8 border transition-all duration-300 flex flex-col justify-between group overflow-hidden bg-slate-900/80 hover:bg-slate-900 border-cyan-500/40 hover:border-cyan-400 hover:shadow-2xl hover:shadow-cyan-500/15 cursor-pointer"
+        (click)="enterOperations()"
+      >
+        <!-- افکت نور داخلی -->
+        <div class="absolute -right-20 -top-20 w-48 h-48 bg-cyan-500/15 rounded-full blur-2xl group-hover:bg-cyan-500/25 transition-all pointer-events-none"></div>
+
+        <div>
+          <!-- هدر کارت -->
+          <div class="flex items-start justify-between mb-5">
+            <div class="w-14 h-14 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-3xl shadow-inner">
+              🛡️
+            </div>
+            <div>
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
+                <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                مدیر ارشد سازمان
+              </span>
+            </div>
+          </div>
+
+          <!-- عنوان و توضیحات -->
+          <h3 class="text-lg sm:text-xl font-black text-white group-hover:text-cyan-300 transition-colors">
+            مرکز عملیات و زیرساخت (SOC)
+          </h3>
+          <p class="text-xs text-cyan-400/90 font-mono font-bold mt-1">/app/operations</p>
+          <p class="text-xs sm:text-sm text-slate-400 mt-3 leading-relaxed">
+            اتاق فرماندهی پدافند، پایش علائم حیاتی سرور، اسنپ‌شات‌ها و بازیابی سریع دیتابیس، ممیزی امنیتی و مانیتورینگ کلاینت‌های تبلت.
+          </p>
+        </div>
+
+        <!-- دکمه ورود و ماژول‌ها -->
+        <div class="mt-8 pt-5 border-t border-slate-800/80 flex items-center justify-between">
+          <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
+            <span>🔹 اسنپ‌شات‌ها</span>
+            <span>•</span>
+            <span>پایش سلامت</span>
+            <span>•</span>
+            <span>امنیت</span>
+          </div>
+
+          <button 
+            type="button"
+            (click)="$event.stopPropagation(); enterOperations()"
+            class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all shadow-md active:scale-95 bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white shadow-cyan-600/25 cursor-pointer"
+          >
+            <span>ورود به اتاق فرماندهی</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="rotate-180" appIcon="arrow-right"></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- ۳-ب. کاشی «شرکت‌ها» برای دارندگان مجوز بخش‌های شرکت (حالت محدود استودیو) -->
+      @if (showCompaniesCard()) {
+        <div
+          class="relative rounded-3xl p-6 sm:p-8 border transition-all duration-300 flex flex-col justify-between group overflow-hidden bg-slate-900/80 hover:bg-slate-900 border-indigo-500/40 hover:border-indigo-400 hover:shadow-2xl cursor-pointer"
+          (click)="enterCompanies()"
+        >
+          <div class="absolute -right-20 -top-20 w-48 h-48 bg-indigo-500/15 rounded-full blur-2xl group-hover:bg-indigo-500/25 transition-all pointer-events-none"></div>
+          <div>
+            <div class="flex items-start justify-between mb-5">
+              <div class="w-14 h-14 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-300 shadow-inner">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="building" aria-hidden="true"></svg>
+              </div>
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black bg-indigo-500/15 border border-indigo-500/30 text-indigo-200">
+                {{ manageableCompaniesCount() }} شرکت
+              </span>
+            </div>
+            <h3 class="text-lg sm:text-xl font-black text-white group-hover:text-indigo-300 transition-colors">شرکت‌ها</h3>
+            <p class="text-xs text-indigo-300/90 font-mono font-bold mt-1">/app/companies</p>
+            <p class="text-xs sm:text-sm text-slate-400 mt-3 leading-relaxed">
+              مشاهده و ویرایش بخش‌هایی از شناسنامهٔ شرکت که مجوزش را دارید: مشخصات، مدارک، بانک، هیئت‌مدیره و دسترسی کاربران.
+            </p>
+          </div>
+          <div class="mt-8 pt-5 border-t border-slate-800/80 flex items-center justify-end">
+            <button
+              type="button"
+              (click)="$event.stopPropagation(); enterCompanies()"
+              class="flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-xl text-xs font-black transition-all shadow-md active:scale-95 bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+            >
+              <span>ورود به شرکت‌ها</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="rotate-180" appIcon="arrow-right" aria-hidden="true"></svg>
+            </button>
+          </div>
+        </div>
+      }
+
+      <!-- ۳-ج. کاشی «گفتگوها» (چت سازمانی) -->
+      @if (showChatCard()) {
+        <div
+          class="relative rounded-3xl p-6 sm:p-8 border transition-all duration-300 flex flex-col justify-between group overflow-hidden bg-slate-900/80 hover:bg-slate-900 border-sky-500/40 hover:border-sky-400 hover:shadow-2xl cursor-pointer"
+          (click)="enterChat()"
+        >
+          <div class="absolute -right-20 -top-20 w-48 h-48 bg-sky-500/15 rounded-full blur-2xl group-hover:bg-sky-500/25 transition-all pointer-events-none"></div>
+          <div>
+            <div class="flex items-start justify-between mb-5">
+              <div class="w-14 h-14 rounded-2xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-300 shadow-inner">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="message-square" aria-hidden="true"></svg>
+              </div>
+              @if (commService.totalUnreadCount() > 0) {
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black bg-rose-500/20 border border-rose-500/40 text-rose-300">
+                  {{ commService.totalUnreadCount() }} پیام خوانده‌نشده
+                </span>
+              } @else {
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black bg-sky-500/15 border border-sky-500/30 text-sky-200">
+                  ارتباطات سازمانی
+                </span>
+              }
+            </div>
+            <h3 class="text-lg sm:text-xl font-black text-white group-hover:text-sky-300 transition-colors">گفتگوها و پیام‌رسان</h3>
+            <p class="text-xs text-sky-300/90 font-mono font-bold mt-1">/app/chat</p>
+            <p class="text-xs sm:text-sm text-slate-400 mt-3 leading-relaxed">
+              گفتگوهای متنی مستقیم و کانال‌های سازمانی با اعضای تیم و همکاران در بستر یکپارچهٔ پلتفرم.
+            </p>
+          </div>
+          <div class="mt-8 pt-5 border-t border-slate-800/80 flex items-center justify-end">
+            <button
+              type="button"
+              (click)="$event.stopPropagation(); enterChat()"
+              class="flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-xl text-xs font-black transition-all shadow-md active:scale-95 bg-sky-600 hover:bg-sky-500 text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+            >
+              <span>ورود به گفتگوها</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="rotate-180" appIcon="arrow-right" aria-hidden="true"></svg>
+            </button>
+          </div>
+        </div>
+      }
+
+      <!-- ۴. کاشی‌های عمومی برای ماژول‌های نصب‌شده دیگر (بر پایه نقطه توسعه launcherTile) -->
+      @for (card of extraCards(); track card.code) {
+        <div
+          class="relative rounded-3xl p-6 sm:p-8 border transition-all duration-300 flex flex-col justify-between group overflow-hidden"
+          [ngClass]="card.hasAccess
+            ? 'bg-slate-900/80 hover:bg-slate-900 ' + getThemeClasses(card.themeColor).cardBorder + ' hover:shadow-2xl cursor-pointer'
+            : 'bg-slate-900/40 border-slate-800/80 opacity-60 cursor-not-allowed'"
+          (click)="card.hasAccess ? enterApp(card.code) : null"
+        >
+          <!-- افکت نور داخلی -->
+          <div *ngIf="card.hasAccess" class="absolute -right-20 -top-20 w-48 h-48 rounded-full blur-2xl transition-all pointer-events-none" [ngClass]="getThemeClasses(card.themeColor).glowBg"></div>
+
+          <div>
+            <!-- هدر کارت -->
+            <div class="flex items-start justify-between mb-5">
+              <div class="w-14 h-14 rounded-2xl border flex items-center justify-center text-2xl shadow-inner" [ngClass]="getThemeClasses(card.themeColor).iconBg + ' ' + getThemeClasses(card.themeColor).iconBorder">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="getCardIcon(card.icon)"></svg>
+              </div>
+              <div>
+                <span *ngIf="card.hasAccess" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black border" [ngClass]="getThemeClasses(card.themeColor).badgeBg + ' ' + getThemeClasses(card.themeColor).badgeBorder + ' ' + getThemeClasses(card.themeColor).badgeText">
+                  <span class="w-1.5 h-1.5 rounded-full" [ngClass]="getThemeClasses(card.themeColor).badgeDot"></span>
+                  دسترسی مجاز
+                </span>
+                <span *ngIf="!card.hasAccess" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black bg-slate-800 border border-slate-700 text-slate-400">
+                  🔒 فاقد دسترسی
+                </span>
+              </div>
+            </div>
+
+            <!-- عنوان و توضیحات -->
+            <h3 class="text-lg sm:text-xl font-black text-white transition-colors" [ngClass]="getThemeClasses(card.themeColor).titleHover">
+              {{ card.title }}
+            </h3>
+            <p class="text-xs font-mono font-bold mt-1" [ngClass]="getThemeClasses(card.themeColor).routeColor">{{ card.routePrefix }}</p>
+            <p class="text-xs sm:text-sm text-slate-400 mt-3 leading-relaxed">
+              {{ card.description }}
+            </p>
+          </div>
+
+          <!-- دکمه ورود و برچسب‌های ماژول -->
+          <div class="mt-8 pt-5 border-t border-slate-800/80 flex items-center justify-between">
+            <div class="flex items-center gap-1.5 text-[11px] text-slate-400 truncate max-w-[60%]">
+              <span *ngFor="let tag of card.tags; let last = last">
+                🔹 {{ tag }}<span *ngIf="!last" class="mx-1">•</span>
+              </span>
+            </div>
+
+            <button
+              type="button"
+              [disabled]="!card.hasAccess"
+              (click)="$event.stopPropagation(); enterApp(card.code)"
+              class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all shadow-md active:scale-95"
+              [ngClass]="card.hasAccess
+                ? getThemeClasses(card.themeColor).buttonBg + ' cursor-pointer'
+                : 'bg-slate-800 text-slate-500 cursor-not-allowed'"
+            >
+              <span>ورود به سامانه</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="rotate-180" appIcon="arrow-right"></svg>
+            </button>
+          </div>
+        </div>
+      }
+
+    </div>
+  </main>
+
+  <!-- فوتر سیستم -->
+  <footer class="relative z-10 w-full max-w-6xl mx-auto px-4 py-4 text-center text-xs text-slate-500 border-t border-slate-800/60 flex flex-col sm:flex-row items-center justify-between gap-2">
+    <span>سامانه یکپارچه مدیریت سازمانی و منابع انسانی • کلیه حقوق محفوظ است</span>
+    <span class="font-mono text-[11px]">نسخه ماژولار ۵.۰ (Modular Enterprise Edition)</span>
+  </footer>
+
+  <!-- کشوی پیام‌رسان سازمانی -->
+  <app-chat-drawer *ngIf="commService.isChatDrawerOpen() && commService.isChatAvailable()" />
+
+  <!-- ویزارد راه‌اندازی اول در زمان دیتابیس خام یا عدم ثبت شرکت -->
+  <app-first-boot-wizard></app-first-boot-wizard>
+</div>

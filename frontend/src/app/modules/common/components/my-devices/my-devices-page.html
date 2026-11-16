@@ -1,0 +1,62 @@
+<div class="max-w-3xl mx-auto p-3 sm:p-5 flex flex-col gap-4" dir="rtl" data-testid="my-devices-page">
+  <app-command-center>
+    <div cc-tabs class="flex items-center gap-3 min-w-0">
+      <button type="button" appAction="back" label="بازگشت" size="sm" (click)="goBack()" data-testid="my-devices-back"></button>
+      <h1 class="text-sm md:text-base font-black text-fg truncate">دستگاه‌های من</h1>
+    </div>
+    <div cc-actions class="flex items-center gap-2">
+      <button type="button" appAction="refresh" label="تازه‌سازی" size="sm" [busy]="loading" [disabled]="loading" (click)="load()" data-testid="my-devices-refresh"></button>
+    </div>
+  </app-command-center>
+
+  @if (loading) {
+    <div role="status" aria-busy="true" data-testid="my-devices-loading"><app-loading-skeleton type="card" [count]="3"></app-loading-skeleton><span class="sr-only">در حال بارگذاری</span></div>
+  } @else if (loadFailed) {
+    <div role="alert" class="text-center py-10 flex flex-col items-center gap-2" data-testid="my-devices-load-failed">
+      <p class="text-sm font-bold text-rose-700">فهرست دستگاه‌ها خوانده نشد. اتصال اینترنت را بررسی کنید.</p>
+      <button type="button" appAction="refresh" label="تلاش دوباره" size="sm" (click)="load()"></button>
+    </div>
+  } @else {
+    <p class="text-xs text-fg-muted leading-relaxed">دستگاه‌هایی که در ۳۰ روز گذشته با حساب شما باز بوده‌اند.</p>
+
+    <ul class="flex flex-col gap-2" data-testid="my-devices-list">
+      @for (d of devices; track d.id) {
+        <li class="rounded-2xl border bg-surface p-3 flex items-center gap-3"
+            [ngClass]="d.is_current ? 'border-indigo-300' : 'border-line'" data-testid="my-device-row">
+          <span class="shrink-0 w-10 h-10 rounded-xl flex items-center justify-center"
+                [ngClass]="d.is_online ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="iconOf(d)" aria-hidden="true"></svg>
+          </span>
+          <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-xs font-black text-fg truncate" data-testid="my-device-title">{{ titleOf(d) }}</span>
+              @if (d.is_current) {
+                <span class="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700" data-testid="my-device-current">همین دستگاه</span>
+              }
+            </div>
+            @if (detailOf(d)) {
+              <span class="text-[11px] text-fg-muted truncate"><bdi>{{ detailOf(d) }}</bdi></span>
+            }
+            <div class="flex flex-wrap gap-x-3 text-[10px] text-fg-muted">
+              <span data-testid="my-device-last-seen" [ngClass]="d.is_online ? 'text-emerald-700 font-bold' : ''">{{ lastSeen(d) }}</span>
+              @if (d.ip_address) { <span>نشانی <bdi class="font-mono">{{ d.ip_address }}</bdi></span> }
+              @if (d.tab_count > 1) { <span>{{ d.tab_count.toLocaleString('fa-IR') }} پنجره</span> }
+            </div>
+          </div>
+          @if (!d.is_current) {
+            <button type="button" appAction="logout" label="پایان نشست" size="sm" class="shrink-0"
+                    [busy]="endingId === d.id" [disabled]="endingId !== null"
+                    (click)="onEnd(d)" data-testid="my-device-end"></button>
+          }
+        </li>
+      } @empty {
+        <li class="text-center text-sm font-bold text-fg py-10" data-testid="my-devices-empty">هنوز دستگاهی ثبت نشده است. چند لحظه بعد تازه‌سازی کنید.</li>
+      }
+    </ul>
+
+    <section class="rounded-2xl border border-amber-200 bg-amber-50 p-3 flex flex-wrap items-center gap-3" data-testid="my-devices-hint">
+      <p class="flex-1 min-w-[12rem] text-xs font-bold text-amber-900 leading-relaxed">دستگاهی را نمی‌شناسید؟ نشستش را ببندید و رمز خود را عوض کنید.</p>
+      <button type="button" appAction="edit" label="تغییر رمز" size="sm" (click)="goChangePassword()" data-testid="my-devices-change-password"></button>
+    </section>
+  }
+</div>

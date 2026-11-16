@@ -1,0 +1,154 @@
+<div class="flex items-center gap-1 sm:gap-2" dir="rtl">
+  <!-- ۱. لایه دوم: انتخابگر نقش فعال (سمت راست / داخلی) -->
+  <div *ngIf="persona.switcherOptionFor(persona.activeApp())?.showRoleSelector && persona.isMultiRole()" class="relative">
+    <button
+      type="button"
+      (click)="toggleDropdown($event)"
+      [disabled]="!persona.isMultiRole()"
+      [class.cursor-pointer]="persona.isMultiRole()"
+      [class.cursor-default]="!persona.isMultiRole()"
+      class="role-trigger-btn flex items-center justify-center gap-1 sm:gap-2 p-1.5 sm:px-3 sm:py-1.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 rounded-xl border transition-all text-xs font-black shadow-sm active:scale-95 disabled:active:scale-100 shrink-0"
+      [style.background]="persona.currentPersona().badgeColor + '15'"
+      [style.borderColor]="persona.currentPersona().badgeColor + '40'"
+      [style.color]="persona.currentPersona().badgeColor"
+      [title]="persona.isMultiRole() ? 'کلیک برای تغییر نقش فعال در سامانه مالی: ' + persona.currentPersona().title : 'نقش فعال شما: ' + persona.currentPersona().title"
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="shrink-0" [appIcon]="persona.currentPersona().icon" aria-hidden="true"></svg>
+      <span class="hidden sm:inline max-w-[85px] sm:max-w-[130px] truncate font-extrabold text-[11px]">{{ persona.currentPersona().title }}</span>
+
+      <!-- نشانگر چندنقشه‌ای و دراپ‌داون -->
+      <svg
+        *ngIf="persona.isMultiRole()"
+        width="11"
+        height="11"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+        class="transition-transform duration-200 shrink-0"
+        [class.rotate-180]="isDropdownOpen()" appIcon="chevron-down"
+      ></svg>
+    </button>
+
+    <!-- منوی بازشونده نقش‌ها (Role Dropdown List) -->
+    <div
+      *ngIf="isDropdownOpen()"
+      class="absolute left-0 top-full mt-2 w-52 sm:w-60 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-50 overflow-hidden py-1.5 fade-in zoom-in-95 duration-150"
+    >
+      <div class="px-3 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 flex items-center justify-between">
+        <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300">انتخاب نقش فعال</span>
+        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 border border-indigo-200/50 font-bold">
+          {{ persona.availableRoles().length }} نقش
+        </span>
+      </div>
+
+      <div class="max-h-64 overflow-y-auto p-1.5 space-y-1">
+        @for (role of persona.availableRoles(); track role.code) {
+          <button
+            type="button"
+            (click)="selectRole(role, $event)"
+            [class.selected-role]="persona.activeRole() === role.code"
+            class="w-full text-right flex items-center justify-between px-3 py-2 min-h-[40px] rounded-xl text-xs font-bold transition-all hover:bg-slate-100/80 dark:hover:bg-slate-800/80 cursor-pointer group"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="shrink-0" [appIcon]="role.icon" aria-hidden="true"></svg>
+              <span class="truncate text-slate-800 dark:text-slate-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-300 font-extrabold">{{ role.title }}</span>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span
+                *ngIf="persona.activeRole() === role.code"
+                class="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0"
+              >
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" appIcon="action-confirm" aria-hidden="true"></svg>
+              </span>
+            </div>
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- ۲. سوئیچر ماژول‌ها؛ فقط برای کاربر با بیش از یک سامانه -->
+  <div *ngIf="persona.canSwitchApps()" class="relative">
+    <button
+      type="button"
+      (click)="toggleAppDropdown($event)"
+      [disabled]="!persona.canSwitchApps()"
+      [class.cursor-pointer]="persona.canSwitchApps()"
+      [class.cursor-default]="!persona.canSwitchApps()"
+      class="app-trigger-btn flex items-center justify-center gap-1 sm:gap-1.5 p-1.5 sm:px-3 sm:py-1.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 rounded-xl border text-xs font-bold shadow-sm transition-all active:scale-95 disabled:active:scale-100 shrink-0 select-none"
+      [ngClass]="triggerView().classes"
+      [title]="!persona.canSwitchApps()
+        ? triggerView().onlyAccessTitle
+        : 'سامانه فعال: ' + triggerView().label + ' (کلیک برای باز کردن لیست سامانه‌ها)'"
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="shrink-0" [appIcon]="triggerView().icon" aria-hidden="true"></svg>
+      <span class="hidden sm:inline font-black text-[11px]">{{ triggerView().label }}</span>
+      <svg *ngIf="persona.canSwitchApps()" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="opacity-60 hidden sm:inline shrink-0 transition-transform duration-200" [class.rotate-180]="isAppDropdownOpen()" appIcon="chevron-down"></svg>
+    </button>
+
+    <!-- منوی بازشونده ماژول‌ها و سامانه‌ها (App Dropdown Menu) -->
+    <div
+      *ngIf="isAppDropdownOpen()"
+      class="absolute left-0 top-full mt-2 w-60 sm:w-64 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-50 overflow-hidden py-1.5 fade-in zoom-in-95 duration-150"
+    >
+      <div class="px-3 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 flex items-center justify-between">
+        <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300">سامانه‌ها و ماژول‌ها</span>
+        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 border border-indigo-200/50 font-bold">
+          {{ persona.accessibleApps().length }} سامانه
+        </span>
+      </div>
+
+      <div class="p-1.5 space-y-1">
+        <!-- ۱. ماژول‌های نصب‌شده (از launcherTile.switcher هر ماژول) -->
+        <button
+          *ngFor="let opt of persona.switcherApps()"
+          type="button"
+          (click)="selectApp(opt.app)"
+          [ngClass]="persona.activeApp() === opt.app ? accentClasses(opt.accent).active : ''"
+          class="w-full text-right flex items-center justify-between px-3 py-2 min-h-[44px] rounded-xl text-xs font-bold transition-all hover:bg-slate-100/80 dark:hover:bg-slate-800/80 cursor-pointer group"
+        >
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="shrink-0 p-1 rounded-lg flex items-center justify-center" [ngClass]="accentClasses(opt.accent).iconBox">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="opt.icon" aria-hidden="true"></svg>
+            </span>
+            <div class="flex flex-col min-w-0">
+              <span class="truncate text-slate-800 dark:text-slate-200 font-extrabold" [ngClass]="accentClasses(opt.accent).labelHover">{{ opt.labelFa }}</span>
+              <span class="text-[10px] text-slate-400 font-normal">{{ opt.descriptionFa }}</span>
+            </div>
+          </div>
+          <span *ngIf="persona.activeApp() === opt.app" class="w-4 h-4 rounded-full text-white flex items-center justify-center shrink-0" [ngClass]="accentClasses(opt.accent).check">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" appIcon="action-confirm" aria-hidden="true"></svg>
+          </span>
+        </button>
+
+        <!-- ۳. مرکز عملیات و پدافند سازمان (SOC) -->
+        <button
+          *ngIf="persona.hasOperationsAccess()"
+          type="button"
+          (click)="selectApp('operations')"
+          [class.bg-cyan-50]="persona.activeApp() === 'operations'"
+          [class.dark:bg-cyan-950/60]="persona.activeApp() === 'operations'"
+          class="w-full text-right flex items-center justify-between px-3 py-2 min-h-[44px] rounded-xl text-xs font-bold transition-all hover:bg-slate-100/80 dark:hover:bg-slate-800/80 cursor-pointer group"
+        >
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="shrink-0 p-1 rounded-lg bg-cyan-100 dark:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 flex items-center justify-center">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="shield" aria-hidden="true"></svg>
+            </span>
+            <div class="flex flex-col min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="truncate text-slate-800 dark:text-slate-200 group-hover:text-cyan-600 dark:group-hover:text-cyan-300 font-extrabold">مرکز عملیات</span>
+                <span class="text-[9px] font-mono font-black px-1.5 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300 border border-cyan-300/40">SOC</span>
+              </div>
+              <span class="text-[10px] text-slate-400 font-normal">پدافند، سلامت سرور و زیرساخت</span>
+            </div>
+          </div>
+          <span *ngIf="persona.activeApp() === 'operations'" class="w-4 h-4 rounded-full bg-cyan-600 text-white flex items-center justify-center shrink-0">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" appIcon="action-confirm" aria-hidden="true"></svg>
+          </span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

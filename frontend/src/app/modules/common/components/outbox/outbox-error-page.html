@@ -1,0 +1,70 @@
+<div class="max-w-3xl mx-auto p-3 sm:p-5 flex flex-col gap-4" dir="rtl" data-testid="outbox-error-page">
+  <app-command-center>
+    <div cc-tabs class="flex items-center gap-3 min-w-0">
+      <button type="button" appAction="back" label="صندوق خروجی" size="sm" (click)="goBack()" data-testid="outbox-error-back"></button>
+      <h1 class="text-sm md:text-base font-black text-fg truncate">ویرایش و ارسال دوباره</h1>
+    </div>
+    <div cc-actions class="flex items-center gap-2">
+      @if (entry) {
+        <button type="button" appAction="delete" label="کنار گذاشتن" size="sm" (click)="onDiscard()" data-testid="outbox-error-discard"></button>
+        <button type="button" appAction="send" label="ارسال" size="sm" [busy]="saving" [disabled]="saving" (click)="onSend()" data-testid="outbox-error-send"></button>
+      }
+    </div>
+  </app-command-center>
+
+  @if (loading) {
+    <div role="status" aria-busy="true" data-testid="outbox-loading"><app-loading-skeleton type="card" [count]="3"></app-loading-skeleton><span class="sr-only">در حال بارگذاری</span></div>
+  } @else if (loadFailed) {
+    <div role="alert" class="text-center py-10 flex flex-col items-center gap-2" data-testid="outbox-error-load-failed">
+      <p class="text-sm font-bold text-rose-700">خواندن صندوق از این دستگاه انجام نشد.</p>
+      <button type="button" appAction="refresh" label="تلاش دوباره" size="sm" (click)="load()"></button>
+    </div>
+  } @else if (notFound) {
+    <div class="text-center text-sm font-bold text-fg py-12" data-testid="outbox-error-missing">این مورد دیگر در صندوق نیست</div>
+  } @else if (entry) {
+    <section class="rounded-2xl border border-rose-200 bg-surface p-3 flex flex-col gap-1">
+      <div class="text-xs font-black text-fg">{{ title }}</div>
+      <div class="text-[11px] font-bold text-rose-700" data-testid="outbox-error-message">
+        <bdi class="font-mono">{{ entry.statusCode || '' }}</bdi>
+        {{ entry.serverMessage || 'خطای اعتبارسنجی سرور' }}
+      </div>
+      <div class="flex flex-wrap gap-x-3 text-[10px] text-fg-muted">
+        @if (companyName) { <span>{{ companyName }}</span> }
+        @if (time) { <span class="tabular-nums" dir="ltr">{{ time }}</span> }
+        @if ((entry.fileCount || 0) > 0) { <span>{{ entry.fileCount }} فایل (همراه ارسال می‌ماند)</span> }
+      </div>
+    </section>
+
+    @if (hasConflict) {
+      <div role="status" class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-bold px-3 py-2" data-testid="outbox-error-conflict">
+        این مورد در سرور تغییر کرده است؛ مقدار سرور کنار هر فیلد آمده.
+      </div>
+    }
+
+    <section class="rounded-2xl border border-line bg-surface p-3 flex flex-col gap-3">
+      @for (f of fields; track f.key) {
+        <div class="flex flex-col gap-1" data-testid="outbox-field">
+          <label class="text-[11px] font-bold text-fg-muted" [for]="'outbox-f-' + f.key">{{ f.label }}</label>
+          <input
+            [id]="'outbox-f-' + f.key"
+            class="w-full rounded-xl border px-3 py-2 min-h-[40px] text-sm bg-surface text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            [ngClass]="f.error ? 'border-rose-400' : 'border-line'"
+            [type]="f.type === 'number' ? 'number' : 'text'"
+            [attr.inputmode]="f.type === 'number' ? 'decimal' : null"
+            [ngModel]="values[f.key]"
+            (ngModelChange)="values[f.key] = $event === null ? '' : '' + $event; f.error = undefined"
+            [attr.aria-invalid]="f.error ? 'true' : null"
+          />
+          @if (f.error) {
+            <span class="text-[11px] font-bold text-rose-700" data-testid="outbox-field-error">{{ f.error }}</span>
+          }
+          @if (f.serverValue !== undefined) {
+            <span class="text-[10px] text-fg-muted" data-testid="outbox-field-server">مقدار سرور: <span class="font-bold">{{ f.serverValue }}</span></span>
+          }
+        </div>
+      } @empty {
+        <p class="text-xs text-fg-muted">فیلد قابل ویرایشی ندارد؛ می‌توانید همین را دوباره بفرستید.</p>
+      }
+    </section>
+  }
+</div>

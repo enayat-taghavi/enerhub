@@ -1,0 +1,858 @@
+    <div class="bg-white overflow-hidden" [class.rounded-2xl]="framed" [class.border]="framed" [class.border-slate-200]="framed" [class.shadow-sm]="framed">
+      <!-- Header Actions -->
+      @if (showHeader) {
+        <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+          <div class="flex items-center gap-4 flex-wrap">
+            <!-- Global Search -->
+            @if (showGlobalSearch) {
+            <div class="relative flex items-center">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="absolute right-2.5 text-slate-400" appIcon="action-search"></svg>
+              <input type="text" [value]="globalSearch" (input)="onGlobalSearch($event)" placeholder="جستجو (کد، شرح، PO، PL، PK، تگ)..." title="جستجو در فیلدهای: کد یکتا، کد ترکیبی، شرح کالا، سفارش خرید (PO)، پکینگ لیست (PL)، پکیج (PK) و تگ" class="w-72 text-xs py-1.5 pl-2 pr-8 rounded-lg border border-slate-200 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 outline-none placeholder:text-slate-400 transition-shadow">
+              @if (isLoading) {
+                <svg class="animate-spin absolute left-2.5 w-3.5 h-3.5 text-indigo-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" appIcon="action-loading"></svg>
+              }
+            </div>
+            }
+
+            <ng-content select="[table-actions]"></ng-content>
+
+            <div class="flex items-center gap-1.5 text-xs text-slate-500 border-r border-slate-200 pr-4">
+              <span class="font-bold text-slate-700">{{ totalCount | number }}</span>
+              <span>{{ itemLabel }}</span>
+              @if (selectionMode === 'all') {
+                <span class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full font-black text-[10px] mr-1 flex items-center gap-1.5 shadow-sm">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                  تمامی {{ totalCount | number }} رکورد فیلترشده (کل دیتابیس)
+                </span>
+              } @else if (selectionMode === 'page' || selectedCount > 0) {
+                <span class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-0.5 rounded-full font-black text-[10px] mr-1 shadow-sm">
+                  {{ selectedCount | number }} رکورد (صفحه جاری)
+                </span>
+              }
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap">
+            <!-- Zoom Controls -->
+            <div class="flex items-center bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
+              <button (click)="zoomOut()" title="کوچک‌نمایی (Zoom Out)" aria-label="کوچک‌نمایی (Zoom Out)" class="px-2 py-1.5 min-w-[40px] sm:min-w-[36px] min-h-[40px] sm:min-h-[36px] text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors flex items-center justify-center cursor-pointer tap-target">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="zoom-out"></svg>
+              </button>
+              <button (click)="resetZoom()" title="اندازه اصلی (100%)" class="px-2 py-1.5 text-[10px] font-bold text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors border-x border-slate-100 min-w-[40px] sm:min-w-[36px] min-h-[40px] sm:min-h-[36px] text-center flex items-center justify-center cursor-pointer tap-target">
+                {{ (zoomScale * 100) | number:'1.0-0' }}%
+              </button>
+              <button (click)="zoomIn()" title="بزرگ‌نمایی (Zoom In)" aria-label="بزرگ‌نمایی (Zoom In)" class="px-2 py-1.5 min-w-[40px] sm:min-w-[36px] min-h-[40px] sm:min-h-[36px] text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors flex items-center justify-center cursor-pointer tap-target">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="zoom-in"></svg>
+              </button>
+            </div>
+            @if (storageKey && hasCustomView) {
+              <button
+                type="button"
+                (click)="resetView()"
+                title="بازگشت به نمای پیش‌فرض"
+                aria-label="بازگشت به نمای پیش‌فرض"
+                class="w-10 h-10 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg border border-line bg-surface text-fg-muted hover:text-fg hover:bg-surface-muted shadow-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="rotate-ccw" aria-hidden="true"></svg>
+              </button>
+            }
+
+            @if (showColumnToggle) {
+              <div class="relative">
+                <button (click)="isColumnToggleOpen = !isColumnToggleOpen" title="انتخاب ستون‌ها" aria-label="انتخاب ستون‌ها" class="text-[10px] font-bold text-slate-500 hover:text-slate-700 flex items-center gap-1 transition-colors bg-white border border-slate-200 px-2.5 py-1.5 min-h-[40px] sm:min-h-[36px] rounded-lg shadow-sm cursor-pointer tap-target">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="list"></svg>
+                  انتخاب ستون‌ها
+                </button>
+                @if (isColumnToggleOpen) {
+                  <!-- Backdrop to close dropdown on outside click -->
+                  <div class="fixed inset-0 z-[45]" (click)="isColumnToggleOpen = false"></div>
+                  <div class="absolute top-full left-0 mt-1 w-48 bg-white border border-slate-200 shadow-xl rounded-xl z-50 p-2 text-right">
+                    <div class="text-[10px] font-black text-slate-400 mb-2 px-1 border-b border-slate-100 pb-2">مدیریت نمایش ستون‌ها</div>
+                    <label class="flex items-center gap-2 p-1.5 hover:bg-slate-50 rounded cursor-pointer border-b border-slate-100 mb-1">
+                      <input type="checkbox" [checked]="visibleColumns?.length === allColumns.length" (change)="toggleAllColumns($event)" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                      <span class="text-xs font-bold text-slate-800">انتخاب همه / هیچ‌کدام</span>
+                    </label>
+                    <div class="max-h-[60vh] overflow-y-auto space-y-1">
+                      @for (col of allColumns; track col.key) {
+                        <label class="flex items-center gap-2 p-1.5 hover:bg-slate-50 rounded cursor-pointer">
+                          <input type="checkbox" [checked]="isColumnVisible(col.key)" (change)="toggleColumnVisibility(col.key)" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                          <span class="text-xs font-bold text-slate-700">{{ col.label }}</span>
+                        </label>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+
+              <!-- View Manager Popup -->
+              @if (tableName) {
+                <div class="relative ml-1">
+                  <button (click)="isViewManagerOpen = !isViewManagerOpen" title="مدیریت نماها" aria-label="مدیریت نماها" class="text-[10px] font-bold text-slate-500 hover:text-slate-700 flex items-center gap-1 transition-colors bg-white border border-slate-200 px-2.5 py-1.5 min-h-[40px] sm:min-h-[36px] rounded-lg shadow-sm cursor-pointer tap-target">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-view"></svg>
+                    مدیریت نماها
+                  </button>
+                  @if (isViewManagerOpen) {
+                    <!-- Backdrop -->
+                    <div class="fixed inset-0 z-[45]" (click)="isViewManagerOpen = false"></div>
+                    <div class="absolute top-full left-0 mt-1 w-64 bg-white border border-slate-200 shadow-xl rounded-xl z-50 p-3 text-right">
+                      <div class="text-[10px] font-black text-slate-400 mb-2 border-b border-slate-100 pb-2">مدیریت وضعیت ستون‌ها</div>
+                      
+                      <!-- Save Current View -->
+                      <div class="flex items-center gap-1 mb-1">
+                        <input type="text" [(ngModel)]="newViewName" (ngModelChange)="saveError = null" placeholder="نام نمای جدید..." class="flex-1 text-[10px] px-2 py-1.5 rounded border border-slate-200 focus:border-indigo-400 outline-none">
+                        <button (click)="saveCurrentView()" [disabled]="!newViewName || isSavingView" class="px-2 py-1.5 bg-indigo-600 text-white text-[10px] font-bold rounded hover:bg-indigo-700 disabled:opacity-50">ذخیره</button>
+                      </div>
+                      @if (saveError) {
+                        <div class="text-[9px] text-rose-500 mb-2 font-bold px-1">{{ saveError }}</div>
+                      }
+                      
+                      <!-- Saved Views List -->
+                      <div class="max-h-[40vh] overflow-y-auto space-y-1 mt-2">
+                        @for (v of savedViews; track v.id) {
+                          <div (click)="applyView(v)" class="flex items-center justify-between p-1.5 hover:bg-slate-50 rounded border border-transparent hover:border-slate-100 cursor-pointer group">
+                            <span class="text-xs font-bold text-slate-700 flex-1 truncate" [class.text-indigo-600]="v.is_last_selected">{{ v.view_name }}</span>
+                            
+                            @if (viewToDelete === v.id) {
+                              <div class="flex items-center gap-1" (click)="$event.stopPropagation()">
+                                <span class="text-[9px] text-slate-500 ml-1">حذف شود؟</span>
+                                <button (click)="deleteView(v.id!); $event.stopPropagation()" class="text-[9px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 px-1.5 py-0.5 rounded border border-rose-200">بله</button>
+                                <button (click)="viewToDelete = null; $event.stopPropagation()" class="text-[9px] font-bold text-slate-600 bg-slate-50 hover:bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">خیر</button>
+                              </div>
+                            } @else {
+                              <div class="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                                <button (click)="viewToDelete = v.id!; $event.stopPropagation()" class="text-rose-500 hover:text-rose-700 p-1 min-w-[40px] sm:min-w-[32px] min-h-[40px] sm:min-h-[32px] rounded-lg hover:bg-rose-50 flex items-center justify-center cursor-pointer tap-target" title="حذف نما" aria-label="حذف نما">
+                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="action-delete"></svg>
+                                </button>
+                              </div>
+                            }
+                          </div>
+                        }
+                        @if (savedViews.length === 0) {
+                          <div class="text-center text-[10px] text-slate-400 py-2">هیچ نمایی ذخیره نشده است</div>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            }
+            @if (showClearFilters && hasActiveFilters) {
+              <button
+                (click)="clearAllFilters()"
+                title="پاک کردن فیلترها"
+                class="text-[10px] font-bold text-rose-500 hover:text-rose-600 flex items-center gap-1 transition-colors bg-rose-50 px-2.5 py-1.5 min-h-[40px] sm:min-h-[36px] rounded-lg cursor-pointer tap-target"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-close"></svg>
+                پاک کردن فیلترها
+              </button>
+            }
+
+            <!-- Update Button -->
+            @if (editHistory.length > 0) {
+              <div class="relative flex items-center gap-1 bg-indigo-50 border border-indigo-100 rounded-lg overflow-hidden ml-2 transition-all p-1">
+                <button (click)="undo()" [disabled]="historyIndex < 0" title="بازگشت تغییرات (Ctrl+Z)" aria-label="بازگشت تغییرات (Ctrl+Z)" class="flex items-center justify-center p-1.5 min-w-[40px] sm:min-w-[36px] min-h-[40px] sm:min-h-[36px] rounded disabled:opacity-30 disabled:cursor-not-allowed hover:bg-indigo-100 text-indigo-700 transition-colors cursor-pointer tap-target">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" appIcon="action-return"></svg>
+                </button>
+                <button (click)="redo()" [disabled]="historyIndex >= editHistory.length - 1" title="اعمال مجدد (Ctrl+Y)" aria-label="اعمال مجدد (Ctrl+Y)" class="flex items-center justify-center p-1.5 min-w-[40px] sm:min-w-[36px] min-h-[40px] sm:min-h-[36px] rounded disabled:opacity-30 disabled:cursor-not-allowed hover:bg-indigo-100 text-indigo-700 transition-colors cursor-pointer tap-target">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" appIcon="redo"></svg>
+                </button>
+                <div class="w-px h-5 bg-indigo-200 mx-0.5"></div>
+                <button (click)="showConfirm()" [disabled]="pendingChanges.size === 0" title="ذخیره تغییرات" class="flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] sm:min-h-[36px] text-[10px] font-bold text-indigo-700 bg-white rounded-md shadow-sm border border-indigo-100 hover:bg-indigo-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer tap-target">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-save"></svg>
+                  ذخیره تغییرات ({{pendingChanges.size}})
+                </button>
+                <button (click)="showRevertConfirm()" title="لغو تغییرات" class="flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] sm:min-h-[36px] text-[10px] font-bold text-rose-700 bg-white rounded-md shadow-sm border border-rose-100 hover:bg-rose-50 transition-colors cursor-pointer tap-target">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-return"></svg>
+                  لغو تغییرات
+                </button>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      @if (showFilters && showFilterChips && activeFilterChips.length > 0) {
+        <div
+          data-active-filter-chips
+          class="px-4 py-2 border-b border-line bg-surface-muted/60 flex items-center gap-2 flex-wrap"
+        >
+          <span class="text-[11px] font-bold text-fg-muted">فیلترهای فعال:</span>
+          @for (chip of activeFilterChips; track chip.id) {
+            <span
+              data-filter-chip
+              [attr.data-filter-key]="chip.key"
+              class="inline-flex items-center gap-1 pr-2.5 pl-0.5 py-0.5 rounded-lg border border-line bg-surface text-fg text-[11px] font-bold"
+            >
+              <span>{{ chip.label }}: {{ chip.valueLabel }}</span>
+              <button
+                type="button"
+                (click)="removeFilterChip(chip)"
+                [title]="'حذف فیلتر ' + chip.label + ': ' + chip.valueLabel"
+                [attr.aria-label]="'حذف فیلتر ' + chip.label + ': ' + chip.valueLabel"
+                class="w-10 h-10 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-md text-fg-muted hover:text-fg hover:bg-surface-muted transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg/30"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-close" aria-hidden="true"></svg>
+              </button>
+            </span>
+          }
+        </div>
+      }
+
+      <!-- Notice Slot -->
+      <ng-content select="[table-notice]"></ng-content>
+
+      @if (data.length > 0 && errorMessage && !isLoading) {
+        <div class="bg-rose-50 border-b border-rose-200 px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap" role="alert">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-triangle" aria-hidden="true"></svg>
+            </div>
+            <div class="min-w-0">
+              <p class="font-bold text-fg text-xs">{{ errorMessage }}</p>
+              @if (isOffline) {
+                <p class="text-[11px] text-fg-muted mt-0.5">دستگاه آفلاین است؛ داده‌های ذخیره‌شده نمایش داده می‌شوند.</p>
+              }
+            </div>
+          </div>
+          <button type="button" appAction="refresh" display="label" label="تلاش دوباره" size="sm" (click)="retry.emit()"></button>
+        </div>
+      }
+
+      <ng-template #emptyOrStateTpl>
+        @if (isLoading) {
+          <div class="text-slate-400 flex flex-col items-center justify-center" role="status">
+            <svg class="animate-spin mb-3 text-indigo-500" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-loading" aria-hidden="true"></svg>
+            <p class="text-xs font-bold">در حال بارگذاری...</p>
+          </div>
+        } @else if (errorMessage) {
+          <div class="py-10 text-center" role="alert">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-rose-50 text-rose-700 flex items-center justify-center mb-3">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-triangle" aria-hidden="true"></svg>
+            </div>
+            <p class="font-bold text-fg text-xs">{{ errorMessage }}</p>
+            @if (isOffline) {
+              <p class="text-[11px] text-fg-muted mt-1">دستگاه آفلاین است؛ پس از برقراری اتصال دوباره تلاش کنید.</p>
+            }
+            <button type="button" appAction="refresh" display="label" label="تلاش دوباره" size="sm" class="mt-3" (click)="retry.emit()"></button>
+          </div>
+        } @else {
+          <div class="text-slate-400">
+            <svg class="mx-auto mb-3" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" appIcon="action-search" aria-hidden="true"></svg>
+            <p class="text-xs font-bold">{{ emptyMessage }}</p>
+          </div>
+        }
+      </ng-template>
+
+      <ng-template #groupHeaderContentTpl let-key let-rows="rows" let-count="count">
+        @if (groupHeaderTpl) {
+          <ng-container *ngTemplateOutlet="groupHeaderTpl; context: { $implicit: key, key: key, rows: rows, count: count }"></ng-container>
+        } @else {
+          {{ key }}
+        }
+      </ng-template>
+
+      <ng-template #groupHeaderOrKeyTpl let-key let-rows="rows" let-count="count">
+        @if (groupCollapsible) {
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              data-group-toggle
+              (click)="toggleGroup(key, $event)"
+              [attr.aria-expanded]="isGroupOpen(key)"
+              [title]="isGroupOpen(key) ? 'بستن گروه' : 'باز کردن گروه'"
+              [attr.aria-label]="isGroupOpen(key) ? 'بستن گروه' : 'باز کردن گروه'"
+              class="w-10 h-10 min-w-[40px] min-h-[40px] md:w-8 md:h-8 md:min-w-[32px] md:min-h-[32px] inline-flex items-center justify-center rounded-lg border border-indigo-200 bg-surface text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="isGroupOpen(key) ? 'chevron-up' : 'chevron-down'" aria-hidden="true"></svg>
+            </button>
+            <div class="min-w-0 flex-1">
+              <ng-container *ngTemplateOutlet="groupHeaderContentTpl; context: { $implicit: key, key: key, rows: rows, count: count }"></ng-container>
+            </div>
+          </div>
+        } @else {
+          <ng-container *ngTemplateOutlet="groupHeaderContentTpl; context: { $implicit: key, key: key, rows: rows, count: count }"></ng-container>
+        }
+      </ng-template>
+
+      @if (mobileCardTpl) {
+        @if (data.length > 0) {
+          <ul class="md:hidden divide-y divide-line transition-opacity duration-300" [class.opacity-50]="isLoading" [class.pointer-events-none]="isLoading">
+            @for (row of displayRows; track trackByFn(row); let i = $index) {
+              @if (groupStartAt(i); as grp) {
+                <li class="px-3 py-2 text-xs font-bold text-fg" [ngClass]="groupCollapsible ? groupHeaderClass : 'bg-surface-muted'" data-table-group-header>
+                  <ng-container *ngTemplateOutlet="groupHeaderOrKeyTpl; context: { $implicit: grp.key, key: grp.key, rows: grp.rows, count: grp.count }"></ng-container>
+                </li>
+              }
+              @if (!isRowCollapsed(i)) {
+              <li
+                class="p-3 space-y-2 transition-colors"
+                [ngClass]="rowClasses(row, i)"
+                [class.bg-indigo-50/50]="isRowSelected(row) && !isRowHighlighted(row)"
+                [class.!bg-amber-50]="isRowHighlighted(row)"
+                [class.!ring-amber-300]="isRowHighlighted(row)"
+                (click)="onRowClicked(row, $event)"
+              >
+                <div class="flex items-start gap-2">
+                  @if (selectable) {
+                    <div class="pt-0.5 shrink-0">
+                      <input
+                        type="checkbox"
+                        [checked]="isRowSelected(row)"
+                        (change)="toggleRowSelection(row, $event)"
+                        aria-label="انتخاب ردیف"
+                        class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                      />
+                    </div>
+                  }
+                  @if (showRowNumber) {
+                    <span class="text-[10px] text-fg-muted font-bold shrink-0 pt-0.5">
+                      {{ getRowNumber(i) }}
+                    </span>
+                  }
+                  <div class="min-w-0 flex-1">
+                    <ng-container
+                      *ngTemplateOutlet="mobileCardTpl; context: { $implicit: row, row: row, index: i, selected: isRowSelected(row) }"
+                    ></ng-container>
+                  </div>
+                </div>
+                @if (rowDetailTpl || rowActionsTpl || rowExtraTpl || row?._offlinePending) {
+                  <div class="flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-line/50">
+                    @if (rowDetailTpl) {
+                      <button
+                        type="button"
+                        (click)="toggleRowExpand(row, $event)"
+                        [attr.aria-expanded]="isRowExpanded(row)"
+                        title="جزئیات"
+                        aria-label="جزئیات"
+                        class="w-10 h-10 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl border border-line bg-surface text-fg-muted hover:bg-surface-muted transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="isRowExpanded(row) ? 'chevron-up' : 'chevron-down'" aria-hidden="true"></svg>
+                      </button>
+                    }
+                    @if (rowActionsTpl) {
+                      <ng-container
+                        *ngTemplateOutlet="rowActionsTpl; context: { $implicit: row, row: row, index: i, selected: isRowSelected(row) }"
+                      ></ng-container>
+                    }
+                    @if (row?._offlinePending && !rowExtraTpl) {
+                      <app-offline-pending-badge />
+                    }
+                    @if (rowExtraTpl) {
+                      <ng-container
+                        *ngTemplateOutlet="rowExtraTpl; context: { $implicit: row, row: row, index: i, selected: isRowSelected(row) }"
+                      ></ng-container>
+                    }
+                  </div>
+                }
+                @if (rowDetailTpl && isRowExpanded(row)) {
+                  <div class="border-t border-line bg-surface-muted/50 p-3 rounded-b-lg no-row-click">
+                    <ng-container
+                      *ngTemplateOutlet="rowDetailTpl; context: { $implicit: row, row: row, index: i }"
+                    ></ng-container>
+                  </div>
+                }
+              </li>
+              }
+            }
+          </ul>
+          @if (hasFooter) {
+            <div class="md:hidden border-t border-line bg-surface-muted p-3" data-table-footer-summary>
+              <div class="text-xs font-black text-fg mb-2">{{ footerLabel }}</div>
+              <dl class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                @for (col of columns; track col.key) {
+                  @if (isValidFooterValue(col.footer)) {
+                    <div class="flex items-center justify-between gap-2">
+                      <dt class="text-fg-muted font-medium">{{ col.label }}</dt>
+                      <dd class="font-black text-fg tabular-nums">
+                        @if (isNumberValue(col.footer)) {
+                          <bdi dir="ltr">{{ col.footer | number }}</bdi>
+                        } @else {
+                          {{ col.footer }}
+                        }
+                      </dd>
+                    </div>
+                  }
+                }
+              </dl>
+            </div>
+          }
+        } @else {
+          <div class="md:hidden px-6 py-12 text-center">
+            <ng-container *ngTemplateOutlet="emptyOrStateTpl"></ng-container>
+          </div>
+        }
+      }
+
+      <div [class.hidden]="!!mobileCardTpl" [class.md:block]="!!mobileCardTpl">
+        <!-- Table -->
+        <div class="overflow-auto relative border-b border-slate-200 [container-type:inline-size]" [ngClass]="tableHeightClass">
+          <table class="w-full text-xs" [style.zoom]="zoomScale">
+            <thead class="sticky top-0 z-20 bg-white shadow-sm">
+              <tr>
+                @if (selectable) {
+                  <th class="px-3 py-3 w-10 text-center">
+                    <button
+                      type="button"
+                      (click)="cycleMasterSelection($event)"
+                      class="w-4 h-4 rounded border flex items-center justify-center transition-all cursor-pointer mx-auto shadow-sm active:scale-95"
+                      [ngClass]="{
+                        'bg-white border-slate-300 hover:border-slate-400': selectionMode === 'none' && !isAllSelected,
+                        'bg-indigo-600 border-indigo-600 text-white': selectionMode === 'page' || (selectionMode === 'none' && isAllSelected),
+                        'bg-emerald-600 border-emerald-600 text-white ring-2 ring-emerald-400 ring-offset-1': selectionMode === 'all'
+                      }"
+                      [title]="selectionMode === 'none' ? 'کلیک ۱: انتخاب این صفحه' : selectionMode === 'page' ? 'کلیک ۲: انتخاب تمام رکوردهای فیلترشده (کل دیتابیس)' : 'کلیک ۳: لغو کامل انتخاب'"
+                      [attr.aria-label]="selectionMode === 'none' ? 'انتخاب این صفحه' : selectionMode === 'page' ? 'انتخاب همهٔ موارد فیلترشده' : 'لغو کامل انتخاب'">
+                      <svg *ngIf="selectionMode === 'page' || (selectionMode === 'none' && isAllSelected)" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" appIcon="check"></svg>
+                      <svg *ngIf="selectionMode === 'all'" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" appIcon="check-check"></svg>
+                    </button>
+                  </th>
+                }
+                @if (showRowNumber) {
+                  <th class="px-3 py-3 w-12 text-center font-bold text-slate-600">ردیف</th>
+                }
+                @for (col of columns; track col.key; let idx = $index) {
+                  <th
+                    draggable="true"
+                    (dragstart)="onDragStart($event, idx)"
+                    (dragover)="onDragOver($event, idx)"
+                    (drop)="onDrop($event, idx)"
+                    (dragend)="onDragEnd()"
+                    class="px-3 py-3 font-bold text-slate-600 whitespace-nowrap group relative cursor-grab active:cursor-grabbing"
+                    [class.text-right]="col.align !== 'center' && col.align !== 'end'"
+                    [class.text-left]="col.align === 'end'"
+                    [class.text-center]="col.align === 'center'"
+                    [class.opacity-50]="draggedColumnIndex === idx"
+                    [class.border-r-2]="dragOverColumnIndex === idx && dragOverColumnIndex > draggedColumnIndex"
+                    [class.border-l-2]="dragOverColumnIndex === idx && dragOverColumnIndex < draggedColumnIndex"
+                    [class.border-indigo-500]="dragOverColumnIndex === idx"
+                    [style.width]="col.width || 'auto'"
+                    [attr.aria-sort]="getAriaSort(col)"
+                  >
+                    <div class="flex items-center gap-1.5 bg-white pointer-events-none" [class.justify-center]="col.align === 'center'" [class.justify-end]="col.align === 'end'">
+                      @if (col.headTemplate) {
+                        <span class="pointer-events-auto inline-flex items-center"><ng-container [ngTemplateOutlet]="col.headTemplate"></ng-container></span>
+                      } @else {
+                        <span>{{ col.label }}</span>
+                      }
+                      @if (showColumnToggle) {
+                        <button
+                          type="button"
+                          (click)="toggleColumnVisibility(col.key); $event.stopPropagation()"
+                          class="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded text-slate-400 hover:text-rose-500 hover:bg-rose-50 mr-auto pointer-events-auto"
+                          title="مخفی کردن ستون"
+                          aria-label="مخفی کردن ستون"
+                        >
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-close"></svg>
+                        </button>
+                      }
+                      @if (col.sortable) {
+                        <button
+                          type="button"
+                          (click)="handleSort(col.key); $event.stopPropagation()"
+                          [title]="'مرتب‌سازی بر اساس ' + col.label"
+                          [attr.aria-label]="'مرتب‌سازی بر اساس ' + col.label"
+                          class="p-0.5 rounded hover:bg-slate-200 transition-colors pointer-events-auto cursor-pointer"
+                          [class.text-indigo-600]="sort.key === col.key"
+                        >
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                            @if (sort.key === col.key && sort.direction === 'desc') {
+                              <polyline points="6 15 12 9 18 15"/>
+                            } @else {
+                              <polyline points="6 9 12 15 18 9"/>
+                            }
+                          </svg>
+                        </button>
+                      }
+                    </div>
+                  </th>
+                }
+                @if (hasActionsColumn) {
+                  <th
+                    class="px-3 py-3 text-center font-bold text-slate-600 whitespace-nowrap"
+                    [class.sticky]="stickyActions"
+                    [class.left-0]="stickyActions"
+                    [class.z-10]="stickyActions"
+                    [class.bg-surface-muted]="stickyActions"
+                  >عملیات</th>
+                }
+              </tr>
+            @if (showFilters) {
+              <tr class="bg-slate-50/50">
+                @if (selectable) { <th class="border-t border-slate-100"></th> }
+                @if (showRowNumber) { <th class="border-t border-slate-100"></th> }
+                
+                @for (col of columns; track col.key) {
+                  <th class="px-3 py-2 border-t border-slate-100">
+                   @if (col.filterable !== false) {
+                    <div class="flex items-center gap-1">
+                      @if (col.filterType === 'checkbox' || col.filterType === 'checkbox_text') {
+                        <div class="relative text-right" [class.w-full]="col.filterType === 'checkbox'" [class.flex-1]="col.filterType === 'checkbox_text'">
+                          <button (click)="toggleFilterDropdown(col.key)" class="text-[10px] px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 focus:border-indigo-400 flex items-center justify-center text-slate-500 w-full">
+                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="calendar"></svg>
+                          </button>
+                          @if (activeFilterDropdown === col.key) {
+                            <div class="absolute top-full right-0 mt-1 w-48 bg-white border border-slate-200 shadow-xl rounded-xl z-[60] p-2 text-right flex flex-col gap-1 max-h-48 overflow-y-auto">
+                              @for (opt of col.filterOptions; track opt.value) {
+                                <label class="flex items-center gap-2 p-1.5 hover:bg-slate-50 rounded cursor-pointer">
+                                  <input type="checkbox" [checked]="isFilterOptionSelected(col.key, opt.value)" (change)="toggleFilterOption(col.key, opt.value)" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                  <span class="text-xs font-bold text-slate-700">{{ opt.label }}</span>
+                                </label>
+                              }
+                            </div>
+                            <div class="fixed inset-0 z-[55]" (click)="activeFilterDropdown = null"></div>
+                          }
+                        </div>
+                      }
+                      
+                      @if (col.filterType === 'date' || col.filterType === 'date_range') {
+                        <div class="relative text-right w-full min-w-[120px]">
+                          <button (click)="toggleFilterDropdown(col.key)" class="w-full text-[10px] px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 focus:border-indigo-400 flex items-center justify-between text-slate-500 whitespace-nowrap">
+                            <span class="truncate">{{ getDateFilterLabel(col) }}</span>
+                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="flex-shrink-0 mr-1" appIcon="calendar"></svg>
+                          </button>
+                          @if (activeFilterDropdown === col.key) {
+                            <div class="absolute top-full right-0 mt-1 w-64 bg-white border border-slate-200 shadow-2xl rounded-2xl z-[70] p-3 text-right flex flex-col gap-1.5 overflow-visible">
+                              @if (!showCustomDateRange && col.dateRangeValue !== 'shamsi') {
+                                <div class="flex flex-wrap gap-1 mb-2 pb-2 border-b border-slate-100">
+                                  <button (click)="applyDateFilter(col.key, '', 'همه')" class="text-[10px] font-bold px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors" [class.bg-indigo-50]="getDateFilterLabel(col) === 'همه زمان‌ها'" [class.text-indigo-600]="getDateFilterLabel(col) === 'همه زمان‌ها'" [class.text-slate-600]="getDateFilterLabel(col) !== 'همه زمان‌ها'">همه</button>
+                                  <button (click)="applyDateFilter(col.key, '1h', '۱ ساعت')" class="text-[10px] font-bold px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors" [class.bg-indigo-50]="filters[col.key] === '۱ ساعت'" [class.text-indigo-600]="filters[col.key] === '۱ ساعت'" [class.text-slate-600]="filters[col.key] !== '۱ ساعت'">۱ ساعت</button>
+                                  <button (click)="applyDateFilter(col.key, '3h', '۳ ساعت')" class="text-[10px] font-bold px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors" [class.bg-indigo-50]="filters[col.key] === '۳ ساعت'" [class.text-indigo-600]="filters[col.key] === '۳ ساعت'" [class.text-slate-600]="filters[col.key] !== '۳ ساعت'">۳ ساعت</button>
+                                  <button (click)="applyDateFilter(col.key, '6h', '۶ ساعت')" class="text-[10px] font-bold px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors" [class.bg-indigo-50]="filters[col.key] === '۶ ساعت'" [class.text-indigo-600]="filters[col.key] === '۶ ساعت'" [class.text-slate-600]="filters[col.key] !== '۶ ساعت'">۶ ساعت</button>
+                                  <button (click)="applyDateFilter(col.key, 'today', 'امروز')" class="text-[10px] font-bold px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors" [class.bg-indigo-50]="filters[col.key] === 'امروز'" [class.text-indigo-600]="filters[col.key] === 'امروز'" [class.text-slate-600]="filters[col.key] !== 'امروز'">امروز</button>
+                                  <button (click)="applyDateFilter(col.key, 'yesterday', 'دیروز')" class="text-[10px] font-bold px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors" [class.bg-indigo-50]="filters[col.key] === 'دیروز'" [class.text-indigo-600]="filters[col.key] === 'دیروز'" [class.text-slate-600]="filters[col.key] !== 'دیروز'">دیروز</button>
+                                </div>
+                                <div class="text-[10px] font-bold text-slate-500 mb-1">یا بازه دلخواه:</div>
+                              }
+                              <div class="text-[10px] font-bold text-slate-600 mb-1">از تاریخ:</div>
+                              <ng-persian-datepicker [dateInitValue]="false" (dateOnSelect)="onCustomDateSelect('start', col, $event)" class="w-full relative block">
+                                <input type="text" [formControl]="customDateStartControl" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-indigo-400 outline-none mb-1 shadow-sm" placeholder="انتخاب تاریخ">
+                              </ng-persian-datepicker>
+                              <div class="text-[10px] font-bold text-slate-600 mb-1">تا تاریخ:</div>
+                              <ng-persian-datepicker [dateInitValue]="false" (dateOnSelect)="onCustomDateSelect('end', col, $event)" class="w-full relative block">
+                                <input type="text" [formControl]="customDateEndControl" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-indigo-400 outline-none mb-2 shadow-sm" placeholder="انتخاب تاریخ">
+                              </ng-persian-datepicker>
+                              <div class="flex items-center gap-1.5 pt-1">
+                                <button (click)="applyCustomDateRange(col.key)" class="flex-1 bg-indigo-600 text-white text-xs font-bold py-1.5 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm">اعمال</button>
+                                <button (click)="clearCustomDateRange(col.key)" class="flex-1 bg-slate-100 text-rose-600 text-xs font-bold py-1.5 rounded-lg hover:bg-rose-50 transition-colors">پاک کردن</button>
+                              </div>
+                            </div>
+                            <div class="fixed inset-0 z-[55]" (click)="activeFilterDropdown = null; showCustomDateRange = false"></div>
+                          }
+                        </div>
+                      }
+                      
+                      @if (col.filterType === 'range') {
+                        <div class="relative text-right w-full min-w-[120px]">
+                          <button (click)="toggleFilterDropdown(col.key)" class="w-full text-[10px] px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 focus:border-indigo-400 flex items-center justify-between text-slate-500 whitespace-nowrap">
+                            <span class="truncate">{{ getRangeFilterLabel(col) }}</span>
+                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="flex-shrink-0 mr-1" appIcon="calendar"></svg>
+                          </button>
+                          @if (activeFilterDropdown === col.key) {
+                            <div class="absolute top-full right-0 mt-1 w-48 bg-white border border-slate-200 shadow-xl rounded-xl z-[60] p-2 text-right flex flex-col gap-1">
+                              <div class="text-[10px] font-bold text-slate-600 mb-1">از مقدار:</div>
+                              <input type="number" [(ngModel)]="customRangeStart" class="w-full text-[10px] px-2 py-1 rounded border border-slate-200 focus:border-indigo-400 outline-none mb-1">
+                              <div class="text-[10px] font-bold text-slate-600 mb-1">تا مقدار:</div>
+                              <input type="number" [(ngModel)]="customRangeEnd" class="w-full text-[10px] px-2 py-1 rounded border border-slate-200 focus:border-indigo-400 outline-none mb-2">
+                              <div class="flex items-center gap-1">
+                                <button (click)="applyCustomRange(col.key)" class="flex-1 bg-indigo-600 text-white text-[10px] font-bold py-1 rounded hover:bg-indigo-700">اعمال</button>
+                                <button (click)="clearCustomRange(col.key)" class="flex-1 bg-slate-100 text-slate-600 text-[10px] font-bold py-1 rounded hover:bg-slate-200">پاک کردن</button>
+                              </div>
+                            </div>
+                            <div class="fixed inset-0 z-[55]" (click)="activeFilterDropdown = null"></div>
+                          }
+                        </div>
+                      }
+                      
+                      @if (!col.filterType || col.filterType === 'text' || col.filterType === 'checkbox_text' || col.filterType === 'number') {
+                        <input
+                          [type]="col.filterType === 'number' ? 'number' : 'text'"
+                          class="text-[10px] px-2 py-1 rounded-lg border border-slate-200 focus:border-indigo-400 outline-none placeholder:text-slate-300"
+                          [class.w-full]="!col.filterType || col.filterType === 'text'"
+                          [class.flex-[2]]="col.filterType === 'checkbox_text'"
+                          [class.w-0]="col.filterType === 'checkbox_text'"
+                          placeholder="جستجو..."
+                          [value]="filterInputValue(col.filterType === 'checkbox_text' ? col.key + '_search' : col.key)"
+                          (input)="onFilter(col.filterType === 'checkbox_text' ? col.key + '_search' : col.key, $any($event.target).value)"
+                        />
+                      }
+                    </div>
+                   }
+                  </th>
+                }
+                
+                @if (hasActionsColumn) {
+                  <th
+                    class="border-t border-slate-100"
+                    [class.sticky]="stickyActions"
+                    [class.left-0]="stickyActions"
+                    [class.z-10]="stickyActions"
+                    [class.bg-surface-muted]="stickyActions"
+                  ></th>
+                }
+              </tr>
+            }
+          </thead>
+
+          <tbody class="divide-y divide-slate-100 bg-white transition-opacity duration-300" [class.opacity-50]="isLoading" [class.pointer-events-none]="isLoading">
+            @for (row of displayRows; track trackByFn(row); let i = $index) {
+              @if (groupStartAt(i); as grp) {
+                <tr [ngClass]="groupCollapsible ? groupHeaderClass : 'bg-surface-muted'" data-table-group-header>
+                  <td role="rowheader" [attr.colspan]="totalColumns" class="px-3 py-2 text-xs font-bold text-fg border-t border-line">
+                    <div class="sticky start-3" [style.width]="groupHeaderWidth" data-group-header-sticky>
+                      <ng-container *ngTemplateOutlet="groupHeaderOrKeyTpl; context: { $implicit: grp.key, key: grp.key, rows: grp.rows, count: grp.count }"></ng-container>
+                    </div>
+                  </td>
+                </tr>
+              }
+              @if (!isRowCollapsed(i)) {
+              <tr
+                class="transition-colors group"
+                [ngClass]="rowClasses(row, i)"
+                [class.bg-indigo-50/50]="isRowSelected(row) && !isRowHighlighted(row)"
+                [class.!bg-amber-50]="isRowHighlighted(row)"
+                [class.!ring-amber-300]="isRowHighlighted(row)"
+                [attr.tabindex]="rowKeyboard ? 0 : null"
+                [class.focus-visible:outline-none]="rowKeyboard"
+                [class.focus-visible:ring-2]="rowKeyboard"
+                [class.focus-visible:ring-inset]="rowKeyboard"
+                [class.focus-visible:ring-indigo-500]="rowKeyboard"
+                (click)="onRowClicked(row, $event)"
+                (keydown.enter)="onRowKeyEnter(row, $event)"
+              >
+                @if (selectable) {
+                  <td class="px-3 py-2.5 text-center">
+                    <input
+                      type="checkbox"
+                      [checked]="isRowSelected(row)"
+                      (change)="toggleRowSelection(row, $event)"
+                      class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                    />
+                  </td>
+                }
+                @if (showRowNumber) {
+                  <td class="px-3 py-2.5 text-center text-[10px] text-slate-400 font-bold">
+                    {{ getRowNumber(i) }}
+                  </td>
+                }
+                @for (col of columns; track col.key; let firstCol = $first) {
+                  <td class="px-3 py-2.5 text-slate-700 relative group/cell" [class.bg-yellow-50]="pendingChanges.has(row) && !isRowHighlighted(row)">
+                    @if (col.editable) {
+                      @if (isEditing(row, col.key)) {
+                        <input
+                          #editInput
+                          [type]="col.inputType"
+                          [value]="getCellValue(row, col.key)"
+                          (blur)="onEditCommit(row, col.key, editInput.value)"
+                          (keydown)="handleKeyDown($event, row, col.key, editInput)"
+                          class="editing-cell-input w-full min-w-[80px] text-xs px-2 py-1 rounded border border-indigo-400 focus:ring-1 focus:ring-indigo-400 outline-none bg-white shadow-sm"
+                        />
+                      } @else {
+                        <div (click)="startEditing(row, col.key, $event)" class="cursor-text hover:bg-indigo-50/50 p-1 -m-1 rounded transition-colors border border-transparent hover:border-indigo-100 flex items-center min-h-[28px]" title="کلیک برای ویرایش سریع">
+                          <ng-container
+                            [ngTemplateOutlet]="col.template"
+                            [ngTemplateOutletContext]="{ $implicit: row, row: row, value: row[col.key], index: i }"
+                          ></ng-container>
+                        </div>
+                      }
+                    } @else {
+                      <ng-container
+                        [ngTemplateOutlet]="col.template"
+                        [ngTemplateOutletContext]="{ $implicit: row, row: row, value: row[col.key], index: i }"
+                      ></ng-container>
+                    }
+                    @if (firstCol && row._offlinePending) {
+                      <app-offline-pending-badge class="block mt-1" />
+                    }
+                  </td>
+                }
+                @if (hasActionsColumn) {
+                  <td
+                    class="px-3 py-2.5 text-center"
+                    [class.sticky]="stickyActions"
+                    [class.left-0]="stickyActions"
+                    [class.z-10]="stickyActions"
+                    [class.bg-surface]="stickyActions && !isRowHighlighted(row) && !isGroupedRow(i)"
+                    [class.group-hover:bg-surface-muted]="stickyActions && !isRowHighlighted(row) && !isGroupedRow(i)"
+                    [class.bg-indigo-50]="stickyActions && !isRowHighlighted(row) && isGroupedRow(i)"
+                    [class.bg-amber-50]="stickyActions && isRowHighlighted(row)"
+                  >
+                    <div [ngClass]="(rowDetailTpl || rowActionsTpl || rowExtraTpl) ? 'flex items-center justify-center gap-1 min-w-max' : null">
+                      @if (rowDetailTpl) {
+                        <button
+                          type="button"
+                          (click)="toggleRowExpand(row, $event)"
+                          [attr.aria-expanded]="isRowExpanded(row)"
+                          title="جزئیات"
+                          aria-label="جزئیات"
+                          class="w-10 h-10 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl border border-line bg-surface text-fg-muted hover:bg-surface-muted transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        >
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="isRowExpanded(row) ? 'chevron-up' : 'chevron-down'" aria-hidden="true"></svg>
+                        </button>
+                      }
+                      @if (rowActionsTpl) {
+                        <ng-container
+                          *ngTemplateOutlet="rowActionsTpl; context: { $implicit: row, row: row, index: i, selected: isRowSelected(row) }"
+                        ></ng-container>
+                      } @else {
+                        <ng-content select="[table-row-actions]"></ng-content>
+                      }
+                      @if (rowExtraTpl) {
+                        <ng-container
+                          *ngTemplateOutlet="rowExtraTpl; context: { $implicit: row, row: row, index: i, selected: isRowSelected(row) }"
+                        ></ng-container>
+                      }
+                    </div>
+                  </td>
+                }
+              </tr>
+              @if (rowDetailTpl && isRowExpanded(row)) {
+                <tr class="bg-surface-muted/50">
+                  <td [attr.colspan]="totalColumns" class="p-3 md:p-4 border-t border-line">
+                    <ng-container
+                      *ngTemplateOutlet="rowDetailTpl; context: { $implicit: row, row: row, index: i }"
+                    ></ng-container>
+                  </td>
+                </tr>
+              }
+              }
+            } @empty {
+              <tr>
+                <td [attr.colspan]="totalColumns" class="px-6 py-12 text-center">
+                  <ng-container *ngTemplateOutlet="emptyOrStateTpl"></ng-container>
+                </td>
+              </tr>
+            }
+          </tbody>
+          @if (hasFooter && data.length > 0) {
+            <tfoot class="bg-surface-muted border-t border-line font-black">
+              <tr>
+                @if (selectable) {
+                  <td class="px-3 py-2.5"></td>
+                }
+                @if (showRowNumber) {
+                  <td class="px-3 py-2.5"></td>
+                }
+                @for (col of columns; track col.key) {
+                  <td class="px-3 py-2.5 text-fg tabular-nums">
+                    @if (isValidFooterValue(col.footer)) {
+                      @if (isNumberValue(col.footer)) {
+                        <bdi dir="ltr">{{ col.footer | number }}</bdi>
+                      } @else {
+                        {{ col.footer }}
+                      }
+                    } @else if (col === footerLabelColumn) {
+                      {{ footerLabel }}
+                    }
+                  </td>
+                }
+                @if (hasActionsColumn) {
+                  <td
+                    class="px-3 py-2.5"
+                    [class.sticky]="stickyActions"
+                    [class.left-0]="stickyActions"
+                    [class.z-10]="stickyActions"
+                    [class.bg-surface-muted]="stickyActions"
+                  ></td>
+                }
+              </tr>
+            </tfoot>
+          }
+        </table>
+      </div>
+    </div>
+
+      <!-- Pagination -->
+      @if (showPagination && totalCount > pageSize) {
+        <div class="px-4 py-3 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
+          <div class="text-[10px] sm:text-xs text-slate-500 font-medium">
+            نمایش {{ startIndex }}–{{ endIndex }} از {{ totalCount }}
+          </div>
+          <div class="flex items-center gap-1">
+            <button
+              (click)="goToPage(currentPage - 1)"
+              [disabled]="currentPage === 1"
+              title="صفحه قبل"
+              aria-label="صفحه قبل"
+              class="min-w-[40px] sm:min-w-[36px] min-h-[40px] sm:min-h-[36px] p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center cursor-pointer"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-back"></svg>
+            </button>
+            @for (p of visiblePages; track p) {
+              <button
+                (click)="goToPage(p)"
+                class="min-w-[32px] min-h-[32px] w-8 h-8 rounded-lg text-[10px] sm:text-xs font-bold transition-colors flex items-center justify-center cursor-pointer"
+                [attr.title]="'صفحه ' + p"
+                [attr.aria-label]="'صفحه ' + p"
+                [ngClass]="p === currentPage ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'"
+              >
+                {{ p }}
+              </button>
+            }
+            <button
+              (click)="goToPage(currentPage + 1)"
+              [disabled]="currentPage === totalPages"
+              title="صفحه بعد"
+              aria-label="صفحه بعد"
+              class="min-w-[40px] sm:min-w-[36px] min-h-[40px] sm:min-h-[36px] p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center cursor-pointer"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-forward"></svg>
+            </button>
+          </div>
+        </div>
+      }
+
+      <!-- Confirmation Modal -->
+      @if (isConfirming) {
+        <div class="fixed inset-0 z-[100] flex items-center justify-center">
+          <!-- Backdrop -->
+          <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" (click)="cancelUpdate()"></div>
+          
+          <!-- Modal Content -->
+          <div class="relative bg-white rounded-2xl shadow-2xl border border-slate-200 w-[90%] max-w-sm overflow-hidden fade-in zoom-in-95 duration-200">
+            <div class="p-5 text-center">
+              <div class="w-12 h-12 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto mb-4">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-save"></svg>
+              </div>
+              <h3 class="text-base font-black text-slate-800 mb-2">ذخیره تغییرات؟</h3>
+              <p class="text-xs text-slate-500 leading-relaxed font-medium">شما تغییراتی در {{pendingChanges.size}} رکورد ایجاد کرده‌اید. آیا مایل به ذخیره این تغییرات در سیستم هستید؟</p>
+            </div>
+            
+            <div class="p-3 bg-slate-50 border-t border-slate-100 flex gap-2">
+              <button (click)="confirmUpdate()" class="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm transition-colors flex justify-center items-center gap-2">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-confirm"></svg>
+                تایید
+              </button>
+              <button (click)="cancelUpdate()" class="flex-1 py-2.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors">
+                لغو
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- Revert Confirmation Modal -->
+      @if (isRevertConfirming) {
+        <div class="fixed inset-0 z-[100] flex items-center justify-center">
+          <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" (click)="cancelRevert()"></div>
+          
+          <div class="relative bg-white rounded-2xl shadow-2xl border border-slate-200 w-[90%] max-w-sm overflow-hidden fade-in zoom-in-95 duration-200">
+            <div class="p-5 text-center">
+              <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-4">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-delete"></svg>
+              </div>
+              <h3 class="text-base font-black text-slate-800 mb-2">لغو تغییرات؟</h3>
+              <p class="text-xs text-slate-500 leading-relaxed font-medium">آیا از لغو تمام تغییرات خود مطمئن هستید؟ این کار غیرقابل بازگشت است.</p>
+            </div>
+            
+            <div class="p-3 bg-slate-50 border-t border-slate-100 flex gap-2">
+              <button (click)="confirmRevertAll()" class="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-sm transition-colors flex justify-center items-center gap-2">
+                تایید
+              </button>
+              <button (click)="cancelRevert()" class="flex-1 py-2.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors">
+                لغو
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+    </div>

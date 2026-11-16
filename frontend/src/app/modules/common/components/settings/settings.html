@@ -1,0 +1,72 @@
+<div class="max-w-6xl mx-auto space-y-6 fade-in text-right pb-10" dir="rtl">
+    
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm sticky top-0 z-20">
+      <div>
+        <h3 class="font-black text-slate-800 text-sm flex items-center gap-2">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.5" appIcon="settings"></svg>
+          پیکربندی کلان سیستم
+        </h3>
+        <p class="text-[11px] text-slate-500 mt-1.5">مدیریت تنظیمات سراسری سیستم شامل فرآیندهای انبارگردانی و تغذیه داده‌ها</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          appAction="refresh"
+          [busy]="isLoading"
+          (click)="loadSettings()"
+        ></button>
+
+        <button
+          *ngIf="activeTab === 'operations' || activeTab === 'counter_fields' || activeTab === 'doc_fields'"
+          type="button"
+          appAction="save"
+          label="ذخیره و اعمال تنظیمات"
+          display="label"
+          [busy]="isLoading"
+          [disabled]="dynamicFieldsLoadFailed || !canEditSettings()"
+          (click)="saveGlobalSettings()"
+        ></button>
+      </div>
+    </div>
+
+    <!-- Error Banner for Dynamic Fields -->
+    <div *ngIf="dynamicFieldsLoadFailed" class="mb-6 bg-red-50 border border-red-200 rounded-2xl p-4 flex items-start gap-3 shadow-sm relative z-10">
+      <svg class="text-red-500 shrink-0 mt-0.5" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle"></svg>
+      <div>
+        <h4 class="text-red-800 text-[13px] font-bold">خطا در دریافت فیلدهای داینامیک از سرور</h4>
+        <p class="text-red-600 text-[11px] mt-1 leading-relaxed">به دلیل مشکل در ارتباط با سرور یا خطای اینترنت، ساختار فیلدهای پویا بارگذاری نشد. جهت حفظ یکپارچگی داده‌ها، دکمه «ذخیره تنظیمات» مسدود شده است.</p>
+      </div>
+    </div>
+
+    <!-- Read-Only Banner for non-admins -->
+    <div *ngIf="!canEditSettings()" class="mb-6 bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-start gap-3 shadow-sm relative z-10">
+      <svg class="text-slate-500 shrink-0 mt-0.5" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="shield"></svg>
+      <div>
+        <h4 class="text-slate-800 text-[13px] font-bold">حالت فقط‌خواندنی</h4>
+        <p class="text-slate-600 text-[11px] mt-1 leading-relaxed">شما مجوز لازم برای تغییر تنظیمات کلان سیستم را ندارید. امکان مشاهده تنظیمات فعلی برای شما فراهم است، اما دکمه ذخیره غیرفعال است.</p>
+      </div>
+    </div>
+
+    <!-- Tabs Navigation -->
+    <div class="mb-6">
+      <app-tab-bar
+        [tabs]="tabs"
+        [active]="activeTab"
+        (activeChange)="setTab($event)"
+        mobile="icon"
+        fullLabelFrom="xl"
+      />
+    </div>
+
+    <!-- Tabs Content -->
+    <div class="w-full transition-opacity duration-300" [class.!opacity-50]="isLoading" [class.pointer-events-none]="isLoading">
+      
+      <!-- فرآیندهای انبارگردانی -->
+<app-settings-operations-tab *ngIf="activeTab === 'operations'" [settings]="settings" [scannerPreset]="scannerPreset" (scannerPresetChange)="onScannerPresetChange($event)"></app-settings-operations-tab>
+<app-settings-counter-fields-tab *ngIf="activeTab === 'counter_fields'" [settings]="settings" [fieldConfigs]="fieldConfigs" [dynamicFieldsList]="dynamicFieldsList" (resetRequested)="resetAllFieldsToDefault()"></app-settings-counter-fields-tab>
+<app-settings-doc-fields-tab *ngIf="activeTab === 'doc_fields'" [settings]="settings" [docFieldConfigs]="docFieldConfigs" [dynamicFieldsList]="dynamicFieldsList" (resetRequested)="resetAllDocFieldsToDefault()"></app-settings-doc-fields-tab>
+<app-settings-label-tab *ngIf="activeTab === 'label'"></app-settings-label-tab>
+<app-settings-backup-tab *ngIf="activeTab === 'backup'"></app-settings-backup-tab>
+    </div>
+
+  </div>

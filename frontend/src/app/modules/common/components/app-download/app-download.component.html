@@ -1,0 +1,121 @@
+<div class="min-h-screen bg-surface-canvas text-fg flex flex-col justify-between p-4 sm:p-6 transition-colors">
+  <!-- نوار بازگشت بالا -->
+  <header class="w-full max-w-md mx-auto mb-4">
+    <a
+      routerLink="/login"
+      class="inline-flex items-center gap-1.5 text-xs font-bold text-fg-muted hover:text-fg transition-colors min-h-[40px] px-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+      title="بازگشت به صفحه ورود"
+      aria-label="بازگشت به صفحه ورود"
+    >
+      <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="chevron-right"></svg>
+      <span>بازگشت به صفحه ورود</span>
+    </a>
+  </header>
+
+  <main class="w-full max-w-md mx-auto flex-1 flex flex-col gap-5">
+    <!-- بخش معرفی برنامه و برندینگ -->
+    <div class="bg-surface rounded-3xl border border-line shadow-sm p-6 text-center">
+      <div class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center shadow-lg mb-3 bg-gradient-to-br from-indigo-600 to-violet-600">
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="none" appIcon="logo-cube"></svg>
+      </div>
+      <h1 class="text-2xl font-black text-fg tracking-tight">{{ appName }}</h1>
+      <p class="text-xs text-fg-muted mt-1 leading-relaxed">{{ systemName || branding.systemName }}</p>
+
+      <div *ngIf="recommendedVersion" dir="ltr" class="inline-flex items-center gap-1.5 mt-3 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200/80 text-indigo-700 text-[11px] font-medium">
+        <span>نسخه پیشنهادی:</span>
+        <span class="font-mono font-bold">{{ recommendedVersion }}</span>
+      </div>
+    </div>
+
+    <!-- کارت نسخه اندروید و راهنمای نصب -->
+    <div class="bg-surface rounded-3xl border border-line shadow-sm p-6 flex flex-col gap-4">
+      <div class="flex items-center gap-2.5 pb-3 border-b border-line">
+        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="smartphone"></svg>
+        </div>
+        <div>
+          <h2 class="text-sm font-bold text-fg">نسخهٔ اندروید</h2>
+          <p class="text-[11px] text-fg-muted">دانلود مستقیم فایل نصبی (APK)</p>
+        </div>
+      </div>
+
+      <!-- خطا در دریافت اطلاعات و تلاش مجدد -->
+      <div *ngIf="hasError" class="flex items-center justify-between p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+        <span>خطا در دریافت اطلاعات دانلود.</span>
+        <button
+          type="button"
+          (click)="loadConfig()"
+          class="px-2.5 py-1 text-xs font-bold text-rose-700 bg-white border border-rose-300 rounded-lg hover:bg-rose-100 transition-colors cursor-pointer"
+        >
+          تلاش مجدد
+        </button>
+      </div>
+
+      <!-- دکمه دانلود -->
+      <button
+        id="btn-download-android"
+        type="button"
+        (click)="downloadApk()"
+        [disabled]="isLoading || !directUrl"
+        class="w-full min-h-[48px] py-3 px-4 rounded-xl text-sm font-bold transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        [ngClass]="(!isLoading && directUrl) ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-500/25' : 'bg-slate-200 text-slate-500 opacity-80'"
+        [attr.aria-label]="isLoading ? 'در حال بارگذاری…' : (directUrl ? 'دانلود نسخهٔ اندروید' : 'به‌زودی')"
+        [title]="isLoading ? 'در حال بارگذاری…' : (directUrl ? 'دانلود نسخهٔ اندروید' : 'به‌زودی')"
+      >
+        <svg *ngIf="!isLoading" class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="download"></svg>
+        <span>{{ isLoading ? 'در حال بارگذاری…' : (directUrl ? 'دانلود نسخهٔ اندروید' : 'به‌زودی') }}</span>
+      </button>
+
+      <!-- راهنمای خالی بودن لینک -->
+      <p *ngIf="!isLoading && !hasError && !directUrl" class="text-[11px] text-fg-muted text-center font-medium">
+        لینک دانلود هنوز منتشر نشده است
+      </p>
+
+      <!-- راهنمای نصب اندروید -->
+      <div class="bg-surface-muted rounded-2xl p-4 text-xs text-fg-muted leading-relaxed space-y-2 border border-line-subtle">
+        <div class="font-bold text-fg flex items-center gap-1.5 mb-2">
+          <svg class="w-4 h-4 text-indigo-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="info"></svg>
+          <span>راهنمای نصب فایل نصبی اندروید:</span>
+        </div>
+        <ol class="list-decimal list-inside space-y-1.5 text-start ps-1">
+          <li>روی دکمه «دانلود نسخهٔ اندروید» کلیک کنید تا فایل APK دریافت شود.</li>
+          <li>پس از اتمام دانلود، فایل را از نوار اعلان‌ها یا پوشه Downloads گوشی باز کنید.</li>
+          <li>در صورت نمایش پیام امنیتی، به بخش تنظیمات (<bdi>Settings</bdi>) رفته و اجازه «نصب برنامه‌های ناشناخته» (<bdi>Install unknown apps</bdi>) را برای مرورگر فعال کنید.</li>
+          <li>دکمه «نصب» (<bdi>Install</bdi>) را لمس کنید تا برنامه نصب شود.</li>
+        </ol>
+      </div>
+    </div>
+
+    <!-- کارت راهنمای آیفون و آیپد (iOS) -->
+    <div class="bg-surface rounded-3xl border border-line shadow-sm p-6 flex flex-col gap-4">
+      <div class="flex items-center gap-2.5 pb-3 border-b border-line">
+        <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="smartphone"></svg>
+        </div>
+        <div>
+          <h2 class="text-sm font-bold text-fg">کاربران آیفون و آیپد (iOS)</h2>
+          <p class="text-[11px] text-fg-muted">نصب به عنوان وب‌اپلیکیشن (PWA)</p>
+        </div>
+      </div>
+
+      <!-- راهنمای نصب آیفون -->
+      <div class="bg-surface-muted rounded-2xl p-4 text-xs text-fg-muted leading-relaxed space-y-2 border border-line-subtle">
+        <div class="font-bold text-fg flex items-center gap-1.5 mb-2">
+          <svg class="w-4 h-4 text-blue-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="info"></svg>
+          <span>راهنمای نصب روی آیفون:</span>
+        </div>
+        <ol class="list-decimal list-inside space-y-1.5 text-start ps-1">
+          <li>آدرس سامانه را در مرورگر <strong><bdi>Safari</bdi></strong> باز کنید.</li>
+          <li>در نوار ابزار پایین مرورگر، دکمه اشتراک‌گذاری <strong><bdi>Share</bdi></strong> را لمس کنید.</li>
+          <li>از منوی بازشده، گزینه <strong>«<bdi>Add to Home Screen</bdi>»</strong> (افزودن به صفحه اصلی) را انتخاب نمایید.</li>
+          <li>در بالای صفحه روی <strong>«<bdi>Add</bdi>»</strong> کلیک کنید تا آیکون {{ appName }} روی صفحه اصلی گوشی شما قرار گیرد.</li>
+        </ol>
+      </div>
+    </div>
+  </main>
+
+  <!-- پاورقی -->
+  <footer class="w-full max-w-md mx-auto mt-6 text-center text-[11px] text-fg-muted py-2">
+    <p>{{ branding.organizationName || branding.systemName }}</p>
+  </footer>
+</div>

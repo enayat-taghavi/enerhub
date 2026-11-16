@@ -1,0 +1,31 @@
+# Line endings: everything that runs on the Linux server must stay LF in checkouts and archives
+*.sh text eol=lf
+scripts/deploy/** text eol=lf
+
+# Binary data files (insurance DBF templates): never convert line endings
+*.DBF binary
+*.dbf binary
+
+# Deployment archives (git archive). deploy.ps1 also whitelists the paths it ships;
+# these rules are defence in depth.
+# backend root: only manage.py and the requirements files ship (app packages have no dot in their name)
+backend/*.* export-ignore
+backend/backend_paths.py -export-ignore
+backend/manage.py -export-ignore
+backend/requirements.txt -export-ignore
+backend/requirements.lock -export-ignore
+backend/**/test_phase*.py export-ignore
+users.json export-ignore
+user_dump.json export-ignore
+sync_pull_res.json export-ignore
+scripts/e2e/** export-ignore
+scripts/e2e/guardian_modularization.py -export-ignore
+scripts/e2e/guardian_57_front_module_fence.py -export-ignore
+scripts/e2e/modularization_baseline.json -export-ignore
+scripts/e2e/front_fence_baseline.json -export-ignore
+scripts/e2e/core_literal_allowlist.py -export-ignore
+scripts/e2e/core_literal_allowlist.json -export-ignore
+scripts/e2e/module_coupling_scan.py -export-ignore
+scripts/setup_e2e_data.py export-ignore
+scripts/test_guard_hooks.py export-ignore
+

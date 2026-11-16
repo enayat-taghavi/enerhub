@@ -1,0 +1,653 @@
+<div id="app-screen" class="h-[100dvh] overflow-hidden flex-col md:flex-row flex">
+  <div *ngIf="isSidebarOpen" class="fixed inset-0 bg-slate-900/60 z-50 md:hidden" (click)="closeSidebar()"></div>
+
+  <aside id="sidebar" [class.translate-x-0]="isSidebarOpen" [class.translate-x-full]="!isSidebarOpen" [ngClass]="{'md:w-24': isDesktopSidebarCollapsed, 'md:w-72': !isDesktopSidebarCollapsed}" class="fixed md:static inset-y-0 right-0 w-72 shrink-0 pt-safe pb-safe bg-slate-900 flex flex-col z-[55] transition-all duration-300 md:translate-x-0 whitespace-nowrap" style="height:100vh;height:100dvh">
+    <div class="p-5 border-b border-slate-800 flex items-center gap-3" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:px-2]="isDesktopSidebarCollapsed" [ngClass]="{'md:py-3.5': isDesktopSidebarCollapsed}" [class.md:gap-0]="isDesktopSidebarCollapsed">
+      <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:linear-gradient(135deg,#4f46e5,#7c3aed)">
+        <svg width="20" height="20" viewBox="0 0 32 32" fill="none" appIcon="logo-mark"></svg>
+      </div>
+      <div class="flex-1 min-w-0" [class.md:hidden]="isDesktopSidebarCollapsed">
+        <h2 class="font-black text-white text-sm">{{ appTitle }}</h2>
+        <span class="text-[10px] text-slate-500">نسخه ۱.۰ · شیراز</span>
+      </div>
+      <button (click)="closeSidebar()" class="md:hidden p-1.5 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-white transition-colors cursor-pointer tap-target" title="بستن منو" aria-label="بستن منو">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="x"></svg>
+      </button>
+    </div>
+
+    <div class="px-4 py-2.5 border-b border-slate-800/60 flex items-center gap-2" [class.md:justify-center]="isDesktopSidebarCollapsed" [ngClass]="{'md:px-1.5': isDesktopSidebarCollapsed}" [class.md:py-2]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [title]="isDesktopSidebarCollapsed ? ('واحد جاری: ' + userRole) : ''">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot shrink-0"></span>
+      <span class="text-[10px] text-slate-500" [class.md:hidden]="isDesktopSidebarCollapsed">واحد جاری:</span>
+      <span class="text-[10px] font-bold text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-full truncate max-w-full" [class.md:text-[9px]]="isDesktopSidebarCollapsed" [ngClass]="{'md:px-1.5': isDesktopSidebarCollapsed}">{{userRole}}</span>
+    </div>
+
+    <nav class="flex-1 p-3 overflow-y-auto overflow-x-hidden flex flex-col" [ngClass]="{'md:px-1.5': isDesktopSidebarCollapsed}" id="sidebar-nav">
+      <!-- دکمهٔ ثابت «کار من» در منوی اصلی کاربر -->
+      <div class="space-y-0.5 shrink-0" [ngClass]="(isCompaniesShell || store.isWarehouseContext() || primaryNavItems().length > 0) ? 'pb-3 mb-3 border-b border-slate-800/60' : ''">
+        <button
+          type="button"
+          data-testid="sidebar-my-tasks"
+          (click)="openMyTasks()"
+          [class.active]="isMyTasksActive()"
+          [class.md:flex-col]="isDesktopSidebarCollapsed"
+          [class.md:justify-center]="isDesktopSidebarCollapsed"
+          [class.md:gap-1]="isDesktopSidebarCollapsed"
+          [class.md:px-1]="isDesktopSidebarCollapsed"
+          [class.md:py-2]="isDesktopSidebarCollapsed"
+          [attr.aria-current]="isMyTasksActive() ? 'page' : null"
+          [attr.aria-label]="(workflowTasks?.count() ?? 0) > 0 ? 'کار من، ' + (workflowTasks?.count() ?? 0) + ' کار منتظر اقدام شما' : 'کار من'"
+          class="sidebar-link w-full min-h-[40px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all group cursor-pointer text-slate-300 hover:text-white hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+          title="کارهای من — کارهای منتظر اقدام شما">
+          <span class="relative shrink-0 flex items-center justify-center">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="clipboard-check" aria-hidden="true"></svg>
+            @if (isDesktopSidebarCollapsed && (workflowTasks?.count() ?? 0) > 0) {
+              <span class="hidden md:flex absolute -top-1.5 -end-2 min-w-[18px] h-[18px] text-white text-[10px] font-mono font-black tabular-nums rounded-full items-center justify-center px-1 bg-rose-600 border border-slate-900 shadow-sm" aria-hidden="true">
+                {{ (workflowTasks?.count() ?? 0) > 99 ? '+99' : (workflowTasks?.count() ?? 0) }}
+              </span>
+            }
+          </span>
+          @if (isDesktopSidebarCollapsed) {
+            <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">کار من</span>
+            <span class="md:hidden truncate flex-1 text-start">کار من</span>
+            @if ((workflowTasks?.count() ?? 0) > 0) {
+              <span class="md:hidden text-[10px] font-mono font-black tabular-nums px-1.5 py-0.5 rounded-full bg-rose-600 text-white min-w-[20px] text-center shrink-0" aria-hidden="true">
+                {{ (workflowTasks?.count() ?? 0) > 99 ? '+99' : (workflowTasks?.count() ?? 0) }}
+              </span>
+            }
+          } @else {
+            <span class="truncate flex-1 text-start">کار من</span>
+            @if ((workflowTasks?.count() ?? 0) > 0) {
+              <span class="text-[10px] font-mono font-black tabular-nums px-1.5 py-0.5 rounded-full bg-rose-600 text-white min-w-[20px] text-center shrink-0" aria-hidden="true">
+                {{ (workflowTasks?.count() ?? 0) > 99 ? '+99' : (workflowTasks?.count() ?? 0) }}
+              </span>
+            }
+          }
+        </button>
+      </div>
+
+      <!-- پوستهٔ «شرکت‌ها» (حالت محدود استودیو): منوی کناری فقط شرکت‌ها و بایگانی مجاز -->
+      @if (isCompaniesShell) {
+        <div class="space-y-0.5 shrink-0">
+          <button
+            type="button"
+            (click)="openCompaniesList()"
+            [attr.aria-current]="isCompanyDocumentsActive() ? null : 'page'"
+            [class.active]="!isCompanyDocumentsActive()"
+            [class.md:flex-col]="isDesktopSidebarCollapsed"
+            [class.md:justify-center]="isDesktopSidebarCollapsed"
+            [class.md:gap-1]="isDesktopSidebarCollapsed"
+            [class.md:px-1]="isDesktopSidebarCollapsed"
+            [class.md:py-2]="isDesktopSidebarCollapsed"
+            class="sidebar-link w-full min-h-[40px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-300 hover:text-white hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            title="فهرست شرکت‌های من">
+            <span class="shrink-0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="building"></svg></span>
+            <span [class.md:text-[10px]]="isDesktopSidebarCollapsed" [class.md:leading-tight]="isDesktopSidebarCollapsed" [class.md:text-center]="isDesktopSidebarCollapsed">شرکت‌ها</span>
+          </button>
+        </div>
+      }
+      @if (!isCompaniesOnlyShell) {
+      
+      <div *ngIf="store.isWarehouseContext()" class="mb-4 pb-4 border-b border-slate-800/60 shrink-0">
+        <button (click)="exitWarehouseMode()" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" [class.md:py-2]="isDesktopSidebarCollapsed" class="w-full py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 bg-slate-800 text-slate-200 hover:text-white hover:bg-slate-700 shadow-sm border border-slate-700 cursor-pointer" title="بازگشت به سطح کلان سیستم">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="arrow-left"></svg>
+          @if (isDesktopSidebarCollapsed) {
+            <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">سطح کلان</span>
+            <span class="md:hidden">بازگشت به سطح کلان سیستم</span>
+          } @else {
+            <span>بازگشت به سطح کلان سیستم</span>
+          }
+        </button>
+      </div>
+
+      <!-- Primary System / Warehouse Navigation Links -->
+      <div class="space-y-0.5 shrink-0">
+        <button *ngFor="let item of primaryNavItems()" (click)="switchTab(item.id)" [class.active]="currentTab === item.id" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" [class.md:py-2]="isDesktopSidebarCollapsed" [ngClass]="item.isPending ? 'text-slate-600 hover:text-slate-400 hover:bg-slate-800/40 opacity-50' : 'text-slate-400 hover:text-white hover:bg-slate-800/80'" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all group cursor-pointer" [title]="item.label">
+          <span class="shrink-0">@if (menuIcon(item.icon); as icon) {<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="icon"></svg>}</span>
+          @if (isDesktopSidebarCollapsed) {
+            <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">{{ item.shortLabel || item.label }}</span>
+            <span class="md:hidden">{{item.label}} <span *ngIf="item.isPending" class='text-[9px] bg-slate-800 text-slate-400 px-1 py-0.5 rounded mr-1' style='font-size:8px;'>بزودی</span></span>
+          } @else {
+            <span>{{item.label}} <span *ngIf="item.isPending" class='text-[9px] bg-slate-800 text-slate-400 px-1 py-0.5 rounded mr-1' style='font-size:8px;'>بزودی</span></span>
+          }
+        </button>
+      </div>
+
+      <!-- منوی شخصی مستقل از نقش (مثل «تن‌خواه من») -->
+      @if (!store.isWarehouseContext() && personalNavItems().length > 0) {
+        <div class="mt-3 pt-3 border-t border-slate-800/60 space-y-0.5 shrink-0">
+          @for (item of personalNavItems(); track item.id) {
+            <button type="button" (click)="switchTab(item.id)" [class.active]="currentTab === item.id" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" [class.md:py-2]="isDesktopSidebarCollapsed" [attr.aria-current]="currentTab === item.id ? 'page' : null" class="sidebar-link w-full min-h-[40px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all group cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/80" [title]="item.label" [attr.aria-label]="item.label">
+              <span class="shrink-0">@if (menuIcon(item.icon); as icon) {<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="icon"></svg>}</span>
+              @if (isDesktopSidebarCollapsed) {
+                <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">{{ item.shortLabel || item.label }}</span>
+                <span class="md:hidden">{{item.label}}</span>
+              } @else {
+                <span>{{item.label}}</span>
+              }
+            </button>
+          }
+        </div>
+      }
+
+      }
+
+      <!-- Dedicated Standalone Company Documents Archive Link (دسترسی مستقل و فارغ از شغل به اسناد شرکت‌های مجاز) -->
+      <div *ngIf="(isCompaniesShell || !store.isWarehouseContext()) && isCompanyDocumentsArchiveSupported && hasCompanyDocumentsAccess" class="mt-2 pt-2 border-t border-slate-800/70 shrink-0">
+        <button
+          type="button"
+          (click)="openCompanyDocuments()"
+          [attr.aria-current]="isCompanyDocumentsActive() ? 'page' : null"
+          [class.active]="isCompanyDocumentsActive()"
+          [class.md:flex-col]="isDesktopSidebarCollapsed"
+          [class.md:justify-center]="isDesktopSidebarCollapsed"
+          [class.md:gap-1]="isDesktopSidebarCollapsed"
+          [class.md:px-1]="isDesktopSidebarCollapsed"
+          [class.md:py-2]="isDesktopSidebarCollapsed"
+          class="sidebar-link w-full min-h-[40px] flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all group cursor-pointer text-slate-300 hover:text-white hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          title="بایگانی اسناد و مدارک رسمی شرکت‌ها">
+          <div class="flex items-center gap-3" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:w-full]="isDesktopSidebarCollapsed">
+            <span class="shrink-0 text-indigo-400"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="file-text"></svg></span>
+            @if (isDesktopSidebarCollapsed) {
+              <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">اسناد شرکت‌ها</span>
+              <span class="md:hidden">بایگانی اسناد شرکت‌ها</span>
+            } @else {
+              <span>بایگانی اسناد شرکت‌ها</span>
+            }
+          </div>
+          <span [class.md:hidden]="isDesktopSidebarCollapsed" class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+            حقوقی
+          </span>
+        </button>
+      </div>
+
+      @if (!isCompaniesOnlyShell) {
+      <!-- Dedicated Collapsible Org Admin Section (منوی راهبر تشکیلات - ساختار سازمانی) -->
+      @if (!store.isWarehouseContext() && orgAdminNavItems().length > 0) {
+        <div class="mt-3 pt-3 border-t border-slate-800/60 shrink-0">
+          <!-- Accordion Header -->
+          <button type="button" (click)="toggleOrgAdminMenu($event)" [attr.aria-expanded]="isOrgAdminMenuOpen" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition-all cursor-pointer group select-none" title="کلیک برای باز/بسته کردن منوی راهبر تشکیلات">
+            <div class="flex items-center gap-2.5" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:w-full]="isDesktopSidebarCollapsed">
+              <span class="text-sky-400 text-xs flex items-center justify-center w-6 h-6 rounded-lg bg-sky-950/70 border border-sky-800/60 shadow-sm shrink-0 group-hover:border-sky-600 transition-colors">
+                <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="folder"></svg></span>
+              </span>
+              @if (isDesktopSidebarCollapsed) {
+                <span class="hidden md:inline-flex items-center justify-center gap-0.5 text-[10px] font-black tracking-tight text-slate-200 group-hover:text-white leading-tight">
+                  <span>تشکیلات</span>
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform duration-200 text-slate-400" [class.rotate-180]="isOrgAdminMenuOpen" appIcon="chevron-down"></svg>
+                </span>
+                <span class="md:hidden text-[11px] font-black tracking-tight text-slate-200 group-hover:text-white">منوی راهبر تشکیلات</span>
+              } @else {
+                <span class="text-[11px] font-black tracking-tight text-slate-200 group-hover:text-white">منوی راهبر تشکیلات</span>
+              }
+            </div>
+            <div [class.md:hidden]="isDesktopSidebarCollapsed" class="flex items-center gap-1.5">
+              <span class="text-[10px] font-mono font-black px-1.5 py-0.5 rounded-md bg-slate-800/90 text-slate-400 group-hover:text-sky-300 border border-slate-700/80">
+                {{ orgAdminNavItems().length }}
+              </span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform duration-200 text-slate-500 group-hover:text-slate-300" [class.rotate-180]="isOrgAdminMenuOpen" appIcon="chevron-down"></svg>
+            </div>
+          </button>
+
+          <!-- Accordion Body: The Org Admin Sub-Items -->
+          @if (isOrgAdminMenuOpen) {
+            <div [class.md:ps-0]="isDesktopSidebarCollapsed" [class.md:ms-0]="isDesktopSidebarCollapsed" [class.md:border-s-0]="isDesktopSidebarCollapsed" class="mt-1 space-y-0.5 ps-2.5 border-s-2 border-sky-500/40 ms-3 transition-all">
+              @for (item of orgAdminNavItems(); track item.id) {
+                <button type="button" (click)="switchTab(item.id, 'org_admin')" [class.active]="currentTab === item.id" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" [class.md:py-2]="isDesktopSidebarCollapsed" [attr.aria-current]="currentTab === item.id ? 'page' : null" class="sidebar-link w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-all group cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/80" [title]="item.label">
+                  <span class="shrink-0 scale-90" [class.md:scale-100]="isDesktopSidebarCollapsed"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="menuIcon(item.icon, 'folder')"></svg></span>
+                  @if (isDesktopSidebarCollapsed) {
+                    <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">{{ item.shortLabel || item.label }}</span>
+                    <span class="md:hidden truncate">{{item.label}}</span>
+                  } @else {
+                    <span class="truncate">{{item.label}}</span>
+                  }
+                </button>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <!-- Dedicated Collapsible Employee Portal Section (پنل کارمند - زیرمنوها) -->
+      <div *ngIf="!store.isWarehouseContext() && employeeNavItems().length > 0" class="mt-3 pt-3 border-t border-slate-800/60 shrink-0">
+        <!-- Accordion Header -->
+        <button type="button" (click)="toggleEmployeeMenu($event)" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition-all cursor-pointer group select-none" title="کلیک برای باز/بسته کردن پنل کارمند">
+          <div class="flex items-center gap-2.5" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:w-full]="isDesktopSidebarCollapsed">
+            <span class="text-amber-400 text-xs flex items-center justify-center w-6 h-6 rounded-lg bg-amber-950/70 border border-amber-800/60 shadow-sm shrink-0 group-hover:border-amber-600 transition-colors">
+              <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="badge"></svg></span>
+            </span>
+            @if (isDesktopSidebarCollapsed) {
+              <span class="hidden md:inline-flex items-center justify-center gap-0.5 text-[10px] font-black tracking-tight text-slate-200 group-hover:text-white leading-tight">
+                <span>کارمند</span>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform duration-200 text-slate-400" [class.rotate-180]="isEmployeeMenuOpen" appIcon="chevron-down"></svg>
+              </span>
+              <span class="md:hidden text-[11px] font-black tracking-tight text-slate-200 group-hover:text-white">منوی ثبت کارمند</span>
+            } @else {
+              <span class="text-[11px] font-black tracking-tight text-slate-200 group-hover:text-white">منوی ثبت کارمند</span>
+            }
+          </div>
+          <div [class.md:hidden]="isDesktopSidebarCollapsed" class="flex items-center gap-1.5">
+            <span class="text-[10px] font-mono font-black px-1.5 py-0.5 rounded-md bg-slate-800/90 text-slate-400 group-hover:text-amber-300 border border-slate-700/80">
+              {{ employeeNavItems().length }}
+            </span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform duration-200 text-slate-500 group-hover:text-slate-300" [class.rotate-180]="isEmployeeMenuOpen" appIcon="chevron-down"></svg>
+          </div>
+        </button>
+
+        <!-- Accordion Body: The 5 Employee Sub-Items -->
+        <div *ngIf="isEmployeeMenuOpen" [class.md:pr-0]="isDesktopSidebarCollapsed" [class.md:mr-0]="isDesktopSidebarCollapsed" [class.md:border-r-0]="isDesktopSidebarCollapsed" class="mt-1 space-y-0.5 pr-2.5 border-r-2 border-amber-500/40 mr-3 transition-all">
+          <button *ngFor="let item of employeeNavItems()" (click)="switchTab(item.id, 'operator')" [class.active]="currentTab === item.id" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" [class.md:py-2]="isDesktopSidebarCollapsed" class="sidebar-link w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-all group cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/80" [title]="item.label">
+            <span class="shrink-0 scale-90" [class.md:scale-100]="isDesktopSidebarCollapsed"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="menuIcon(item.icon, 'folder')"></svg></span>
+            @if (isDesktopSidebarCollapsed) {
+              <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">{{ item.shortLabel || item.label }}</span>
+              <span class="md:hidden truncate">{{item.label}}</span>
+            } @else {
+              <span class="truncate">{{item.label}}</span>
+            }
+          </button>
+        </div>
+      </div>
+
+      <!-- Dedicated Collapsible Supervisor Portal Section (منوی سرپرست کارگاه - تاییدات میدانی) -->
+      <div *ngIf="!store.isWarehouseContext() && supervisorNavItems().length > 0" class="mt-3 pt-3 border-t border-slate-800/60 shrink-0">
+        <!-- Accordion Header -->
+        <button type="button" (click)="toggleSupervisorMenu($event)" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition-all cursor-pointer group select-none" title="کلیک برای باز/بسته کردن منوی سرپرست کارگاه">
+          <div class="flex items-center gap-2.5" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:w-full]="isDesktopSidebarCollapsed">
+            <span class="text-emerald-400 text-xs flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-950/70 border border-emerald-800/60 shadow-sm shrink-0 group-hover:border-emerald-600 transition-colors">
+              <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="check-circle"></svg></span>
+            </span>
+            @if (isDesktopSidebarCollapsed) {
+              <span class="hidden md:inline-flex items-center justify-center gap-0.5 text-[10px] font-black tracking-tight text-slate-200 group-hover:text-white leading-tight">
+                <span>سرپرست</span>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform duration-200 text-slate-400" [class.rotate-180]="isSupervisorMenuOpen" appIcon="chevron-down"></svg>
+              </span>
+              <span class="md:hidden text-[11px] font-black tracking-tight text-slate-200 group-hover:text-white">منوی سرپرست کارگاه</span>
+            } @else {
+              <span class="text-[11px] font-black tracking-tight text-slate-200 group-hover:text-white">منوی سرپرست کارگاه</span>
+            }
+          </div>
+          <div [class.md:hidden]="isDesktopSidebarCollapsed" class="flex items-center gap-1.5">
+            <span class="text-[10px] font-mono font-black px-1.5 py-0.5 rounded-md bg-slate-800/90 text-slate-400 group-hover:text-emerald-300 border border-slate-700/80">
+              {{ supervisorNavItems().length }}
+            </span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform duration-200 text-slate-500 group-hover:text-slate-300" [class.rotate-180]="isSupervisorMenuOpen" appIcon="chevron-down"></svg>
+          </div>
+        </button>
+
+        <!-- Accordion Body: The Supervisor Sub-Items -->
+        <div *ngIf="isSupervisorMenuOpen" [class.md:pr-0]="isDesktopSidebarCollapsed" [class.md:mr-0]="isDesktopSidebarCollapsed" [class.md:border-r-0]="isDesktopSidebarCollapsed" class="mt-1 space-y-0.5 pr-2.5 border-r-2 border-emerald-500/40 mr-3 transition-all">
+          <button *ngFor="let item of supervisorNavItems()" (click)="switchTab(item.id, 'supervisor')" [class.active]="currentTab === item.id" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" [class.md:py-2]="isDesktopSidebarCollapsed" class="sidebar-link w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-all group cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/80" [title]="item.label">
+            <span class="shrink-0 scale-90" [class.md:scale-100]="isDesktopSidebarCollapsed"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="menuIcon(item.icon, 'folder')"></svg></span>
+            @if (isDesktopSidebarCollapsed) {
+              <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">{{ item.shortLabel || item.label }}</span>
+              <span class="md:hidden truncate">{{item.label}}</span>
+            } @else {
+              <span class="truncate">{{item.label}}</span>
+            }
+          </button>
+        </div>
+      </div>
+
+      <!-- Dedicated Collapsible Accountant Portal Section (منوی حسابدار - ممیزی و محاسبات مالی) -->
+      <div *ngIf="!store.isWarehouseContext() && accountantNavItems().length > 0" class="mt-3 pt-3 border-t border-slate-800/60 shrink-0">
+        <!-- Accordion Header -->
+        <button type="button" (click)="toggleAccountantMenu($event)" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition-all cursor-pointer group select-none" title="کلیک برای باز/بسته کردن منوی حسابدار">
+          <div class="flex items-center gap-2.5" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:w-full]="isDesktopSidebarCollapsed">
+            <span class="text-blue-400 text-xs flex items-center justify-center w-6 h-6 rounded-lg bg-blue-950/70 border border-blue-800/60 shadow-sm shrink-0 group-hover:border-blue-600 transition-colors">
+              <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="dollar-sign"></svg></span>
+            </span>
+            @if (isDesktopSidebarCollapsed) {
+              <span class="hidden md:inline-flex items-center justify-center gap-0.5 text-[10px] font-black tracking-tight text-slate-200 group-hover:text-white leading-tight">
+                <span>حسابدار</span>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform duration-200 text-slate-400" [class.rotate-180]="isAccountantMenuOpen" appIcon="chevron-down"></svg>
+              </span>
+              <span class="md:hidden text-[11px] font-black tracking-tight text-slate-200 group-hover:text-white">منوی حسابدار</span>
+            } @else {
+              <span class="text-[11px] font-black tracking-tight text-slate-200 group-hover:text-white">منوی حسابدار</span>
+            }
+          </div>
+          <div [class.md:hidden]="isDesktopSidebarCollapsed" class="flex items-center gap-1.5">
+            <span class="text-[10px] font-mono font-black px-1.5 py-0.5 rounded-md bg-slate-800/90 text-slate-400 group-hover:text-blue-300 border border-slate-700/80">
+              {{ accountantNavItems().length }}
+            </span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform duration-200 text-slate-500 group-hover:text-slate-300" [class.rotate-180]="isAccountantMenuOpen" appIcon="chevron-down"></svg>
+          </div>
+        </button>
+
+        <!-- Accordion Body: The Accountant Sub-Items -->
+        <div *ngIf="isAccountantMenuOpen" [class.md:pr-0]="isDesktopSidebarCollapsed" [class.md:mr-0]="isDesktopSidebarCollapsed" [class.md:border-r-0]="isDesktopSidebarCollapsed" class="mt-1 space-y-0.5 pr-2.5 border-r-2 border-blue-500/40 mr-3 transition-all">
+          <button *ngFor="let item of accountantNavItems()" (click)="switchTab(item.id, 'accountant')" [class.active]="currentTab === item.id" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" [class.md:py-2]="isDesktopSidebarCollapsed" class="sidebar-link w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-all group cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/80" [title]="item.label">
+            <span class="shrink-0 scale-90" [class.md:scale-100]="isDesktopSidebarCollapsed"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="menuIcon(item.icon, 'folder')"></svg></span>
+            @if (isDesktopSidebarCollapsed) {
+              <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">{{ item.shortLabel || item.label }}</span>
+              <span class="md:hidden truncate">{{item.label}}</span>
+            } @else {
+              <span class="truncate">{{item.label}}</span>
+            }
+          </button>
+        </div>
+      </div>
+
+      <!-- Dedicated Collapsible Manager Portal Section (منوی مدیر - هوش مدیریتی و تاییدات نهایی) -->
+      <div *ngIf="!store.isWarehouseContext() && managerNavItems().length > 0" class="mt-3 pt-3 border-t border-slate-800/60 shrink-0">
+        <!-- Accordion Header -->
+        <button type="button" (click)="toggleManagerMenu($event)" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition-all cursor-pointer group select-none" title="کلیک برای باز/بسته کردن منوی مدیر">
+          <div class="flex items-center gap-2.5" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:w-full]="isDesktopSidebarCollapsed">
+            <span class="text-purple-400 text-xs flex items-center justify-center w-6 h-6 rounded-lg bg-purple-950/70 border border-purple-800/60 shadow-sm shrink-0 group-hover:border-purple-600 transition-colors">
+              <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="activity"></svg></span>
+            </span>
+            @if (isDesktopSidebarCollapsed) {
+              <span class="hidden md:inline-flex items-center justify-center gap-0.5 text-[10px] font-black tracking-tight text-slate-200 group-hover:text-white leading-tight">
+                <span>مدیر</span>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform duration-200 text-slate-400" [class.rotate-180]="isManagerMenuOpen" appIcon="chevron-down"></svg>
+              </span>
+              <span class="md:hidden text-[11px] font-black tracking-tight text-slate-200 group-hover:text-white">منوی مدیر</span>
+            } @else {
+              <span class="text-[11px] font-black tracking-tight text-slate-200 group-hover:text-white">منوی مدیر</span>
+            }
+          </div>
+          <div [class.md:hidden]="isDesktopSidebarCollapsed" class="flex items-center gap-1.5">
+            <span class="text-[10px] font-mono font-black px-1.5 py-0.5 rounded-md bg-slate-800/90 text-slate-400 group-hover:text-purple-300 border border-slate-700/80">
+              {{ managerNavItems().length }}
+            </span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform duration-200 text-slate-500 group-hover:text-slate-300" [class.rotate-180]="isManagerMenuOpen" appIcon="chevron-down"></svg>
+          </div>
+        </button>
+
+        <!-- Accordion Body: The Manager Sub-Items -->
+        <div *ngIf="isManagerMenuOpen" [class.md:pr-0]="isDesktopSidebarCollapsed" [class.md:mr-0]="isDesktopSidebarCollapsed" [class.md:border-r-0]="isDesktopSidebarCollapsed" class="mt-1 space-y-0.5 pr-2.5 border-r-2 border-purple-500/40 mr-3 transition-all">
+          <button *ngFor="let item of managerNavItems()" (click)="switchTab(item.id, 'manager')" [class.active]="currentTab === item.id" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" [class.md:py-2]="isDesktopSidebarCollapsed" class="sidebar-link w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-all group cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/80" [title]="item.label">
+            <span class="shrink-0 scale-90" [class.md:scale-100]="isDesktopSidebarCollapsed"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="menuIcon(item.icon, 'folder')"></svg></span>
+            @if (isDesktopSidebarCollapsed) {
+              <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">{{ item.shortLabel || item.label }}</span>
+              <span class="md:hidden truncate">{{item.label}}</span>
+            } @else {
+              <span class="truncate">{{item.label}}</span>
+            }
+          </button>
+        </div>
+      </div>
+
+      <!-- Dedicated Collapsible Treasurer Portal Section (منوی خزانه‌دار - نقدینگی، بانک و پرداخت) -->
+      <div *ngIf="!store.isWarehouseContext() && treasurerNavItems().length > 0" class="mt-3 pt-3 border-t border-slate-800/60 shrink-0">
+        <!-- Accordion Header -->
+        <button type="button" (click)="toggleTreasurerMenu($event)" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition-all cursor-pointer group select-none" title="کلیک برای باز/بسته کردن منوی خزانه‌دار">
+          <div class="flex items-center gap-2.5" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:w-full]="isDesktopSidebarCollapsed">
+            <span class="text-teal-400 text-xs flex items-center justify-center w-6 h-6 rounded-lg bg-teal-950/70 border border-teal-800/60 shadow-sm shrink-0 group-hover:border-teal-600 transition-colors">
+              <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="credit-card"></svg></span>
+            </span>
+            @if (isDesktopSidebarCollapsed) {
+              <span class="hidden md:inline-flex items-center justify-center gap-0.5 text-[10px] font-black tracking-tight text-slate-200 group-hover:text-white leading-tight">
+                <span>خزانه‌دار</span>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform duration-200 text-slate-400" [class.rotate-180]="isTreasurerMenuOpen" appIcon="chevron-down"></svg>
+              </span>
+              <span class="md:hidden text-[11px] font-black tracking-tight text-slate-200 group-hover:text-white">منوی خزانه‌دار</span>
+            } @else {
+              <span class="text-[11px] font-black tracking-tight text-slate-200 group-hover:text-white">منوی خزانه‌دار</span>
+            }
+          </div>
+          <div [class.md:hidden]="isDesktopSidebarCollapsed" class="flex items-center gap-1.5">
+            <span class="text-[10px] font-mono font-black px-1.5 py-0.5 rounded-md bg-slate-800/90 text-slate-400 group-hover:text-teal-300 border border-slate-700/80">
+              {{ treasurerNavItems().length }}
+            </span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform duration-200 text-slate-500 group-hover:text-slate-300" [class.rotate-180]="isTreasurerMenuOpen" appIcon="chevron-down"></svg>
+          </div>
+        </button>
+
+        <!-- Accordion Body: The Treasurer Sub-Items -->
+        <div *ngIf="isTreasurerMenuOpen" [class.md:pr-0]="isDesktopSidebarCollapsed" [class.md:mr-0]="isDesktopSidebarCollapsed" [class.md:border-r-0]="isDesktopSidebarCollapsed" class="mt-1 space-y-0.5 pr-2.5 border-r-2 border-teal-500/40 mr-3 transition-all">
+          <button *ngFor="let item of treasurerNavItems()" (click)="switchTab(item.id, 'treasury')" [class.active]="currentTab === item.id" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" [class.md:py-2]="isDesktopSidebarCollapsed" class="sidebar-link w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-all group cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/80" [title]="item.label">
+            <span class="shrink-0 scale-90" [class.md:scale-100]="isDesktopSidebarCollapsed"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="menuIcon(item.icon, 'folder')"></svg></span>
+            @if (isDesktopSidebarCollapsed) {
+              <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">{{ item.shortLabel || item.label }}</span>
+              <span class="md:hidden truncate">{{item.label}}</span>
+            } @else {
+              <span class="truncate">{{item.label}}</span>
+            }
+          </button>
+        </div>
+      </div>
+
+      <!-- بخش اختصاصی سامانه‌های دیگر (ماژول‌های نصب‌شدهٔ فاقد سوییچر انبار) -->
+      @if (!store.isWarehouseContext() && otherModuleNavSections().length > 0) {
+        <div class="mt-3 pt-3 border-t border-slate-800/60 shrink-0">
+          <div [class.md:hidden]="isDesktopSidebarCollapsed" class="px-3 py-1.5 text-[10px] font-black tracking-wider text-slate-400 uppercase flex items-center justify-between">
+            <span>سامانه‌های دیگر</span>
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+              {{ otherModuleTotalItemsCount.toLocaleString('fa-IR') }}
+            </span>
+          </div>
+          <div class="mt-1 space-y-0.5">
+            @for (sec of otherModuleNavSections(); track sec.module.code) {
+              @if (otherModuleNavSections().length > 1) {
+                <div [class.md:hidden]="isDesktopSidebarCollapsed" class="px-3 pt-2 pb-1 text-[10px] font-bold text-slate-500 truncate">{{ sec.module.titleFa }}</div>
+              }
+              @for (item of sec.items; track item.id) {
+                <button
+                  type="button"
+                  (click)="openModuleNavItem(sec.module.code, item)"
+                  [class.active]="isModuleNavItemActive(sec.module.code, item)"
+                  [class.md:flex-col]="isDesktopSidebarCollapsed"
+                  [class.md:justify-center]="isDesktopSidebarCollapsed"
+                  [class.md:gap-1]="isDesktopSidebarCollapsed"
+                  [class.md:px-1]="isDesktopSidebarCollapsed"
+                  [class.md:py-2]="isDesktopSidebarCollapsed"
+                  [attr.aria-current]="isModuleNavItemActive(sec.module.code, item) ? 'page' : null"
+                  class="sidebar-link w-full min-h-[40px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all group cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/80"
+                  [title]="item.label"
+                >
+                  <span class="shrink-0">
+                    @if (menuIcon(item.icon); as icon) {
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="icon"></svg>
+                    }
+                  </span>
+                  @if (isDesktopSidebarCollapsed) {
+                    <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">{{ item.shortLabel || item.label }}</span>
+                    <span class="md:hidden truncate">{{ item.label }}</span>
+                  } @else {
+                    <span class="truncate">{{ item.label }}</span>
+                  }
+                </button>
+              }
+            }
+          </div>
+        </div>
+      }
+
+      <div *ngIf="store.isWarehouseContext()" class="mt-6 pt-4 border-t border-slate-800/60 flex flex-col gap-3 shrink-0">
+        <!-- Warehouse Card (Clickable to change warehouse) -->
+        <button (click)="exitWarehouseMode(true)" [class.md:p-2]="isDesktopSidebarCollapsed" class="w-full bg-slate-800/50 hover:bg-slate-700/60 transition-all rounded-2xl p-4 border border-slate-700/60 hover:border-slate-500/60 flex flex-col items-center justify-center text-center shadow-inner relative overflow-hidden group cursor-pointer" title="کلیک برای تغییر انبار جاری">
+          <div class="absolute inset-0 opacity-10 group-hover:opacity-20 transition-opacity" [style.background]="currentWarehouse?.color || '#4f46e5'"></div>
+          
+          <!-- Hover Overlay Icon -->
+          <div class="absolute inset-0 z-20 bg-slate-900/80 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm">
+             <div class="flex flex-col items-center gap-2">
+               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" appIcon="edit"></svg>
+               <span [class.md:hidden]="isDesktopSidebarCollapsed" class="text-white text-xs font-bold">تغییر انبار</span>
+             </div>
+          </div>
+          
+          <div [class.md:w-10]="isDesktopSidebarCollapsed" [class.md:h-10]="isDesktopSidebarCollapsed" [class.md:text-sm]="isDesktopSidebarCollapsed" [ngClass]="{'md:mb-1.5': isDesktopSidebarCollapsed}" class="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-black text-2xl mb-3 shadow-md relative z-10 transition-transform group-hover:scale-105" [style.background]="currentWarehouse?.color || '#4f46e5'">
+            {{(currentWarehouse?.code || '').slice(-2)}}
+          </div>
+          <div [class.md:text-[10px]]="isDesktopSidebarCollapsed" [class.md:leading-tight]="isDesktopSidebarCollapsed" [class.md:whitespace-normal]="isDesktopSidebarCollapsed" class="font-black text-slate-100 text-[13px] w-full truncate px-1 relative z-10">{{currentWarehouse?.name}}</div>
+          <div [class.md:hidden]="isDesktopSidebarCollapsed" class="text-[10px] font-bold mt-1.5 w-full truncate px-1 relative z-10 flex items-center justify-center gap-1" [style.color]="currentWarehouse?.color || '#a5b4fc'">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="map-pin"></svg>
+            {{currentWarehouse?.location || 'بدون لوکیشن'}}
+          </div>
+        </button>
+      </div>
+
+      }
+    </nav>
+  </aside>
+
+  <div class="flex-1 flex flex-col min-w-0 min-h-0 bg-slate-50 relative">
+    
+    <!-- نوار برند موبایل (حاشیهٔ امن بالا روی همین نوار است) -->
+    <app-mobile-brand-bar [badge]="store.isWarehouseContext() ? currentWarehouse?.name : null" [badgeColor]="currentWarehouse?.color">
+      <app-company-switcher brandCompany variant="brand" class="min-w-0 flex" />
+    </app-mobile-brand-bar>
+
+    <!-- Top Header -->
+    <!-- سربرگ: از lg سه ستون هم‌عرض (راست | عنوان | چپ) تا عنوان همیشه دقیقاً وسط بماند -->
+    <header class="layout-header bg-white border-b border-slate-200 px-2 md:px-4 py-2 md:py-4 h-[56px] md:h-[70px] flex items-center justify-between lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-3 shadow-sm relative z-[45] transition-all" [style.borderTop]="store.isWarehouseContext() ? '4px solid ' + (currentWarehouse?.color || '#4f46e5') : ''">
+
+      <!-- راست (پرکاربردها): منو، کاربر، شرکت | کارهای من، اعلان، پیام، اتصال (موبایل: منو، کاربر، اعلان، اتصال؛ کار من و چت در نوار پایین) -->
+      <div class="flex items-center gap-0.5 sm:gap-1.5 flex-1 justify-start min-w-0 shrink-0">
+        <button type="button" (click)="toggleSidebar()" class="md:hidden tap-target w-10 h-10 flex items-center justify-center rounded-xl text-fg-muted hover:bg-surface-muted shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                title="منوی کامل" aria-label="منوی کامل" [attr.aria-expanded]="isSidebarOpen" data-testid="mobile-header-menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" appIcon="menu"></svg>
+        </button>
+        <button (click)="toggleDesktopSidebar()" class="hidden md:flex items-center justify-center w-10 h-10 rounded-xl hover:bg-slate-100 text-slate-600 shrink-0 transition-colors cursor-pointer" title="نمایش/مخفی کردن منو" aria-label="نمایش/مخفی کردن منو">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="menu"></svg>
+        </button>
+
+        <!-- User Menu Dropdown (Unified Shared Component) -->
+        <app-user-menu theme="indigo"></app-user-menu>
+
+        <!-- سوئیچر سریع شرکت کاری فعال -->
+        <app-company-switcher class="shrink-0 max-md:hidden"></app-company-switcher>
+
+        <span class="hidden md:block w-px h-6 bg-slate-200 mx-1 shrink-0" aria-hidden="true"></span>
+
+        <!-- ─── کارهای من (موبایل: در نوار پایین) ─── -->
+        <button
+          type="button"
+          (click)="openMyTasks()"
+          class="relative max-md:hidden w-10 h-10 flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-all active:scale-95 cursor-pointer shrink-0"
+          title="کارهای من"
+          [attr.aria-label]="(workflowTasks?.count() ?? 0) > 0 ? 'کارهای من، ' + (workflowTasks?.count() ?? 0) + ' کار منتظر اقدام شما' : 'کارهای من'">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="clipboard-check"></svg>
+          @if ((workflowTasks?.count() ?? 0) > 0) {
+            <span class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] text-white text-[10px] font-black rounded-full flex items-center justify-center px-1 border-2 border-white dark:border-slate-900 shadow-sm bg-rose-600" aria-hidden="true">
+              {{ (workflowTasks?.count() ?? 0) > 99 ? '+99' : (workflowTasks?.count() ?? 0) }}
+            </span>
+          }
+        </button>
+
+        <!-- ─── مرکز اعلان‌های بلادرنگ سامانه ─── -->
+        <app-notification-center #notifCenter class="shrink-0" [mobileFullPanel]="true"></app-notification-center>
+
+        <!-- ─── پیام‌رسان سازمانی ─── -->
+        <button
+          *ngIf="commService.isChatAvailable()"
+          (click)="toggleChatDrawer()" 
+          class="relative max-md:hidden w-10 h-10 flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-all active:scale-95 cursor-pointer shrink-0 tap-target"
+          title="پیام‌رسان سازمانی"
+          aria-label="پیام‌رسان سازمانی">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="message-square"></svg>
+          <span *ngIf="commService.totalUnreadCount() > 0" 
+                class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] text-white text-[9px] font-black rounded-full flex items-center justify-center px-1 border-2 border-white dark:border-slate-900 shadow-sm transition-all"
+                [ngClass]="commService.hasNewIncomingPulse() ? 'animate-bounce bg-rose-600 ring-2 ring-rose-300' : 'animate-pulse bg-blue-600'">
+            {{ commService.totalUnreadCount() }}
+          </span>
+        </button>
+
+        <!-- Dynamic Unified Network, Queue & Sync Hub -->
+        <app-offline-pending-badge mode="header" />
+      </div>
+
+      <!-- وسط: عنوان صفحه (مخفی در موبایل)؛ از lg ستون میانی سربرگ و همیشه وسط -->
+      <div class="hidden md:flex flex-1 lg:flex-none justify-center min-w-0 shrink-0 px-2">
+        <h1 class="text-sm font-bold text-slate-800 truncate lg:max-w-[28vw]" [title]="currentTitle">{{currentTitle}}</h1>
+      </div>
+
+      <!-- چپ: نشان انبار و انتخاب سامانه (فقط با بیش از یک سامانه) و نقش (فقط با بیش از یک نقش) -->
+      <div class="flex items-center gap-1 sm:gap-2 flex-initial min-w-0 justify-end shrink-0">
+        <div *ngIf="store.isWarehouseContext()" class="hidden xl:flex items-center gap-2 px-4 py-2 rounded-xl shadow-md transition-all shrink-0" [style.background]="currentWarehouse?.color || '#4f46e5'">
+           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" appIcon="home"></svg>
+           <span class="text-[12px] font-black text-white shrink-0">{{currentWarehouse?.name}}</span>
+        </div>
+
+        <!-- سوئیچر دولایه ماژول کلان و نقش فعال -->
+        @if (showRoleSwitcher) {
+          <app-role-switcher class="shrink-0" />
+        }
+
+      </div>
+    </header>
+
+    <!-- ─── Offline Banner ─── -->
+    <div *ngIf="isOffline && !(connectionState === 'server-unreachable' && updateDownloading())" class="bg-amber-500 text-white px-4 py-2.5 flex items-center justify-center gap-3 text-xs font-bold shadow-sm z-10 relative">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" [appIcon]="connectionState === 'server-unreachable' ? 'status-warning' : 'status-offline'"></svg>
+      <span *ngIf="connectionState === 'offline'">حالت آفلاین — اینترنت شما وصل نیست. تغییرات شما ذخیره شده و به محض اتصال مجدد، خودکار همگام‌سازی می‌شوند.</span>
+      <span *ngIf="connectionState === 'server-unreachable'">سرور در دسترس نیست — تغییرات شما ذخیره شده و به محض بازگشت سرور، خودکار همگام‌سازی می‌شوند.</span>
+      <span *ngIf="pendingCount > 0" class="bg-white/20 px-2 py-0.5 rounded-full text-[10px]">{{pendingCount}} مورد در صف</span>
+    </div>
+
+    <!-- ─── Syncing Banner ─── -->
+    <div *ngIf="(isSyncing || isPulling) && !isOffline" class="bg-indigo-500 text-white px-4 py-2 flex flex-col items-center justify-center gap-2 text-xs font-bold shadow-sm z-10 relative">
+      <div class="flex items-center gap-3 w-full justify-center">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="animate-spin shrink-0" appIcon="action-refresh"></svg>
+        <span *ngIf="isSyncing && !isPulling">در حال ارسال تغییرات به سرور...</span>
+        <span *ngIf="isPulling">
+          <ng-container *ngIf="deepUpdateState">
+            <ng-container *ngIf="deepUpdateState.mode === 'all'">
+              در حال دریافت {{ deepSyncScopeLabel }} {{deepUpdateState.currentIndex}} از {{deepUpdateState.totalWarehouses}} ({{deepUpdateState.currentWarehouseName}}):
+            </ng-container>
+            <ng-container *ngIf="deepUpdateState.mode === 'current'">
+              در حال دریافت {{deepUpdateState.currentWarehouseName}}:
+            </ng-container>
+          </ng-container>
+          <ng-container *ngIf="!deepUpdateState">
+            در حال دریافت اطلاعات:
+          </ng-container>
+          
+          <ng-container *ngIf="pullProgress">
+             {{pullProgress.current}} <ng-container *ngIf="pullProgress.total">از {{pullProgress.total}}</ng-container> رکورد
+             <span dir="ltr">({{ (pullProgress.bytes / 1024).toFixed(1) }} KB)</span>
+          </ng-container>
+          <ng-container *ngIf="!pullProgress">در حال ارتباط با سرور...</ng-container>
+        </span>
+      </div>
+      
+      <!-- Progress Bar (Only when pulling and total is known) -->
+      <div *ngIf="isPulling && pullProgress?.total" class="w-full max-w-md h-1.5 bg-indigo-700/50 rounded-full overflow-hidden">
+        <ng-container *ngIf="deepUpdateState?.mode === 'all'; else singleBar">
+           <div class="h-full bg-emerald-400 transition-all duration-300" 
+                [style.width.%]="(((deepUpdateState?.currentIndex || 1) - 1) + ((pullProgress?.current || 0) / (pullProgress?.total || 1))) / (deepUpdateState?.totalWarehouses || 1) * 100">
+           </div>
+        </ng-container>
+        <ng-template #singleBar>
+           <div class="h-full bg-emerald-400 transition-all duration-300" [style.width.%]="(pullProgress?.current || 0) / (pullProgress?.total || 1) * 100"></div>
+        </ng-template>
+      </div>
+    </div>
+
+    <!-- ─── Sync Success Banner ─── -->
+    <div *ngIf="syncSuccessMessage" class="bg-emerald-500 text-white px-4 py-2 flex items-center justify-center gap-3 text-xs font-bold shadow-sm z-10 relative">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check-circle"></svg>
+      <span>{{syncSuccessMessage}}</span>
+    </div>
+
+    <div class="flex-1 p-4 md:p-6 overflow-y-auto bg-slate-50 relative" id="content-container">
+      
+      <!-- Breadcrumbs -->
+      <div *ngIf="store.isWarehouseContext()" class="mb-5 flex items-center gap-1.5 text-[11px] font-bold text-slate-400 select-none">
+        <span class="hover:text-slate-600 cursor-pointer transition-colors" (click)="exitWarehouseMode()">انبارها</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="chevron-left"></svg>
+        <span [style.color]="currentWarehouse?.color || '#4f46e5'">{{currentWarehouse?.name}}</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="chevron-left"></svg>
+        <span class="text-slate-600">{{currentTitle}}</span>
+      </div>
+
+      <router-outlet></router-outlet>
+    </div>
+
+    <!-- نوار تب‌های پایین موبایل: چت، اعلان، دو گزینهٔ اول منو، بیشتر (پنل آیکونی باقی گزینه‌ها) -->
+    <app-mobile-bottom-nav
+      [items]="mobileBottomNavItems()"
+      (itemSelect)="onMobileBottomNavItem($event)"
+      (overlayOpen)="closeSidebar()" />
+  </div>
+</div>
+
+<!-- کشوی پیام‌رسان سازمانی -->
+<app-chat-drawer *ngIf="commService.isChatDrawerOpen() && commService.isChatAvailable()" />
+
+<!-- مودال هوشمند انتخاب شرکت کاری هنگام ورود یا تغییر -->
+<app-company-selection-modal></app-company-selection-modal>
+
+<!-- ویزارد راه‌اندازی اول در زمان دیتابیس خام یا عدم ثبت شرکت -->
+<app-first-boot-wizard></app-first-boot-wizard>
+

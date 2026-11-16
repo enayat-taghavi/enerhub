@@ -1,0 +1,80 @@
+{
+  "_readme": "snapshot مبنای حصار ماژول‌های فرانت‌اند (نگهبان ۵۷). فقط کاهش مجاز است (قانون آچار یک‌طرفه). برای ثبت پیشرفت: python scripts/e2e/guardian_57_front_module_fence.py --update-baseline",
+  "counters": {
+    "core_to_module_imports": 0,
+    "cross_module_imports": 0,
+    "is_module_installed_outside_module": 0,
+    "core_hardcoded_module_api_paths": 0,
+    "core_module_literals": 10,
+    "core_module_route_paths": 0
+  },
+  "violations": {
+    "core_to_module_imports": [],
+    "cross_module_imports": [],
+    "is_module_installed_outside_module": [],
+    "core_hardcoded_module_api_paths": [],
+    "core_module_literals": [
+      {
+        "file": "core/error/error.interceptor.ts",
+        "line": 96,
+        "match": "warehouse",
+        "text": "(firstField === 'warehouse' || firstField === 'warehouse_id') &&"
+      },
+      {
+        "file": "core/interceptors/offline.interceptor.ts",
+        "line": 133,
+        "match": "warehouse",
+        "text": "const reqWarehouseId = parsedUrl.searchParams.get('warehouse_id') || parsedUrl.searchParams.get('warehouse');"
+      },
+      {
+        "file": "core/services/offline-db.ts",
+        "line": 166,
+        "match": "warehouse",
+        "text": "const WH_SCOPE: AppScope = 'warehouse';"
+      },
+      {
+        "file": "core/services/offline-db.ts",
+        "line": 167,
+        "match": "finance",
+        "text": "const FIN_SCOPE: AppScope = 'finance';"
+      },
+      {
+        "file": "core/services/offline-db.ts",
+        "line": 168,
+        "match": "accounting",
+        "text": "const ACCT_SCOPE: AppScope = 'accounting';"
+      },
+      {
+        "file": "core/services/offline-db.ts",
+        "line": 169,
+        "match": "personnel",
+        "text": "const PERS_SCOPE: AppScope = 'personnel';"
+      },
+      {
+        "file": "core/services/offline-db.ts",
+        "line": 307,
+        "match": "warehouse",
+        "text": "[WH_SCOPE]: { tokenKey: 'wh_access_token_warehouse', activeAppHeader: 'warehouse', defaultOfflineRole: 'counter' },"
+      },
+      {
+        "file": "core/services/offline-db.ts",
+        "line": 308,
+        "match": "personnel",
+        "text": "[FIN_SCOPE]: { tokenKey: 'wh_access_token_finance', activeAppHeader: 'personnel', defaultOfflineRole: 'operator' },"
+      },
+      {
+        "file": "core/services/session-tab.service.ts",
+        "line": 11,
+        "match": "personnel",
+        "text": "export const DEFAULT_ACTIVE_APP_MODULE: AppModuleScope = 'personnel';"
+      },
+      {
+        "file": "shared/components/conflict-resolution-modal/conflict-resolution-modal.component.ts",
+        "line": 65,
+        "match": "warehouse",
+        "text": "'warehouse',"
+      }
+    ],
+    "core_module_route_paths": []
+  }
+}

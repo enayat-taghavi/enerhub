@@ -1,0 +1,127 @@
+<div class="contextual-comments-container bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm" dir="rtl">
+  <!-- Header -->
+  <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
+    <div class="flex items-center gap-2">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+      <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100">{{ title }}</h3>
+      <span class="text-xs px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-full font-mono">
+        {{ comments().length }}
+      </span>
+    </div>
+    <button (click)="loadComments()" [disabled]="isLoading()" class="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors flex items-center gap-1 min-h-[40px] sm:min-h-[36px] px-2 rounded-lg tap-target" title="بروزرسانی">
+      <svg class="w-3.5 h-3.5" [class.animate-spin]="isLoading()" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="action-refresh"></svg>
+      <span>بروزرسانی</span>
+    </button>
+  </div>
+
+  <!-- Comments List -->
+  <div class="comments-list space-y-3 max-h-72 overflow-y-auto pr-1 mb-4 custom-scrollbar">
+    <div *ngIf="isLoading() && comments().length === 0" class="text-center py-6 text-xs text-slate-400">
+      در حال بارگذاری نظرات...
+    </div>
+
+    <div *ngIf="!isLoading() && comments().length === 0" class="text-center py-8 text-slate-400 dark:text-slate-500">
+      <svg class="w-8 h-8 mx-auto mb-2 opacity-40" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" appIcon="message-square"></svg>
+      <p class="text-xs">هنوز یادداشت یا گفتگویی روی این مورد ثبت نشده است.</p>
+    </div>
+
+    <div *ngFor="let c of comments(); trackBy: trackByCommentId" 
+         class="comment-card p-3 rounded-lg border transition-all text-right"
+         [class.bg-slate-50]="!c.parent"
+         [class.dark:bg-slate-800_50]="!c.parent"
+         [class.border-slate-100]="!c.parent"
+         [class.dark:border-slate-800]="!c.parent"
+         [class.mr-4]="c.parent"
+         [class.border-r-2]="c.parent"
+         [class.border-r-blue-500]="c.parent"
+         [class.opacity-60]="c.is_pending">
+      
+      <!-- Author & Meta -->
+      <div class="flex items-center justify-between mb-1.5">
+        <div class="flex items-center gap-2">
+          <div class="w-6 h-6 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 text-white text-[10px] font-bold flex items-center justify-center">
+            {{ c.author_details?.full_name?.charAt(0) || 'ک' }}
+          </div>
+          <span class="text-xs font-bold text-slate-700 dark:text-slate-200">
+            {{ c.author_details?.full_name || 'کاربر سیستم' }}
+          </span>
+          <span *ngIf="c.is_pending" class="text-[10px] bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-300 px-1.5 py-0.5 rounded">
+            در حال ارسال...
+          </span>
+        </div>
+        <span class="text-[10px] text-slate-400 dark:text-slate-500">
+          {{ formatTime(c.created_at) }}
+        </span>
+      </div>
+
+      <!-- Comment Text -->
+      <p class="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+        {{ c.text }}
+      </p>
+
+      <!-- Actions -->
+      <div class="flex items-center justify-end gap-2 mt-2 pt-1 border-t border-slate-200/40 dark:border-slate-700/40">
+        <button (click)="setReplyTo(c)" class="text-[11px] text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 min-h-[40px] sm:min-h-[32px] px-2 rounded-lg tap-target" title="پاسخ">
+          <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-reply"></svg>
+          <span>پاسخ</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reply indicator -->
+  <div *ngIf="replyToComment" class="reply-banner flex items-center justify-between bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-lg p-2 mb-2 text-xs">
+    <div class="flex items-center gap-1.5 text-blue-800 dark:text-blue-300">
+      <span>در پاسخ به:</span>
+      <span class="font-bold">{{ replyToComment.author_details?.full_name }}</span>
+      <span class="text-slate-500 text-[10px] truncate max-w-[150px]">«{{ replyToComment.text }}»</span>
+    </div>
+    <button (click)="cancelReply()" class="text-blue-500 hover:text-blue-700 p-1 min-w-[40px] sm:min-w-[32px] min-h-[40px] sm:min-h-[32px] flex items-center justify-center rounded-lg" title="لغو پاسخ" aria-label="لغو پاسخ">
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-close"></svg>
+    </button>
+  </div>
+
+  <!-- Input & @Mention Box -->
+  <div class="relative">
+    <!-- Mention Dropdown -->
+    <div *ngIf="showMentionDropdown() && filteredContacts().length > 0" 
+         class="mention-dropdown absolute bottom-full mb-1 right-0 w-60 bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden z-20">
+      <div class="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-900 border-b border-slate-100 dark:border-slate-700 text-[10px] text-slate-400 font-bold">
+        انتخاب همکار جهت منشن (@)
+      </div>
+      <div class="max-h-40 overflow-y-auto">
+        <button *ngFor="let user of filteredContacts(); let idx = index"
+                (click)="selectMention(user)"
+                [class.bg-blue-50]="idx === selectedMentionIndex()"
+                [class.dark:bg-blue-950/60]="idx === selectedMentionIndex()"
+                class="w-full text-right px-3 py-2 min-h-[40px] text-xs flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors"
+                [title]="user.full_name">
+          <span class="font-bold text-slate-700 dark:text-slate-200">{{ user.full_name }}</span>
+          <span class="text-[10px] text-slate-400 font-mono">@{{ user.username }}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Input Form -->
+    <div class="flex items-end gap-2">
+      <div class="relative flex-1">
+        <textarea 
+          [(ngModel)]="newCommentText"
+          (input)="onTextInput($event)"
+          (keydown)="onKeyDown($event)"
+          rows="2"
+          placeholder="یادداشت خود را بنویسید... (برای تگ کردن از @ استفاده کنید)"
+          class="w-full text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-2.5 text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all resize-none"></textarea>
+      </div>
+      <button 
+        type="button"
+        appAction="send"
+        size="lg"
+        [busy]="isSubmitting()"
+        (click)="submitComment()"
+        [disabled]="!newCommentText.trim() || isSubmitting()"
+        class="h-[52px]">
+      </button>
+    </div>
+  </div>
+</div>

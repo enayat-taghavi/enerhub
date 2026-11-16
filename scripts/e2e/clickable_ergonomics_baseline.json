@@ -1,0 +1,470 @@
+{
+  "_readme": "snapshot مبنای ارگونومی عناصر کلیک‌پذیر (نگهبان ۵۵). برای به‌روزرسانی: python scripts/e2e/guardian_55_clickable_ergonomics.py --update-baseline",
+  "counters": {
+    "rule_1_unlabeled_icon_buttons": 101,
+    "rule_2_tab_min_widths": 0,
+    "rule_3_non_standard_actions": 43,
+    "rule_4_retired_icons": 47,
+    "rule_5_neutralized_tap_targets": 0
+  },
+  "violations": {
+    "rule_1_unlabeled_icon_buttons": [
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 861
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1000
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1114
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1117
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1142
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1218
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1243
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1329
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1354
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1452
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1588
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1763
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1788
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1824
+      },
+      {
+        "file": "modules/warehouse/components/counter/counter-dashboard/counter-dashboard.html",
+        "line": 234
+      },
+      {
+        "file": "modules/warehouse/components/counter/counter-dashboard/counter-dashboard.html",
+        "line": 538
+      },
+      {
+        "file": "modules/warehouse/components/customs/customs.html",
+        "line": 230
+      },
+      {
+        "file": "modules/warehouse/components/customs/customs.html",
+        "line": 545
+      },
+      {
+        "file": "modules/warehouse/components/dispatch/dispatch.html",
+        "line": 465
+      },
+      {
+        "file": "modules/warehouse/components/dispatch/dispatch.html",
+        "line": 517
+      },
+      {
+        "file": "modules/warehouse/components/dispatch/dispatch.html",
+        "line": 541
+      },
+      {
+        "file": "modules/warehouse/components/dispatch/dispatch.html",
+        "line": 583
+      },
+      {
+        "file": "modules/warehouse/components/docs/docs.html",
+        "line": 44
+      },
+      {
+        "file": "modules/warehouse/components/docs/docs.html",
+        "line": 175
+      },
+      {
+        "file": "modules/accounting/components/finance/accountant/accountant-personnel/accountant-personnel.html",
+        "line": 265
+      },
+      {
+        "file": "modules/accounting/components/finance/accountant/accountant-personnel/accountant-personnel.html",
+        "line": 293
+      },
+      {
+        "file": "modules/accounting/components/finance/accountant/accountant-personnel/accountant-personnel.html",
+        "line": 673
+      },
+      {
+        "file": "modules/accounting/components/finance/company-documents-archive/company-documents-archive.html",
+        "line": 67
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-attendance/employee-attendance.html",
+        "line": 579
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-attendance/employee-attendance.html",
+        "line": 661
+      }
+    ],
+    "rule_2_tab_min_widths": [],
+    "rule_3_non_standard_actions": [
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1588,
+        "method": "closeExportModal",
+        "icon": "x"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1760,
+        "method": "closeExportModal",
+        "icon": null
+      },
+      {
+        "file": "modules/warehouse/components/counter/counter-dashboard/counter-dashboard.html",
+        "line": 973,
+        "method": "closeExportModal",
+        "icon": "action-close"
+      },
+      {
+        "file": "modules/warehouse/components/dispatch/dispatch.html",
+        "line": 186,
+        "method": "openExportModal",
+        "icon": "action-download"
+      },
+      {
+        "file": "modules/warehouse/components/dispatch/dispatch.html",
+        "line": 446,
+        "method": "openDeleteModal",
+        "icon": "trash-lucide"
+      },
+      {
+        "file": "modules/warehouse/components/dispatch/dispatch.html",
+        "line": 465,
+        "method": "closeExportModal",
+        "icon": "action-close"
+      },
+      {
+        "file": "modules/warehouse/components/dispatch/dispatch.html",
+        "line": 516,
+        "method": "closeExportModal",
+        "icon": null
+      },
+      {
+        "file": "modules/warehouse/components/dispatch/dispatch.html",
+        "line": 517,
+        "method": "executeExport",
+        "icon": "action-loading"
+      },
+      {
+        "file": "modules/warehouse/components/docs/docs.html",
+        "line": 44,
+        "method": "importService.currentState.importTag = tag",
+        "icon": null
+      },
+      {
+        "file": "modules/warehouse/components/docs/docs.html",
+        "line": 171,
+        "method": "simulateImportProcess",
+        "icon": "upload-cloud"
+      },
+      {
+        "file": "modules/warehouse/components/docs/docs.html",
+        "line": 217,
+        "method": "importService.revertOperation",
+        "icon": null
+      },
+      {
+        "file": "modules/warehouse/components/docs/docs.html",
+        "line": 452,
+        "method": "closeDeleteModal",
+        "icon": null
+      },
+      {
+        "file": "modules/warehouse/components/docs/docs.html",
+        "line": 488,
+        "method": "confirmEmptyTagImport",
+        "icon": null
+      },
+      {
+        "file": "modules/warehouse/components/docs/docs.html",
+        "line": 515,
+        "method": "executeImport",
+        "icon": null
+      },
+      {
+        "file": "modules/accounting/components/finance/accountant/accountant-payroll/accountant-payroll.html",
+        "line": 271,
+        "method": "refreshCurrentTab",
+        "icon": null
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-attendance/employee-attendance.html",
+        "line": 238,
+        "method": "triggerExcelImport",
+        "icon": "action-upload"
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-attendance/employee-attendance.html",
+        "line": 1099,
+        "method": "closeExcelImportModal",
+        "icon": null
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-personnel/employee-new-personnel.html",
+        "line": 239,
+        "method": "reopenRejectedPersonnel",
+        "icon": null
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-personnel/employee-new-personnel.html",
+        "line": 1006,
+        "method": "deleteExistingDocument",
+        "icon": null
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-personnel/employee-new-personnel.html",
+        "line": 1077,
+        "method": "reopenEditingRejectedPersonnel",
+        "icon": null
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-personnel/employee-new-personnel.html",
+        "line": 1390,
+        "method": "deleteDraftPersonnel",
+        "icon": "trash"
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-personnel/employee-new-personnel.html",
+        "line": 1408,
+        "method": "deleteDraftPersonnel",
+        "icon": "trash"
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-personnel/employee-new-personnel.html",
+        "line": 1636,
+        "method": "deleteDraftPersonnel",
+        "icon": "trash"
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-personnel/employee-new-personnel.html",
+        "line": 1645,
+        "method": "deleteDraftPersonnel",
+        "icon": "trash"
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-vehicle/employee-new-vehicle.html",
+        "line": 295,
+        "method": "reopenRejectedVehicle",
+        "icon": null
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-vehicle/employee-new-vehicle.html",
+        "line": 479,
+        "method": "reopenRejectedVehicle",
+        "icon": null
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-vehicle/employee-new-vehicle.html",
+        "line": 527,
+        "method": "deleteDraftVehicle",
+        "icon": null
+      },
+      {
+        "file": "modules/warehouse/components/label-designer/label-designer.html",
+        "line": 115,
+        "method": "confirmDelete",
+        "icon": null
+      },
+      {
+        "file": "modules/warehouse/components/label-designer/label-designer.html",
+        "line": 116,
+        "method": "cancelDelete",
+        "icon": null
+      },
+      {
+        "file": "modules/warehouse/components/manager-review/manager-review.html",
+        "line": 1172,
+        "method": "cancelApprove",
+        "icon": "action-close"
+      }
+    ],
+    "rule_4_retired_icons": [
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 8,
+        "icon": "edit-3"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 37,
+        "icon": "scan-text"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 226,
+        "icon": "rotate-ccw-lucide"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 341,
+        "icon": "rotate-ccw-lucide"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 600,
+        "icon": "rotate-ccw-lucide"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 625,
+        "icon": "rotate-ccw-lucide"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 640,
+        "icon": "rotate-cw-legacy"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 794,
+        "icon": "rotate-cw-legacy"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 891,
+        "icon": "spinner-arc"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 973,
+        "icon": "rotate-ccw-lucide"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 993,
+        "icon": "rotate-ccw-lucide"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1010,
+        "icon": "spinner-arc"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1118,
+        "icon": "spinner-arc"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1119,
+        "icon": "rotate-ccw-lucide"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1135,
+        "icon": "trash"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1219,
+        "icon": "spinner-arc"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1220,
+        "icon": "trash"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1273,
+        "icon": "spinner-arc"
+      },
+      {
+        "file": "modules/common/components/audit/audit.html",
+        "line": 1330,
+        "icon": "spinner-arc"
+      },
+      {
+        "file": "modules/warehouse/components/dispatch/dispatch.html",
+        "line": 447,
+        "icon": "trash-lucide"
+      },
+      {
+        "file": "modules/warehouse/components/dispatch/dispatch.html",
+        "line": 584,
+        "icon": "x-path"
+      },
+      {
+        "file": "modules/warehouse/components/docs/docs.html",
+        "line": 177,
+        "icon": "loader-arc"
+      },
+      {
+        "file": "modules/warehouse/components/docs/docs.html",
+        "line": 233,
+        "icon": "loader-arc"
+      },
+      {
+        "file": "modules/warehouse/components/field/field.html",
+        "line": 78,
+        "icon": "eye-slash"
+      },
+      {
+        "file": "modules/warehouse/components/field/field.html",
+        "line": 82,
+        "icon": "eye-slash"
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-personnel/employee-new-personnel.html",
+        "line": 1395,
+        "icon": "trash"
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-personnel/employee-new-personnel.html",
+        "line": 1413,
+        "icon": "trash"
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-personnel/employee-new-personnel.html",
+        "line": 1637,
+        "icon": "trash"
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-personnel/employee-new-personnel.html",
+        "line": 1646,
+        "icon": "trash"
+      },
+      {
+        "file": "modules/accounting/components/finance/employee/employee-new-vehicle/employee-new-vehicle.html",
+        "line": 332,
+        "icon": "edit-2"
+      }
+    ],
+    "rule_5_neutralized_tap_targets": []
+  }
+}

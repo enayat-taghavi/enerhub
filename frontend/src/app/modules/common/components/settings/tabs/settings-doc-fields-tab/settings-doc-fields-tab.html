@@ -1,0 +1,210 @@
+      <div  class="space-y-6 fade-in">
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+          
+          <!-- Header -->
+          <div class="bg-slate-50 border-b border-slate-100 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h4 class="font-black text-slate-800 text-[13px] flex items-center gap-2">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.5" appIcon="file-text"></svg>
+                فیلدهای قابل نمایش و ویرایش در کارتابل مالی و مدارک
+              </h4>
+              <p class="text-[11px] text-slate-500 mt-1">مدیریت دسترسی کارشناسان مالی به ستون‌های جدول کالا، شخصی‌سازی عناوین نمایشی و تعیین فیلدهای قابل ویرایش در فرم مالی</p>
+            </div>
+
+            <!-- Quick Action Buttons -->
+            <div class="flex flex-wrap items-center gap-2">
+              <button 
+                appAction="restore" 
+                tone="amber" 
+                size="sm" 
+                label="بازنشانی به پیش‌فرض‌ها" 
+                hint="بازنشانی همه فیلدها به مقادیر اولیه کارخانه" 
+                (click)="resetAllDocFieldsToDefault()">
+              </button>
+              <button 
+                appAction="view" 
+                tone="slate" 
+                size="sm" 
+                label="نمایش همه" 
+                hint="نمایش همه فیلدها" 
+                (click)="selectAllDocVisible(true)">
+              </button>
+              <button 
+                appAction="hide" 
+                tone="slate" 
+                size="sm" 
+                label="مخفی‌سازی همه" 
+                hint="مخفی‌سازی همه فیلدها" 
+                (click)="selectAllDocVisible(false)">
+              </button>
+            </div>
+          </div>
+
+          <!-- Filter & Search Toolbar -->
+          <div class="p-5 border-b border-slate-100 bg-white space-y-3">
+            <div class="flex flex-col sm:flex-row gap-3">
+              
+              <!-- Search Bar -->
+              <div class="relative flex-1">
+                <input 
+                  type="text" 
+                  [ngModel]="docFieldSearchTerm()" (ngModelChange)="docFieldSearchTerm.set($event)" 
+                  placeholder="جستجوی نام ستون، عنوان یا کد سیستمی فیلد..."
+                  class="w-full pr-10 pl-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition-all">
+                <svg class="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-search"></svg>
+                <button *ngIf="docFieldSearchTerm" (click)="docFieldSearchTerm.set('')" class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs">✕</button>
+              </div>
+
+              <!-- Counter Badge -->
+              <div class="flex items-center gap-2 px-3 py-2 bg-indigo-50 border border-indigo-100 text-indigo-700 rounded-xl text-xs font-bold shrink-0">
+                <span>تعداد فیلدها:</span>
+                <span class="bg-indigo-600 text-white px-2 py-0.5 rounded-lg text-[10px]">{{ filteredDocFieldConfigs().length }} از {{ docFieldConfigs().length }}</span>
+              </div>
+            </div>
+
+            <!-- Categories Tabs -->
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              <button 
+                *ngFor="let cat of categoryKeys"
+                type="button"
+                (click)="selectedDocCategory.set(cat)"
+                [class.bg-indigo-600]="selectedDocCategory() === cat"
+                [class.text-white]="selectedDocCategory() === cat"
+                [class.shadow-md]="selectedDocCategory() === cat"
+                [class.bg-slate-100]="selectedDocCategory() !== cat"
+                [class.text-slate-600]="selectedDocCategory() !== cat"
+                [class.hover:bg-slate-200]="selectedDocCategory() !== cat"
+                class="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1.5">
+                {{ categoryLabels[cat] }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Table of Fields -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-right border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold">
+                  <th class="py-3.5 px-4 w-12 text-center">#</th>
+                  <th class="py-3.5 px-4 min-w-[160px]">نام ستون در دیتابیس (پیش‌فرض)</th>
+                  <th class="py-3.5 px-4 min-w-[220px]">عنوان نمایشی سفارشی (برای کارتابل مالی)</th>
+                  <th class="py-3.5 px-4 min-w-[120px]">دسته‌بندی</th>
+                  <th class="py-3.5 px-4 w-28 text-center">نوع داده</th>
+                  <th class="py-3.5 px-4 w-28 text-center">قابل نمایش</th>
+                  <th class="py-3.5 px-4 w-28 text-center">قابل ویرایش</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr *ngFor="let f of filteredDocFieldConfigs(); let i = index" 
+                    class="hover:bg-indigo-50/30 transition-colors"
+                    [class.bg-slate-50]="!f.visible">
+                  
+                  <!-- Index -->
+                  <td class="py-3 px-4 text-center text-slate-400 font-mono text-[11px]">{{ i + 1 }}</td>
+                  
+                  <!-- Default Column Name & Key -->
+                  <td class="py-3 px-4">
+                    <div class="font-bold text-slate-800 flex items-center gap-1.5">
+                      <span>{{ f.default_label }}</span>
+                      <span *ngIf="f.is_dynamic" class="text-[9px] bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded font-bold border border-purple-100">پویا</span>
+                    </div>
+                    <span class="text-[10px] text-slate-400 font-mono" dir="ltr">{{ f.key }}</span>
+                  </td>
+
+                  <!-- Custom Display Label Input -->
+                  <td class="py-3 px-4">
+                    <div class="relative flex items-center">
+                      <input 
+                        type="text" 
+                        [(ngModel)]="f.custom_label" 
+                        [placeholder]="f.default_label"
+                        class="w-full pr-3 pl-8 py-1.5 bg-white border border-slate-200 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-200 rounded-lg text-xs text-slate-700 outline-none transition-all" />
+                      <button 
+                        *ngIf="f.custom_label" 
+                        type="button" 
+                        (click)="resetDocFieldLabel(f)" 
+                        title="بازنشانی به نام ستون اصلی"
+                        class="absolute left-2 text-slate-400 hover:text-rose-500 transition-colors text-xs font-bold">
+                        ↺
+                      </button>
+                    </div>
+                  </td>
+
+                  <!-- Category Badge -->
+                  <td class="py-3 px-4">
+                    <span class="inline-block px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                      {{ categoryLabels[f.category] || f.category }}
+                    </span>
+                  </td>
+
+                  <!-- Data Type Badge -->
+                  <td class="py-3 px-4 text-center">
+                    <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold font-mono"
+                          [class.bg-blue-50]="f.data_type === 'text'"
+                          [class.text-blue-700]="f.data_type === 'text'"
+                          [class.bg-emerald-50]="f.data_type === 'number'"
+                          [class.text-emerald-700]="f.data_type === 'number'"
+                          [class.bg-amber-50]="f.data_type === 'date'"
+                          [class.text-amber-700]="f.data_type === 'date'"
+                          [class.bg-violet-50]="f.data_type === 'textarea'"
+                          [class.text-violet-700]="f.data_type === 'textarea'"
+                          [class.bg-teal-50]="f.data_type === 'boolean'"
+                          [class.text-teal-700]="f.data_type === 'boolean'">
+                      {{ f.data_type }}
+                    </span>
+                  </td>
+
+                  <!-- Visible Checkbox Toggle -->
+                  <td class="py-3 px-4 text-center">
+                    <button 
+                      type="button" 
+                      (click)="toggleDocFieldVisible(f)"
+                      [class.bg-indigo-600]="f.visible"
+                      [class.text-white]="f.visible"
+                      [class.shadow-md]="f.visible"
+                      [class.bg-slate-100]="!f.visible"
+                      [class.text-slate-400]="!f.visible"
+                      class="w-10 h-10 sm:w-8 sm:h-8 rounded-xl inline-flex items-center justify-center transition-all active:scale-90"
+                      [title]="f.visible ? 'فیلد در کارتابل مالی نمایش داده می‌شود' : 'فیلد مخفی است'"
+                      [attr.aria-label]="f.visible ? 'فیلد در کارتابل مالی نمایش داده می‌شود' : 'فیلد مخفی است'">
+                      <svg *ngIf="f.visible" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" appIcon="action-confirm"></svg>
+                      <svg *ngIf="!f.visible" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-close"></svg>
+                    </button>
+                  </td>
+
+                  <!-- Editable Checkbox Toggle -->
+                  <td class="py-3 px-4 text-center">
+                    <button 
+                      type="button" 
+                      (click)="toggleDocFieldEditable(f)"
+                      [disabled]="!f.visible"
+                      [class.bg-emerald-600]="f.editable"
+                      [class.text-white]="f.editable"
+                      [class.shadow-md]="f.editable"
+                      [class.bg-slate-100]="!f.editable"
+                      [class.text-slate-400]="!f.editable"
+                      [class.opacity-40]="!f.visible"
+                      [class.cursor-not-allowed]="!f.visible"
+                      class="w-10 h-10 sm:w-8 sm:h-8 rounded-xl inline-flex items-center justify-center transition-all active:scale-90"
+                      [title]="!f.visible ? 'فیلد مخفی قابل ویرایش نیست' : (f.editable ? 'کارشناس مالی می‌تواند این فیلد را ویرایش کند' : 'فیلد فقط خواندنی است')"
+                      [attr.aria-label]="!f.visible ? 'فیلد مخفی قابل ویرایش نیست' : (f.editable ? 'کارشناس مالی می‌تواند این فیلد را ویرایش کند' : 'فیلد فقط خواندنی است')">
+                      <svg *ngIf="f.editable" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-edit"></svg>
+                      <svg *ngIf="!f.editable" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-lock"></svg>
+                    </button>
+                  </td>
+
+                </tr>
+
+                <tr *ngIf="filteredDocFieldConfigs().length === 0">
+                  <td colspan="7" class="py-12 text-center text-slate-400">
+                    <svg class="mx-auto mb-2 text-slate-300" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" appIcon="action-search"></svg>
+                    فیلدی با مشخصات جستجو شده یافت نشد.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+      </div>
+

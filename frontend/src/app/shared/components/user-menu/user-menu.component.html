@@ -1,0 +1,413 @@
+<div class="relative">
+  <div *ngIf="isUserMenuOpen" class="fixed inset-0 z-40" (click)="closeUserMenu()"></div>
+  <button 
+    (click)="toggleUserMenu()" 
+    class="relative z-50 flex items-center p-0.5 rounded-full transition-all border border-transparent cursor-pointer"
+    [ngClass]="theme === 'cyan' ? 'hover:ring-2 hover:ring-cyan-300' : 'hover:ring-2 hover:ring-indigo-300'"
+    [title]="'پروفایل کاربری و تنظیمات (' + userName + ')'">
+    <img *ngIf="auth.userAvatarUrl()" [ngSrc]="auth.userAvatarUrl()!" width="32" height="32" class="w-8 h-8 rounded-full object-cover border shadow-sm shrink-0" [ngClass]="theme === 'cyan' ? 'border-cyan-200' : 'border-indigo-200'" alt="avatar" />
+    <div *ngIf="!auth.userAvatarUrl()" class="w-8 h-8 rounded-full flex items-center justify-center font-black text-xs text-white shrink-0 shadow-sm" [style.background]="theme === 'cyan' ? 'linear-gradient(135deg,#06b6d4,#4f46e5)' : 'linear-gradient(135deg,#4f46e5,#7c3aed)'">{{userAvatar}}</div>
+    <span *ngIf="hasPendingUpdate" data-testid="user-menu-update-dot" class="absolute -top-0.5 -start-0.5 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white ring-1 ring-emerald-200"><span class="sr-only">نسخهٔ تازهٔ برنامه آماده است</span></span>
+  </button>
+
+  <div *ngIf="isUserMenuOpen" data-back-closes data-testid="user-menu-panel" class="mobile-full-panel absolute right-0 top-full mt-1 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 overflow-hidden fade-in">
+    <div class="p-3 border-b border-slate-200 bg-slate-50 flex items-start gap-2">
+      <div class="flex-1 min-w-0">
+        <p class="text-xs font-bold text-slate-800 truncate mb-0.5">{{userName}}</p>
+        <p class="text-[10px] font-semibold px-2 py-0.5 rounded-md inline-block truncate max-w-full"
+           [ngClass]="theme === 'cyan' ? 'text-cyan-600 bg-cyan-50' : 'text-indigo-500 bg-indigo-50'">
+          {{userRole}}
+        </p>
+      </div>
+      <!-- بستن: فقط در موبایل که منو تمام‌صفحه است -->
+      <button type="button" (click)="closeUserMenu()" data-testid="user-menu-close"
+        class="md:hidden shrink-0 w-10 h-10 -my-1 flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-200/60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+        title="بستن" aria-label="بستن">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-close" aria-hidden="true"></svg>
+      </button>
+    </div>
+
+    <div class="p-2 flex flex-col space-y-0.5">
+      <!-- جانشین من -->
+      <button
+        type="button"
+        (click)="openSubstituteModal()"
+        class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer"
+        title="جانشین من"
+        aria-label="جانشین من"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="user-check"></svg>
+        <span>جانشین من</span>
+      </button>
+
+      <!-- پورتال لانچر برنامه‌ها -->
+      <button (click)="goToLauncher(); closeUserMenu()" class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer" title="پورتال لانچر برنامه‌ها">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="grid-rounded"></svg>
+        <span>پورتال لانچر برنامه‌ها</span>
+      </button>
+
+      <div class="h-px bg-slate-100 my-1"></div>
+
+      <!-- ویرایش تصویر پروفایل -->
+      <button (click)="openAvatarModal()" class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="user-circle"></svg>
+        <span>ویرایش تصویر پروفایل</span>
+      </button>
+
+      <!-- امضا و مهر -->
+      <button type="button" (click)="openSignatureModal()" class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="file-pen"></svg>
+        <span>امضا و مهر</span>
+      </button>
+
+      <!-- تغییر رمز ورود -->
+      <button (click)="goToChangePassword(); closeUserMenu()" class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="lock"></svg>
+        <span>تغییر رمز ورود</span>
+      </button>
+
+      <!-- دستگاه‌های من -->
+      <button type="button" data-testid="user-menu-my-devices" (click)="goToMyDevices(); closeUserMenu()" class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400" title="دستگاه‌هایی که با حساب شما باز هستند">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="monitor"></svg>
+        <span>دستگاه‌های من</span>
+      </button>
+
+      <div class="h-px bg-slate-100 my-1"></div>
+
+      <!-- بخش سامانه و نگهداری (ابزارهای کم‌اهمیت‌تر، تفکیک‌شده) -->
+      <div class="px-2.5 pt-1.5 pb-0.5 text-[10px] font-bold text-slate-400 select-none">
+        تنظیمات و ابزارها
+      </div>
+
+      <!-- اعلان روی این دستگاه (Web Push) -->
+      @if (pushState() !== 'unsupported') {
+        <button
+          type="button"
+          role="switch"
+          data-testid="user-menu-push-switch"
+          aria-label="اعلان روی این دستگاه"
+          [attr.aria-checked]="pushState() === 'on'"
+          [disabled]="webPush.busy()"
+          [attr.aria-disabled]="pushState() === 'blocked' ? 'true' : null"
+          (click)="onTogglePush()"
+          [attr.aria-describedby]="pushState() === 'blocked' || pushState() === 'ios-needs-install' ? 'user-menu-push-hint' : null"
+          class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="bell"></svg>
+          <span class="flex-1">اعلان روی این دستگاه</span>
+          <span data-testid="user-menu-push-label" aria-hidden="true" class="text-[10px] px-1.5 py-0.5 rounded-md font-bold"
+                [ngClass]="pushState() === 'on' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70' : 'bg-slate-100 text-slate-600'">{{ pushLabel() }}</span>
+        </button>
+        @if (pushState() === 'blocked') {
+          <p id="user-menu-push-hint" data-testid="user-menu-push-hint" class="px-3 pb-1 text-[10px] text-slate-500">مسدود در تنظیمات مرورگر؛ برای روشن کردن، اجازهٔ اعلان را در تنظیمات مرورگر بدهید.</p>
+        } @else if (pushState() === 'ios-needs-install') {
+          <p id="user-menu-push-hint" data-testid="user-menu-push-hint" class="px-3 pb-1 text-[10px] text-slate-500">روی آیفون اول برنامه را نصب کنید.</p>
+        }
+      }
+
+      @if (!isNative) {
+        <!-- نصب برنامه روی دستگاه (PWA) -->
+        @if (pwaInstall.isInstalled()) {
+          <button type="button" disabled data-testid="user-menu-install-done"
+            class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold flex items-center gap-2.5 text-slate-400 bg-slate-50/50 cursor-not-allowed"
+            title="سامانه هم‌اکنون به صورت برنامه روی دستگاه شما نصب است">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="check-circle"></svg>
+            <span class="flex-1">برنامه نصب شده است</span>
+          </button>
+        } @else if (pwaInstall.isIos()) {
+          <button type="button" data-testid="user-menu-install-ios"
+            (click)="iosGuideOpen = !iosGuideOpen"
+            [attr.aria-expanded]="iosGuideOpen"
+            aria-controls="user-menu-ios-guide"
+            class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 cursor-pointer text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            title="راهنمای نصب روی آیفون">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="download"></svg>
+            <span class="flex-1">نصب برنامه روی دستگاه</span>
+          </button>
+          @if (iosGuideOpen) {
+            <div id="user-menu-ios-guide" data-testid="user-menu-ios-guide" class="mx-2 mb-1 p-2.5 rounded-xl bg-blue-50 text-[11px] text-slate-700 leading-relaxed flex items-start gap-2">
+              <svg class="shrink-0 mt-0.5 text-blue-600" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="upload" aria-hidden="true"></svg>
+              <p>در <bdi>Safari</bdi> دکمهٔ <bdi>Share</bdi> را بزنید و سپس <bdi>Add to Home Screen</bdi> را انتخاب کنید.</p>
+            </div>
+          }
+        } @else {
+          <button type="button" data-testid="user-menu-install"
+            (click)="onInstallApp(); closeUserMenu()"
+            class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 cursor-pointer active:scale-95 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            title="نصب سامانه به عنوان نرم‌افزار مجزا روی دسکتاپ یا موبایل">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="download"></svg>
+            <span class="flex-1">نصب برنامه روی دستگاه</span>
+          </button>
+        }
+
+        <!-- بروزرسانی نسخه برنامه (PWA) -->
+        <button data-testid="user-menu-pwa-update" (click)="onManualAppUpdate()" [disabled]="isCheckingAppUpdate" class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 active:scale-95 cursor-pointer" title="استعلام و دریافت فوری آخرین نسخه فرانت‌اند">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [class.animate-spin]="isCheckingAppUpdate" appIcon="refresh-cw"></svg>
+          <span class="flex-1">بروزرسانی نسخه برنامه</span>
+          <span *ngIf="hasPendingUpdate" data-testid="user-menu-update-badge" class="text-[10px] bg-emerald-700 text-white px-1.5 py-0.5 rounded-full font-bold">نسخهٔ تازه</span>
+        </button>
+      }
+      <!-- صندوق خروجی: صف ارسال آفلاین، خطاها و فرستاده‌شده‌ها -->
+      <button type="button" data-testid="user-menu-outbox" (click)="goToOutbox(); closeUserMenu()" [attr.aria-label]="pendingCount > 0 ? 'صندوق خروجی، ' + pendingCount + ' مورد در انتظار' : 'صندوق خروجی'" class="w-full text-start py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer" title="صف ارسال، خطاها و فرستاده‌شده‌ها">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="send"></svg>
+        <span class="flex-1">صندوق خروجی</span>
+        <span *ngIf="pendingCount > 0" class="text-[10px] bg-amber-700 text-white px-1.5 py-0.5 rounded-full font-bold tabular-nums">{{ pendingCount }}</span>
+      </button>
+      <!-- بروزرسانی عمیق داده‌ها -->
+      <button (click)="onDeepUpdate(); closeUserMenu()" class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer" [disabled]="isOffline || pendingCount > 0" [title]="isOffline ? 'در حالت آفلاین در دسترس نیست' : (pendingCount > 0 ? 'لطفا ابتدا تغییرات را Sync کنید' : 'بروزرسانی عمیق داده‌ها از سرور')" [class.opacity-50]="isOffline || pendingCount > 0" [class.cursor-not-allowed]="isOffline || pendingCount > 0">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="database"></svg>
+        <span>بروزرسانی عمیق داده‌ها</span>
+      </button>
+
+      <!-- راهنمای کلیدهای میانبر -->
+      <button (click)="toggleShortcutsHelp(); closeUserMenu()" class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer" title="راهنمای کلیدهای میانبر">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="keyboard"></svg>
+        <span class="flex-1">راهنمای کلیدهای میانبر</span>
+        <span dir="ltr" class="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-md font-mono font-bold border border-slate-200/80 shadow-sm">Shift+?</span>
+      </button>
+
+      <!-- درباره ما و شمارهٔ نسخه -->
+      <button type="button" data-testid="user-menu-about" (click)="openAbout()"
+        class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 cursor-pointer text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+        title="درباره ما و شمارهٔ نسخه">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="info"></svg>
+        <span class="flex-1">درباره ما</span>
+        <span data-testid="user-menu-app-version" class="text-[10px] bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded-full font-bold tabular-nums" dir="rtl">{{ versionLabel }}</span>
+      </button>
+
+      <div class="h-px bg-slate-100 my-1"></div>
+
+      <button 
+        type="button"
+        appAction="logout"
+        display="label"
+        label="خروج از حساب"
+        (click)="logout(); closeUserMenu()" 
+        class="w-full !justify-start mt-0.5">
+      </button>
+
+      <!-- پلاک نسخه سامانه -->
+      <div class="pt-2 mt-1 border-t border-slate-100 text-center select-none">
+        <span class="text-[11px] text-slate-400 font-medium">{{ BRANDING.systemName }}</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Deep Sync Modal -->
+<app-deep-sync-modal
+  [isOpen]="isDeepSyncModalOpen"
+  [contextMode]="currentScopeContext"
+  [sections]="deepSyncSectionViews"
+  [preselectByScope]="deepSyncPreselectByScope"
+  [loadingScopes]="deepSyncLoadingScopes"
+  [failedScopes]="deepSyncFailedScopes"
+  (retryLoad)="retryDeepSyncSection($event)"
+  (closed)="isDeepSyncModalOpen = false"
+  (startSyncMulti)="startDeepSync($event)">
+</app-deep-sync-modal>
+
+<!-- User Profile Avatar Cropper Modal -->
+<app-avatar-cropper-modal
+  *ngIf="isAvatarModalOpen"
+  [title]="'ویرایش تصویر پروفایل شخصی'"
+  [currentAvatarUrl]="auth.userAvatarUrl()"
+  [isSaving]="isSavingAvatar"
+  (closed)="isAvatarModalOpen = false"
+  (saved)="onSaveAvatar($event)"
+  (removed)="onRemoveAvatar()"
+></app-avatar-cropper-modal>
+
+<!-- امضا و مهر کاربر -->
+@if (isSignatureModalOpen) {
+  <div class="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm fade-in" (click)="closeSignatureModal()" dir="rtl">
+    <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden flex flex-col max-h-[90vh]" role="dialog" aria-modal="true" aria-labelledby="user-signature-title" (click)="$event.stopPropagation()">
+      <div class="flex items-center justify-between p-4 border-b border-slate-100">
+        <h3 id="user-signature-title" class="text-sm font-black text-slate-800">امضا و مهر</h3>
+        <button type="button" (click)="closeSignatureModal()" class="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400" title="بستن (Esc)" aria-label="بستن">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="x"></svg>
+        </button>
+      </div>
+      <div class="p-4 space-y-5 overflow-y-auto">
+        <p class="text-xs text-slate-500">این تصویرها فقط روی سرور نگه‌داری می‌شوند و در اسناد تأییدشدهٔ شما به کار می‌روند.</p>
+        @if (auth.user()?.id; as uid) {
+          <section class="space-y-2">
+            <h4 class="text-xs font-bold text-slate-700">امضا</h4>
+            <app-attachments kind="user" [entityId]="uid" label="signature" [canEdit]="true" [single]="true" [imagePreview]="true" accept="image/png,image/jpeg,image/webp" />
+          </section>
+          <section class="space-y-2">
+            <h4 class="text-xs font-bold text-slate-700">مهر</h4>
+            <app-attachments kind="user" [entityId]="uid" label="stamp" [canEdit]="true" [single]="true" [imagePreview]="true" accept="image/png,image/jpeg,image/webp" />
+          </section>
+        }
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Keyboard Shortcuts Help Modal -->
+<div *ngIf="isShortcutsHelpOpen" class="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md fade-in" (click)="isShortcutsHelpOpen = false" dir="rtl">
+  <div class="bg-white rounded-3xl shadow-2xl border border-slate-200/80 max-w-3xl w-full overflow-hidden flex flex-col max-h-[90vh] transition-all" (click)="$event.stopPropagation()">
+    
+    <!-- Modal Header -->
+    <div class="p-6 border-b border-slate-100 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white relative overflow-hidden">
+      <div class="absolute -top-12 -left-12 w-48 h-48 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
+      <div class="absolute -bottom-12 -right-12 w-48 h-48 bg-purple-500/10 rounded-full blur-3xl pointer-events-none"></div>
+      
+      <div class="flex items-center justify-between relative z-10 mb-4">
+        <div class="flex items-center gap-3.5">
+          <div class="w-11 h-11 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300 shadow-inner">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="keyboard"></svg>
+          </div>
+          <div>
+            <h3 class="text-base font-black text-white tracking-tight">راهنمای کلیدهای میانبر سامانه</h3>
+            <p class="text-xs text-indigo-200/80 mt-0.5">Keyboard Shortcuts & Hotkeys Reference</p>
+          </div>
+        </div>
+        <button (click)="isShortcutsHelpOpen = false" class="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-white/10 transition-colors cursor-pointer" title="بستن (Esc)">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="x"></svg>
+        </button>
+      </div>
+
+      <!-- Live Search Bar -->
+      <div class="relative z-10">
+        <div class="relative flex items-center">
+          <input
+            type="text"
+            [(ngModel)]="shortcutsSearchQuery"
+            [placeholder]="isWarehouseInstalled ? 'جستجوی سریع میانبرها (مثلاً ذخیره، چاپ، اسکنر، Ctrl، Shift...)' : 'جستجوی سریع میانبرها (مثلاً ذخیره، چاپ، فیلتر، جدول، Ctrl، Shift...)'"
+            class="w-full bg-white/10 hover:bg-white/15 focus:bg-white/20 text-white placeholder-indigo-200/60 text-xs font-semibold py-2.5 pr-10 pl-9 rounded-2xl border border-white/15 focus:border-indigo-400 focus:outline-none transition-all shadow-inner"
+          >
+          <div class="absolute right-3.5 flex items-center pointer-events-none text-indigo-300">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="search"></svg>
+          </div>
+          <button
+            *ngIf="shortcutsSearchQuery"
+            (click)="shortcutsSearchQuery = ''"
+            class="absolute left-3 text-slate-400 hover:text-white p-1 rounded-lg transition-colors cursor-pointer"
+            title="پاک کردن جستجو">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="x"></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Category Filter Tabs -->
+    <div class="px-6 pt-4 pb-2 border-b border-slate-100 bg-slate-50/70 flex items-center gap-1.5 overflow-x-auto select-none no-scrollbar">
+      <button
+        *ngFor="let cat of shortcutsCategories"
+        (click)="shortcutsActiveCategory = cat.id"
+        class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer"
+        [ngClass]="shortcutsActiveCategory === cat.id ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-200' : 'bg-white hover:bg-slate-200/70 text-slate-600 border border-slate-200/80'">
+        <span>{{cat.label}}</span>
+        <span class="text-[10px] px-1.5 py-0.5 rounded-full font-mono font-black" [ngClass]="shortcutsActiveCategory === cat.id ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'">{{cat.id === 'all' ? allShortcuts.length : (cat.count || 5)}}</span>
+      </button>
+    </div>
+
+    <!-- Shortcuts List Body -->
+    <div class="p-6 overflow-y-auto max-h-[55vh] space-y-2.5">
+      <div *ngIf="filteredShortcuts.length === 0" class="py-12 text-center text-slate-400">
+        <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="search"></svg>
+        </div>
+        <p class="text-xs font-bold text-slate-600">کلید میانبری با این عبارت یافت نشد</p>
+        <p class="text-[11px] text-slate-400 mt-1">لطفاً عبارت دیگری را جستجو کنید یا دسته‌بندی را تغییر دهید.</p>
+      </div>
+
+      <div
+        *ngFor="let item of filteredShortcuts"
+        class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-white hover:bg-indigo-50/40 border border-slate-200/80 hover:border-indigo-200 transition-all shadow-sm group">
+        <div class="flex items-start sm:items-center gap-3">
+          <span
+            class="px-2 py-0.5 rounded-lg text-[10px] font-black shrink-0 mt-0.5 sm:mt-0"
+            [ngClass]="{
+              'bg-indigo-50 text-indigo-700 border border-indigo-100': item.categoryColor === 'indigo',
+              'bg-emerald-50 text-emerald-700 border border-emerald-100': item.categoryColor === 'emerald',
+              'bg-blue-50 text-blue-700 border border-blue-100': item.categoryColor === 'blue',
+              'bg-purple-50 text-purple-700 border border-purple-100': item.categoryColor === 'purple'
+            }">
+            {{item.categoryLabel}}
+          </span>
+          <div>
+            <h4 class="text-xs font-extrabold text-slate-800 group-hover:text-indigo-900 transition-colors">{{item.title}}</h4>
+            <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{{item.description}}</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center" dir="ltr">
+          <ng-container *ngFor="let k of item.keys; let isLast = last">
+            <span class="keycap" [class.keycap-arrow]="k === '↑' || k === '↓' || k === '←' || k === '→' || k === '↑↓←→'">{{k}}</span>
+            <span *ngIf="!isLast" class="text-slate-400 font-black text-xs mx-0.5">+</span>
+          </ng-container>
+
+          <ng-container *ngIf="item.altKeys">
+            <span class="text-slate-300 font-bold text-[10px] mx-1">یا</span>
+            <ng-container *ngFor="let ak of item.altKeys; let isLastAlt = last">
+              <span class="keycap keycap-accent">{{ak}}</span>
+              <span *ngIf="!isLastAlt" class="text-indigo-400 font-black text-xs mx-0.5">+</span>
+            </ng-container>
+          </ng-container>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Footer -->
+    <div class="p-4 px-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs">
+      <div class="flex items-center gap-2 text-slate-500 font-semibold text-[11px]">
+        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span>نمایش <strong>{{filteredShortcuts.length}}</strong> میانبر فعال</span>
+      </div>
+      <button (click)="isShortcutsHelpOpen = false" class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-black transition-all cursor-pointer shadow-sm active:scale-95">
+        بستن راهنما (Esc)
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal جانشین من -->
+<div
+  *ngIf="isSubstituteModalOpen"
+  class="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-md fade-in"
+  (click)="isSubstituteModalOpen = false"
+  dir="rtl"
+>
+  <div
+    class="bg-white rounded-3xl shadow-2xl border border-slate-200/80 max-w-3xl w-full max-h-[90vh] overflow-y-auto flex flex-col p-4 sm:p-5 transition-all relative"
+    (click)="$event.stopPropagation()"
+    role="dialog"
+    aria-modal="true"
+    aria-label="جانشین موقت من"
+  >
+    <div class="flex items-center justify-end gap-2 shrink-0" data-substitute-modal-header>
+      <button
+        type="button"
+        (click)="isSubstituteModalOpen = false"
+        class="w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        title="بستن"
+        aria-label="بستن"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="x"></svg>
+      </button>
+    </div>
+    <div class="overflow-y-auto">
+      <app-workflow-substitutes></app-workflow-substitutes>
+    </div>
+  </div>
+</div>
+
+<!-- درباره ما -->
+<app-modal [isOpen]="isAboutOpen" (closed)="isAboutOpen = false" title="درباره ما" size="sm">
+  <div data-testid="about-dialog" class="flex flex-col items-center text-center gap-3" dir="rtl">
+    <img src="icons/icon-192x192.png" alt="" width="64" height="64" class="w-16 h-16 rounded-2xl" />
+    <div>
+      <p data-testid="about-system-name" class="text-sm font-black text-fg">{{ BRANDING.systemName }}</p>
+      @if (BRANDING.organizationName) {
+        <p class="text-xs text-fg-muted mt-1">{{ BRANDING.organizationName }}</p>
+      }
+    </div>
+    <p data-testid="about-version" class="text-xs font-bold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-full tabular-nums">{{ versionLabel }}</p>
+    <div class="w-full border-t border-line pt-3">
+      <p class="text-[11px] text-fg-muted">طراحی و توسعه</p>
+      <p data-testid="about-developers" class="text-xs font-bold text-fg mt-1">{{ aboutDevelopers }}</p>
+    </div>
+  </div>
+</app-modal>

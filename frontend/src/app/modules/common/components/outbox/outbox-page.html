@@ -1,0 +1,147 @@
+<div class="outbox-page max-w-4xl mx-auto p-3 sm:p-5 flex flex-col gap-4" dir="rtl" data-testid="outbox-page">
+  <app-command-center>
+    <div cc-tabs class="flex items-center gap-3 min-w-0">
+      <button type="button" appAction="back" label="بازگشت" size="sm" (click)="goBack()"></button>
+      <div class="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center shrink-0">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="send" aria-hidden="true"></svg>
+      </div>
+      <h1 class="text-sm md:text-base font-black text-fg truncate">صندوق خروجی</h1>
+    </div>
+    <div cc-actions class="flex items-center gap-2">
+      <button
+        type="button"
+        appAction="sync"
+        label="ارسال همه"
+        size="sm"
+        hint="ارسال همهٔ موارد در انتظار"
+        appOnlineOnly
+        [disabled]="isSyncing || (!pending.length && !errors.length)"
+        [busy]="isSyncing"
+        (click)="onSendAll()"
+        data-testid="outbox-send-all"
+      ></button>
+    </div>
+  </app-command-center>
+
+  @if (!isOnline) {
+    <div role="status" class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-bold px-3 py-2" data-testid="outbox-offline">
+      آفلاین هستید؛ موارد صف با برگشتن اتصال خودکار فرستاده می‌شوند.
+    </div>
+  }
+
+  @if (!loading && loadFailed && !isEmpty) {
+    <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold px-3 py-2 flex items-center justify-between gap-2" data-testid="outbox-partial-failed">
+      <span>بخشی از صندوق خوانده نشد؛ فهرست ممکن است کامل نباشد.</span>
+      <button type="button" appAction="refresh" label="تلاش دوباره" size="sm" (click)="load()"></button>
+    </div>
+  }
+
+  @if (loading) {
+    <div role="status" aria-busy="true" data-testid="outbox-loading"><app-loading-skeleton type="card" [count]="3"></app-loading-skeleton><span class="sr-only">در حال بارگذاری</span></div>
+  } @else if (loadFailed && isEmpty) {
+    <div role="alert" class="text-center py-10 flex flex-col items-center gap-2" data-testid="outbox-load-failed">
+      <p class="text-sm font-bold text-rose-700">خواندن صندوق از این دستگاه انجام نشد.</p>
+      <button type="button" appAction="refresh" label="تلاش دوباره" size="sm" (click)="load()"></button>
+    </div>
+  } @else if (isEmpty) {
+    <div class="text-center py-12" data-testid="outbox-empty">
+      <div class="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-2">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="check-circle" aria-hidden="true"></svg>
+      </div>
+      <p class="text-sm font-bold text-fg">صندوق خالی است</p>
+    </div>
+  } @else {
+    @if (errors.length) {
+      <section class="flex flex-col gap-2" data-testid="outbox-errors" aria-label="نیاز به اقدام">
+        <h2 class="text-xs font-black text-rose-700">نیاز به اقدام <span class="tabular-nums">({{ errors.length }})</span></h2>
+        @for (row of errors; track trackRow($index, row)) {
+          <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }"></ng-container>
+        }
+      </section>
+    }
+    @if (sending.length) {
+      <section class="flex flex-col gap-2" data-testid="outbox-sending" aria-label="در حال ارسال">
+        <h2 class="text-xs font-black text-sky-700">در حال ارسال <span class="tabular-nums">({{ sending.length }})</span></h2>
+        @for (row of sending; track trackRow($index, row)) {
+          <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }"></ng-container>
+        }
+      </section>
+    }
+    @if (pending.length) {
+      <section class="flex flex-col gap-2" data-testid="outbox-pending" aria-label="در انتظار">
+        <h2 class="text-xs font-black text-amber-700">در انتظار <span class="tabular-nums">({{ pending.length }})</span></h2>
+        @for (row of pending; track trackRow($index, row)) {
+          <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }"></ng-container>
+        }
+      </section>
+    }
+    @if (sent.length) {
+      <section class="flex flex-col gap-2" data-testid="outbox-sent" aria-label="فرستاده‌شده">
+        <h2 class="text-xs font-black text-fg-muted">فرستاده‌شده (۷ روز اخیر) <span class="tabular-nums">({{ sent.length }})</span></h2>
+        @for (row of sent; track trackRow($index, row)) {
+          <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }"></ng-container>
+        }
+      </section>
+    }
+  }
+</div>
+
+<ng-template #rowTpl let-row>
+  <article
+    class="rounded-2xl border bg-surface p-3 flex flex-col gap-2"
+    [ngClass]="row.kind === 'error' ? 'border-rose-200' : 'border-line'"
+    data-testid="outbox-row"
+  >
+    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-3">
+      <div class="min-w-0 flex-1">
+        <div class="text-xs font-black text-fg leading-snug">{{ row.title }}</div>
+        @if (row.kind === 'error') {
+          <div class="text-[11px] font-bold text-rose-700 mt-0.5" data-testid="outbox-row-error">
+            <bdi class="font-mono">{{ row.statusCode || '' }}</bdi>
+            {{ row.serverMessage || 'خطای اعتبارسنجی سرور' }}
+          </div>
+        }
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-fg-muted mt-1">
+          @if (row.companyName) {
+            <span>{{ row.companyName }}</span>
+          }
+          @if (row.time) {
+            <span class="tabular-nums"><bdi>{{ row.time }}</bdi></span>
+          }
+          @if (row.fileCount > 0) {
+            <span>{{ row.fileCount }} فایل</span>
+          }
+          @if (row.retryCount > 0) {
+            <span class="text-amber-700 font-bold">{{ row.retryCount }} بار تلاش</span>
+          }
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+        @if (row.kind === 'queue' && row.id !== undefined && !row.sending) {
+          <button
+            type="button"
+            appAction="delete"
+            label="کنار گذاشتن"
+            size="sm"
+            hint="کنار گذاشتن این مورد و جلوگیری از ارسال آن"
+            (click)="onCancelQueue(row)"
+            data-testid="outbox-cancel"
+          ></button>
+        }
+        @if (row.kind === 'error') {
+          <button type="button" appAction="refresh" label="تلاش دوباره" size="sm" [disabled]="retrying.has(row)" hint="تلاش دوباره" appOnlineOnly (click)="onRetryError(row)" data-testid="outbox-retry"></button>
+          <button type="button" appAction="edit" label="ویرایش و ارسال" size="sm" (click)="onEditError(row)" data-testid="outbox-edit"></button>
+          <button type="button" appAction="delete" label="کنار گذاشتن" size="sm" (click)="onDiscardError(row)" data-testid="outbox-discard"></button>
+        }
+      </div>
+    </div>
+
+    @if (row.progress !== null) {
+      <div class="flex items-center gap-2" data-testid="outbox-progress">
+        <progress class="flex-1 h-2 rounded-full accent-indigo-600" max="100" [value]="row.progress" [attr.aria-label]="'پیشرفت بارگذاری فایل'"></progress>
+        <span class="text-[10px] tabular-nums text-fg-muted">{{ faPercent(row.progress) }}</span>
+      </div>
+    }
+  </article>
+</ng-template>

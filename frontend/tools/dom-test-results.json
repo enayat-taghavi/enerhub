@@ -1,0 +1,253 @@
+{
+  "totalChecked": 19,
+  "totalPassed": 19,
+  "results": [
+    {
+      "file": "src/app/components/supervisor/supervisor-dashboard/supervisor-dashboard.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 88,
+        "btnIconSquare": 0,
+        "svgs": 42,
+        "tables": 0,
+        "inputs": 19,
+        "rtlContainers": 2
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/components/manager-review/manager-review.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 88,
+        "btnIconSquare": 0,
+        "svgs": 35,
+        "tables": 0,
+        "inputs": 19,
+        "rtlContainers": 2
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/components/count-tracking/count-tracking.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 22,
+        "btnIconSquare": 0,
+        "svgs": 20,
+        "tables": 2,
+        "inputs": 6,
+        "rtlContainers": 3
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/components/dispatch/dispatch.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 38,
+        "btnIconSquare": 0,
+        "svgs": 37,
+        "tables": 0,
+        "inputs": 15,
+        "rtlContainers": 4
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/components/customs/customs.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 52,
+        "btnIconSquare": 0,
+        "svgs": 39,
+        "tables": 0,
+        "inputs": 19,
+        "rtlContainers": 2
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/components/docs/docs.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 18,
+        "btnIconSquare": 0,
+        "svgs": 31,
+        "tables": 0,
+        "inputs": 6,
+        "rtlContainers": 5
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/components/finance/employee/employee-attendance/employee-attendance.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 63,
+        "btnIconSquare": 0,
+        "svgs": 12,
+        "tables": 3,
+        "inputs": 38,
+        "rtlContainers": 1
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/components/personnel/personnel-profiles/personnel-profiles.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 29,
+        "btnIconSquare": 0,
+        "svgs": 5,
+        "tables": 3,
+        "inputs": 43,
+        "rtlContainers": 1
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/components/personnel/base-settings/base-settings.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 19,
+        "btnIconSquare": 0,
+        "svgs": 2,
+        "tables": 1,
+        "inputs": 49,
+        "rtlContainers": 3
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/components/finance/treasurer/treasurer-disbursements/treasurer-disbursements.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 16,
+        "btnIconSquare": 0,
+        "svgs": 0,
+        "tables": 2,
+        "inputs": 9,
+        "rtlContainers": 1
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/components/personnel/manager-approvals/manager-approvals.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 30,
+        "btnIconSquare": 0,
+        "svgs": 1,
+        "tables": 6,
+        "inputs": 7,
+        "rtlContainers": 1
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/components/finance/accountant/accountant-payroll/accountant-payroll.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 17,
+        "btnIconSquare": 0,
+        "svgs": 7,
+        "tables": 3,
+        "inputs": 9,
+        "rtlContainers": 1
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/components/dashboard/dashboard.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 2,
+        "btnIconSquare": 0,
+        "svgs": 10,
+        "tables": 0,
+        "inputs": 0,
+        "rtlContainers": 1
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/components/reports/reports.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 31,
+        "btnIconSquare": 0,
+        "svgs": 8,
+        "tables": 0,
+        "inputs": 18,
+        "rtlContainers": 0
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/modules/common/components/operations/operations-sync-monitor/operations-sync-monitor.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 6,
+        "btnIconSquare": 0,
+        "svgs": 3,
+        "tables": 2,
+        "inputs": 0,
+        "rtlContainers": 1
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/modules/common/components/operations/operations-rbac-governance/operations-rbac-governance.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 2,
+        "btnIconSquare": 0,
+        "svgs": 2,
+        "tables": 2,
+        "inputs": 0,
+        "rtlContainers": 1
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/components/projects/projects.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 16,
+        "btnIconSquare": 0,
+        "svgs": 9,
+        "tables": 0,
+        "inputs": 28,
+        "rtlContainers": 1
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/modules/common/components/audit/audit.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 66,
+        "btnIconSquare": 4,
+        "svgs": 80,
+        "tables": 3,
+        "inputs": 33,
+        "rtlContainers": 9
+      },
+      "warnings": []
+    },
+    {
+      "file": "src/app/modules/common/components/login/login.html",
+      "status": "VALID",
+      "elements": {
+        "buttons": 3,
+        "btnIconSquare": 0,
+        "svgs": 9,
+        "tables": 0,
+        "inputs": 2,
+        "rtlContainers": 0
+      },
+      "warnings": []
+    }
+  ]
+}

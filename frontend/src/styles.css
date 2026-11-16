@@ -1,0 +1,628 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================================================
+   فونت Vazirmatn — میزبانی محلی (public/fonts/vazirmatn)
+   همان سه فایل و همان unicode-range که Google Fonts (v16) سرو می‌کرد؛ پس ظاهر
+   متن عوض نمی‌شود، ولی در حالت آفلاین هم فونت از کش Service Worker می‌آید.
+   مجوز: SIL Open Font License 1.1
+   ========================================================================== */
+@font-face {
+  font-family: 'Vazirmatn';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/vazirmatn/vazirmatn-arabic.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC4, U+10EFC-10EFF, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EE39, U+1EE3B, U+1EE42, U+1EE47, U+1EE49, U+1EE4B, U+1EE4D-1EE4F, U+1EE51-1EE52, U+1EE54, U+1EE57, U+1EE59, U+1EE5B, U+1EE5D, U+1EE5F, U+1EE61-1EE62, U+1EE64, U+1EE67-1EE6A, U+1EE6C-1EE72, U+1EE74-1EE77, U+1EE79-1EE7C, U+1EE7E, U+1EE80-1EE89, U+1EE8B-1EE9B, U+1EEA1-1EEA3, U+1EEA5-1EEA9, U+1EEAB-1EEBB, U+1EEF0-1EEF1;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/vazirmatn/vazirmatn-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/vazirmatn/vazirmatn-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ==========================================================================
+   توکن‌های معنایی رنگ (در tailwind.config.js: surface / fg / line)
+   مقدارها عیناً برابر رنگ‌های پرکاربرد فعلی Tailwind‌اند؛ کد تازه به‌جای
+   bg-white / text-slate-800 / border-slate-200 از bg-surface / text-fg / border-line
+   استفاده کند. حالت تیرهٔ کامل بعداً فقط با بازتعریف همین متغیرها زیر .dark ممکن است.
+   ========================================================================== */
+@layer base {
+  :root {
+    --color-surface: 255 255 255;        /* white     — کارت، مودال */
+    --color-surface-muted: 248 250 252;  /* slate-50  — پنل ملایم، سرستون جدول */
+    --color-surface-canvas: 241 245 249; /* slate-100 — زمینهٔ صفحه */
+    --color-fg: 30 41 59;                /* slate-800 — متن اصلی */
+    --color-fg-muted: 71 85 105;         /* slate-600 — متن ثانویه */
+    --color-fg-subtle: 148 163 184;      /* slate-400 — راهنما، placeholder */
+    --color-line: 226 232 240;           /* slate-200 — حاشیهٔ معمول */
+    /* ناوبری موبایل (< 768px): بالا نوار برند ۴۴px + هدر ۵۶px، پایین نوار تب‌ها ۶۰px؛ حاشیهٔ امن گوشی روی آن‌ها افزوده می‌شود */
+    --mobile-top-chrome-height: calc(var(--domain-banner-h, 0px) + 100px + env(safe-area-inset-top, 0px));
+    --mobile-bottom-nav-height: calc(60px + env(safe-area-inset-bottom, 0px));
+    --color-line-subtle: 241 245 249;    /* slate-100 — جداکنندهٔ کم‌رنگ */
+  }
+
+  /* ارقام هم‌عرض در جدول‌ها تا ستون‌های عددی زیر هم تراز بمانند. */
+  td, th {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+*{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif;}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#334155;border-radius:10px}
+::-webkit-scrollbar-thumb:hover{background:#475569}
+.sidebar-link.active{background:linear-gradient(135deg,#4f46e5,#6366f1);color:#fff;box-shadow:0 4px 15px rgba(99,102,241,.35)}
+.sidebar-link.active svg{color:#fff}
+
+/* پنل بازشوی سربرگ در موبایل (< 768px): تمام‌صفحه بین سربرگ و نوار پایین؛ در دسکتاپ همان منوی کشویی */
+@media not all and (min-width: 768px) {
+  .mobile-full-panel {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: auto !important;
+    top: var(--mobile-top-chrome-height) !important;
+    bottom: var(--mobile-bottom-nav-height) !important;
+    max-height: none !important;
+    margin-top: 0 !important;
+    border-radius: 0 !important;
+    border-left-width: 0 !important;
+    border-right-width: 0 !important;
+    border-bottom-width: 0 !important;
+    box-shadow: none !important;
+    display: flex !important;
+    flex-direction: column;
+    overflow-y: auto !important;
+  }
+}
+.fade-in{animation:fadeIn .35s ease forwards}
+.dir-ltr{direction:ltr;unicode-bidi:isolate}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.card-hover{transition:all .2s ease}
+.card-hover:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(0,0,0,.08)}
+.progress-bar{transition:width 1.2s cubic-bezier(.4,0,.2,1)}
+.toast{animation:slideIn .3s ease,fadeOut .3s ease 3.7s forwards}
+@keyframes slideIn{from{transform:translateX(-100%);opacity:0}to{transform:translateX(0);opacity:1}}
+@keyframes slideInRight{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+@keyframes slideInLeft{from{transform:translateX(-100%);opacity:0}to{transform:translateX(0);opacity:1}}
+@keyframes slideInUp{from{transform:translateY(100%);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes slideInDown{from{transform:translateY(-100%);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes fadeOut{from{opacity:1}to{opacity:0}}
+.pulse-dot{animation:pulseDot 2s infinite}
+@keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.85)}}
+.qr-scan-line{animation:scanLine 2s linear infinite}
+@keyframes scanLine{0%{top:10%}100%{top:85%}}
+.modal-enter{animation:modalIn .25s ease forwards}
+@keyframes modalIn{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
+input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.terminal-text{font-family:'Courier New',monospace}
+.label-preview{font-family:'Courier New',monospace;border:2px solid #1e293b}
+.drag-zone{transition:all .2s ease}
+.drag-zone.dragover{background:#eef2ff;border-color:#6366f1}
+.toggle-switch{position:relative;display:inline-block;width:44px;height:24px}
+.toggle-switch input{opacity:0;width:0;height:0}
+.toggle-slider{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background-color:#cbd5e1;transition:.3s;border-radius:12px}
+.toggle-slider:before{position:absolute;content:"";height:18px;width:18px;right:3px;bottom:3px;background-color:white;transition:.3s;border-radius:50%}
+input:checked + .toggle-slider{background-color:#4f46e5}
+input:checked + .toggle-slider:before{right:calc(100% - 21px)}
+@media(max-width:768px){.sidebar-collapsed{transform:translateX(100%);transition:transform .3s ease}.sidebar-open{transform:translateX(0)!important}}
+@keyframes flash-status {
+    0% {
+        background-color: transparent;
+    }
+    30% {
+        background-color: rgba(59, 130, 246, 0.25); /* blue-500 with opacity */
+    }
+    100% {
+        background-color: transparent;
+    }
+}
+.status-updated-flash {
+    animation: flash-status 3s ease-in-out forwards;
+    border-radius: 0.375rem;
+}
+
+/* ==========================================================================
+   GLOBAL PRINT STYLES FOR ID CARDS & SYSTEM
+   ========================================================================== */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Completely hide all application UI, navigation, headers, tabs, and toast popups */
+  app-operations-layout header,
+  app-operations-layout aside,
+  app-operations-layout nav,
+  app-layout header,
+  app-layout aside,
+  app-layout nav,
+  app-users > div > div:first-child,
+  app-users nav,
+  .toast-container,
+  .toast,
+  .no-print,
+  button,
+  .modal-backdrop {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    width: 0 !important;
+    overflow: hidden !important;
+  }
+
+  /* Reset layout containers to avoid clipping or overflow scrollbars */
+  app-operations-layout,
+  app-operations-layout main,
+  app-layout,
+  app-layout main,
+  main,
+  app-users,
+  app-users > div,
+  app-id-cards {
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    display: block !important;
+  }
+
+  /* Force display of the isolated print container for ID Cards */
+  #id-cards-print-sheet {
+    display: block !important;
+    visibility: visible !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  #id-cards-print-sheet,
+  #id-cards-print-sheet * {
+    visibility: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Timesheet Print Container */
+  #printable-timesheet-area {
+    display: block !important;
+    visibility: visible !important;
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    z-index: 99999 !important;
+    page: timesheet;
+  }
+
+  #printable-timesheet-area * {
+    visibility: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
+
+@page timesheet {
+  size: A4 landscape;
+  margin: 5mm;
+}
+
+/* ==========================================================================
+   PERSIAN DATEPICKER GLOBAL POPUP STYLES
+   ========================================================================== */
+.ng-persian-datepicker,
+ng-persian-datepicker {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.datepicker-outer-container {
+  position: absolute !important;
+  top: calc(100% + 6px) !important;
+  right: 0 !important;
+  z-index: 99999 !important;
+  min-width: 275px !important;
+  width: 275px !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.18), 0 10px 10px -5px rgba(0, 0, 0, 0.08) !important;
+  border-radius: 1rem !important;
+  border: 1px solid #e2e8f0 !important;
+  font-family: inherit !important;
+  padding: 12px !important;
+  box-sizing: border-box !important;
+}
+
+.datepicker-outer-container.hide {
+  display: none !important;
+}
+
+/* تقویم داخل پنجره‌های کوچک با اسکرول (یادآوری، ساخت کار، مهلت کار): تقویم در جریان صفحه باز می‌شود
+   تا overflow پنجره آن را نبرد؛ پنجره بلندتر می‌شود و اسکرول می‌خورد. */
+.datepicker-inline .datepicker-outer-container {
+  position: static !important;
+  margin-top: 6px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Left-aligned positioning for inputs positioned on the left edge of grids/modals */
+.datepicker-left .datepicker-outer-container,
+.to-datepicker .datepicker-outer-container {
+  left: 0 !important;
+  right: auto !important;
+}
+
+.datepicker-outer-container .days-container .day-col {
+  width: 14.2857% !important;
+  box-sizing: border-box !important;
+}
+
+.datepicker-outer-container .dp-btn {
+  border-radius: 0.5rem !important;
+  font-weight: bold !important;
+}
+
+.datepicker-outer-container .navigation-container {
+  margin-bottom: 8px !important;
+  align-items: center !important;
+}
+
+.datepicker-outer-container .switch-view {
+  font-weight: 800 !important;
+  color: #1e293b !important;
+}
+
+.datepicker-outer-container .week-days {
+  color: #64748b !important;
+  font-weight: 700 !important;
+  font-size: 11px !important;
+}
+
+.datepicker-outer-container .month-days .day-col {
+  font-weight: 600 !important;
+}
+
+/* ==========================================================================
+   GLOBAL STANDARDIZED ICON BUTTON CLASSES (UI HARMONIZATION)
+   ========================================================================== */
+.btn-icon-square {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem;
+  border-radius: 0.75rem;
+  border-width: 1px;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  transition: all 0.15s ease-in-out;
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+}
+.btn-icon-square:active {
+  transform: scale(0.95);
+}
+.btn-icon-square:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-icon-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.375rem;
+  border-radius: 0.5rem;
+  border-width: 1px;
+  transition: all 0.15s ease-in-out;
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+}
+.btn-icon-sm:active {
+  transform: scale(0.95);
+}
+.btn-icon-sm:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-icon-indigo {
+  background-color: rgb(238 242 255);
+  color: rgb(79 70 229);
+  border-color: rgb(224 231 255);
+}
+.btn-icon-indigo:hover:not(:disabled) {
+  background-color: rgb(224 231 255);
+  color: rgb(67 56 202);
+}
+
+.btn-icon-emerald {
+  background-color: rgb(236 253 245);
+  color: rgb(5 150 105);
+  border-color: rgb(209 250 229);
+}
+.btn-icon-emerald:hover:not(:disabled) {
+  background-color: rgb(209 250 229);
+  color: rgb(4 120 87);
+}
+
+.btn-icon-rose {
+  background-color: rgb(255 241 242);
+  color: rgb(225 29 72);
+  border-color: rgb(254 205 211);
+}
+.btn-icon-rose:hover:not(:disabled) {
+  background-color: rgb(254 205 211);
+  color: rgb(190 18 60);
+}
+
+.btn-icon-blue {
+  background-color: rgb(239 246 255);
+  color: rgb(37 99 235);
+  border-color: rgb(219 234 254);
+}
+.btn-icon-blue:hover:not(:disabled) {
+  background-color: rgb(219 234 254);
+  color: rgb(29 78 216);
+}
+
+.btn-icon-purple {
+  background-color: rgb(250 245 255);
+  color: rgb(147 51 234);
+  border-color: rgb(243 232 255);
+}
+.btn-icon-purple:hover:not(:disabled) {
+  background-color: rgb(243 232 255);
+  color: rgb(126 34 206);
+}
+
+.btn-icon-amber {
+  background-color: rgb(254 243 199);
+  color: rgb(180 83 9);
+  border-color: rgb(253 230 138);
+}
+.btn-icon-amber:hover:not(:disabled) {
+  background-color: rgb(253 230 138);
+  color: rgb(146 64 14);
+}
+
+.btn-icon-primary {
+  background-color: rgb(79 70 229);
+  color: rgb(255 255 255);
+  border-color: rgb(67 56 202);
+}
+.btn-icon-primary:hover:not(:disabled) {
+  background-color: rgb(67 56 202);
+  color: rgb(255 255 255);
+}
+
+.btn-icon-slate {
+  background-color: rgb(248 250 252);
+  color: rgb(71 85 105);
+  border-color: rgb(226 232 240);
+}
+.btn-icon-slate:hover:not(:disabled) {
+  background-color: rgb(241 245 249);
+  color: rgb(30 41 59);
+}
+
+/* ==========================================================================
+   RESPONSIVE CLICKABLE ERGONOMICS (AGENTS §7, WCAG 2.2 TOUCH TARGETS)
+   ========================================================================== */
+/* در لایه components تا utilityهای Tailwind (hidden، sm:hidden، flex، block و ...) بر آن غلبه کنند. */
+@layer components {
+  .tap-target {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  @media (max-width: 639.98px) {
+    .tap-target {
+      min-width: 2.5rem;
+      min-height: 2.5rem;
+    }
+  }
+}
+
+@media (max-width: 639.98px) {
+  .btn-icon-square,
+  .btn-icon-sm {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+  }
+}
+
+/* Custom Sleek Scrollbar */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: #f8fafc;
+  border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Custom Form Select (RTL Friendly) */
+.custom-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2364748b' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+  background-position: left 0.5rem center;
+  background-repeat: no-repeat;
+  background-size: 1.25em 1.25em;
+  padding-left: 1.75rem !important;
+}
+
+/* Compact Density Table */
+.dense-table table td,
+.dense-table table th {
+  padding-top: 0.35rem !important;
+  padding-bottom: 0.35rem !important;
+  font-size: 0.72rem !important;
+}
+
+/* ==========================================================================
+   کاهش حرکت برای کاربرانی که در سیستم‌عامل «کاهش حرکت» را روشن کرده‌اند
+   (WCAG 2.3.3). انیمیشن‌ها تقریباً آنی می‌شوند ولی رویدادهای animationend و
+   transitionend همچنان رخ می‌دهند و تأخیرها (مثل محو شدن toast) دست نمی‌خورند.
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+/* ==========================================================================
+   نوار انتقال دامنه: ارتفاعش در --domain-banner-h است (صفر وقتی نوار نیست)،
+   پس چیدمان تمام‌صفحه زیر نوار کوتاه می‌شود و پایین صفحه بریده نمی‌شود.
+   ========================================================================== */
+#app-screen {
+  height: calc(100dvh - var(--domain-banner-h, 0px));
+}
+
+/* ریشهٔ صفحه‌ها `min-h-screen` (100vh) دارد، ولی داخل #content-container که به اندازهٔ سربرگ و فاصله کوتاه‌تر است؛
+   پس هر صفحه حتی کم‌محتوا اسکرول اضافه داشت (در آیفون 100vh از صفحهٔ دیدنی هم بلندتر است). */
+#content-container .min-h-screen {
+  min-height: 0;
+}
+
+/* صفحهٔ ورود: ارتفاع واقعی صفحه در آیفون (بی نوار نشانی مرورگر) */
+@supports (height: 100dvh) {
+  #login-screen {
+    min-height: 100dvh;
+  }
+}
+
+@media (min-width: 768px) {
+  #app-screen > #sidebar {
+    height: calc(100vh - var(--domain-banner-h, 0px)) !important;
+  }
+}
+
+/* ==========================================================================
+   SAFE-AREA INSET UTILITIES FOR NOTCHED DEVICES (AGENTS §7 / MOBILE PHASE A)
+   پشتیبانی از بریدگی ناچ، جزیره پویا (Dynamic Island) و نوار پایین در گوشی‌ها.
+   روی دستگاه‌های بدون ناچ، مقادیر صفر هستند و ظاهر دست‌نخورده باقی می‌ماند.
+   ========================================================================== */
+@layer utilities {
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .ps-safe {
+    padding-inline-start: env(safe-area-inset-left, 0px);
+  }
+  .pe-safe {
+    padding-inline-end: env(safe-area-inset-right, 0px);
+  }
+
+  [dir="rtl"] .ps-safe,
+  :root[dir="rtl"] .ps-safe {
+    padding-inline-start: env(safe-area-inset-right, 0px);
+  }
+  [dir="rtl"] .pe-safe,
+  :root[dir="rtl"] .pe-safe {
+    padding-inline-end: env(safe-area-inset-left, 0px);
+  }
+
+  /* فاصلهٔ ۰٫۷۵rem به‌اضافهٔ حاشیهٔ امن، برای پوشش‌ها و نوارهای چسبیده به لبهٔ صفحه */
+  .pt-safe-3 {
+    padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  }
+  .pb-safe-3 {
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  }
+  .bottom-safe-3 {
+    bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  }
+  /* نوار شناور پایین صفحه، ۰٫۷۵rem بالاتر از نوار تب‌های پایین موبایل */
+  .bottom-nav-offset-3 {
+    bottom: calc(0.75rem + var(--mobile-bottom-nav-height));
+  }
+}
+
+/* نوار ثابت پایین صفحه (مثل اعلان یک‌باره) و کشوی چت روی فهرست گفتگوها: در موبایل، وقتی نوار تب‌های پایین دیده می‌شود، روی آن ننشیند */
+@media (max-width: 767.98px) {
+  body:has(nav.mobile-bottom-nav) .above-bottom-nav {
+    bottom: var(--mobile-bottom-nav-height);
+    padding-bottom: 0;
+  }
+}
+
+/* Edge elements: mobile bottom navigation */
+.bottom-nav,
+.mobile-bottom-nav {
+  padding-bottom: max(0.5rem, calc(0.5rem + env(safe-area-inset-bottom, 0px)));
+  padding-inline-start: max(0.5rem, calc(0.5rem + env(safe-area-inset-right, 0px)));
+  padding-inline-end: max(0.5rem, calc(0.5rem + env(safe-area-inset-left, 0px)));
+}
+
+/* Edge elements: toast containers */
+#toast-container,
+.toast-container {
+  padding-inline-start: max(1rem, calc(1rem + env(safe-area-inset-right, 0px)));
+  padding-inline-end: max(1rem, calc(1rem + env(safe-area-inset-left, 0px)));
+}
+
+
+/* Online-only buttons while offline (OnlineOnlyDirective): look disabled, stay focusable so the reason is readable */
+[data-online-only="off"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

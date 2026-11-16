@@ -1,0 +1,9 @@
+# Agent Ignore File for Token Optimization
+*.xlsx
+*.docx
+Archive_Docs/
+warehouse-old/
+فایل های مهم پروژه انبارداری/
+backend/error.html
+backend/*.json
+frontend/package-lock.json

@@ -1,0 +1,42 @@
+# Real subscriber data and contracts never enter git (CLAUDE.md, "Subscriber data")
+doc/data/
+doc/قرارداد/
+doc/raw_api_dump.json
+
+# Temporary reference of the first manual Karvar portal; removed after stage ج of the bootstrap plan
+/karvar_portal.py
+/run_portal.bat
+
+# Secrets
+.env
+.env.*
+!.env.example
+deploy_config.json
+deploy_config.json.bak-*
+deploy_bundle.zip
+
+# Scratch directory (working files, logs, one-off scripts)
+scratch/
+
+# Python cache & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.import_linter_cache/
+.grimp_cache/
+
+# Backups
+backups/
+backend/backups/
+
+# Dependencies
+node_modules/
+
+# Local tool state
+.claude/tmp/
+.claude/review-tmp/
+.codegraph/
+
+# Office lock files and Windows Explorer metadata
+~$*
+desktop.ini

@@ -1,0 +1,27 @@
+[Unit]
+Description=Warehouse Workflow Scheduler (workflow reminders, escalations, chat message reminders)
+After=network.target warehouse-backend.service
+Wants=warehouse-backend.service
+# Set by a restore whose release does not match the schema; no start, restart or reboot runs it then.
+ConditionPathExists=!/var/www/warehouse/shared/SERVICES_HELD
+
+[Service]
+Type=simple
+User=warehouse
+Group=warehouse
+WorkingDirectory=/var/www/warehouse/current/backend
+EnvironmentFile=/var/www/warehouse/shared/.env
+# A rollback to a release without the command skips the unit instead of crash-looping it.
+ExecCondition=/usr/bin/test -f /var/www/warehouse/current/backend/core/workflow/management/commands/run_workflow_scheduler.py
+ExecStart=/var/www/warehouse/current/venv/bin/python -X utf8 manage.py run_workflow_scheduler --interval 60
+Restart=always
+RestartSec=5
+
+# System Security & Sandboxing
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+ReadWritePaths=/var/www/warehouse/shared
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,766 @@
+<div class="company-workflow-tab flex flex-col gap-5 text-xs" dir="rtl">
+  <!-- سربرگ بخش -->
+  <div class="flex items-center justify-between pb-3 border-b border-slate-200">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="activity-path"></svg>
+      </div>
+      <div>
+        <h3 class="text-sm font-black text-slate-800">تنظیمات گردش کار شرکت</h3>
+        <p class="text-[11px] text-slate-500 font-medium mt-0.5">
+          تنظیم مهلت‌های زمانی، هشدارهای خودکار و سقف‌های تایید مبالغ در مراحل مختلف
+        </p>
+      </div>
+    </div>
+    <button
+      type="button"
+      appAction="refresh"
+      display="icon"
+      size="sm"
+      (click)="loadAll()"
+      [busy]="loading"
+      title="تازه‌سازی اطلاعات"
+      aria-label="تازه‌سازی اطلاعات گردش کار"
+    ></button>
+  </div>
+
+  <!-- حالت ۴۰۳ (عدم دسترسی ویرایش گردش کار این شرکت) -->
+  <div *ngIf="is403" role="alert" class="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-2.5 text-amber-800">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" class="shrink-0 text-amber-700"></svg>
+    <div class="flex flex-col">
+      <span class="font-bold text-xs">{{ forbiddenMessage }}</span>
+      <span class="text-[11px] text-amber-700 mt-0.5">برای تغییر تنظیمات گردش کار شرکت، به دسترسی سطح راهبری یا مدیریت شرکت نیاز است.</span>
+    </div>
+  </div>
+
+  <div *ngIf="error && !loading" role="alert" class="bg-rose-50 border border-rose-200 rounded-2xl p-4 text-sm font-bold text-rose-700">{{ error }}</div>
+
+  <!-- محتوای اصلی در صورت داشتن دسترسی -->
+  <div *ngIf="!is403" class="flex flex-col gap-5">
+    
+    <!-- کارت ۱: ساعات یادآوری و خبر به بالاتر -->
+    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="clock" class="text-indigo-600"></svg>
+          <h4 class="text-xs font-black text-slate-800">مهلت‌های زمانی و یادآوری‌ها</h4>
+        </div>
+        <span
+          *ngIf="settings?.is_default"
+          class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200"
+        >
+          مقادیر پیش‌فرض سامانه
+        </span>
+      </div>
+
+      <!-- یادداشت پیش‌فرض بودن -->
+      <div *ngIf="settings?.is_default" class="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl text-amber-800 text-[11px] flex items-center gap-2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-triangle" class="shrink-0 text-amber-700"></svg>
+        <span>تنظیمات فعلی پیش‌فرض سامانه است و هنوز برای این شرکت شخصی‌سازی نشده است.</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- ساعت یادآوری -->
+        <div>
+          <label for="cwf-reminder-hours" class="block text-[11px] font-bold text-slate-700 mb-1">
+            مهلت یادآوری اول (ساعت) *
+          </label>
+          <input
+            id="cwf-reminder-hours"
+            type="number"
+            min="1"
+            max="720"
+            [(ngModel)]="reminderHours"
+            class="w-full px-3 py-2 text-xs bg-slate-50 border rounded-xl focus:outline-none focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none font-mono font-bold"
+            [class.border-rose-400]="settingsErrors.reminder"
+            [class.border-slate-200]="!settingsErrors.reminder"
+          />
+          <p *ngIf="settingsErrors.reminder" role="alert" class="text-[10px] text-rose-600 font-bold mt-1">
+            {{ settingsErrors.reminder }}
+          </p>
+          <p *ngIf="!settingsErrors.reminder" class="text-[10px] text-slate-500 mt-1">
+            پس از گذشت این مدت، یادآوری انجام کار برای کارتابل‌دار ارسال می‌شود (۱ تا ۷۲۰ ساعت).
+          </p>
+        </div>
+
+        <!-- ساعت خبر به بالاتر -->
+        <div>
+          <label for="cwf-escalation-hours" class="block text-[11px] font-bold text-slate-700 mb-1">
+            مهلت ارتقا و خبر به بالاتر (ساعت) *
+          </label>
+          <input
+            id="cwf-escalation-hours"
+            type="number"
+            min="1"
+            max="720"
+            [(ngModel)]="escalationHours"
+            class="w-full px-3 py-2 text-xs bg-slate-50 border rounded-xl focus:outline-none focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none font-mono font-bold"
+            [class.border-rose-400]="settingsErrors.escalation"
+            [class.border-slate-200]="!settingsErrors.escalation"
+          />
+          <p *ngIf="settingsErrors.escalation" role="alert" class="text-[10px] text-rose-600 font-bold mt-1">
+            {{ settingsErrors.escalation }}
+          </p>
+          <p *ngIf="!settingsErrors.escalation" class="text-[10px] text-slate-500 mt-1">
+            پس از گذشت این مدت، هشدار تاخیر به مدیر بالادستی ارسال می‌گردد (باید بیش از مهلت یادآوری باشد).
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end pt-2">
+        <button
+          type="button"
+          appAction="save"
+          display="label"
+          label="ذخیرهٔ تنظیمات"
+          size="sm"
+          (click)="saveCompanySettings()"
+          [busy]="savingSettings"
+        ></button>
+      </div>
+    </div>
+
+    <!-- کارت «وقتی کسی برای مرحله نیست» -->
+    <div
+      class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4"
+      data-testid="policy-card"
+    >
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="shield-check" class="text-indigo-600"></svg>
+          <div>
+            <h4 class="text-xs font-black text-slate-800">وقتی کسی برای مرحله نیست</h4>
+            <p class="text-[11px] text-fg-muted mt-0.5">اگر کسی نقش یک مرحله را نداشته باشد، آن مرحله رد شود یا منتظر بماند.</p>
+          </div>
+        </div>
+        <div *ngIf="policyLoading && policies" class="text-[11px] text-slate-500 font-bold">در حال بارگذاری...</div>
+      </div>
+
+      <app-loading-skeleton *ngIf="policyLoading && !policies" type="text" [lines]="4"></app-loading-skeleton>
+
+      <div *ngIf="policyError" role="alert" class="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-700 flex items-center justify-between gap-2 flex-wrap">
+        <span>{{ policyError }}</span>
+        <button type="button" appAction="refresh" display="label" label="تلاش دوباره" size="sm" [busy]="policyLoading" (click)="loadPolicies()"></button>
+      </div>
+
+      <div *ngIf="policies" class="space-y-6">
+        <!-- بخش «پیش‌فرض شرکت» -->
+        <section data-testid="policy-company" class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h5 class="text-xs font-black text-slate-800">پیش‌فرض شرکت</h5>
+          </div>
+
+          <!-- ردیف نقش‌های شرکت -->
+          <div class="space-y-2">
+            <h6 class="text-[11px] font-bold text-slate-600">اقدام در صورت نبود دارندهٔ نقش</h6>
+            <div class="space-y-2.5">
+              <fieldset *ngFor="let role of policies.company_default.roles" class="border-0 p-0 m-0">
+                <legend class="sr-only">{{ role.role_title_fa }}</legend>
+                <div class="flex items-center gap-3 flex-wrap">
+                  <span class="font-bold text-slate-700 min-w-[90px]">{{ role.role_title_fa }}</span>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      [name]="'company-role-' + role.role"
+                      value="skip"
+                      [checked]="companyDraft?.roleActions?.[role.role] === 'skip'"
+                      (change)="setRoleAction(companyPolicyKey, role.role, 'skip')"
+                      class="text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span>رد شود</span>
+                  </label>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      [name]="'company-role-' + role.role"
+                      value="wait"
+                      [checked]="companyDraft?.roleActions?.[role.role] === 'wait'"
+                      (change)="setRoleAction(companyPolicyKey, role.role, 'wait')"
+                      class="text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span>منتظر بماند</span>
+                  </label>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      [name]="'company-role-' + role.role"
+                      value="null"
+                      [checked]="companyDraft?.roleActions?.[role.role] === null || companyDraft?.roleActions?.[role.role] === undefined"
+                      (change)="setRoleAction(companyPolicyKey, role.role, null)"
+                      class="text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span>پیش‌فرض سامانه ({{ actionLabel(role.effective) }})</span>
+                  </label>
+                </div>
+              </fieldset>
+            </div>
+          </div>
+
+          <!-- تایید سند خود توسط ایجادکننده -->
+          <fieldset class="border-0 p-0 m-0">
+            <legend class="text-[11px] font-bold text-slate-700 mb-1">ایجادکننده می‌تواند سند خودش را تأیید کند</legend>
+            <div class="flex items-center gap-4 flex-wrap text-xs">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="radio"
+                  name="company-creator"
+                  value="true"
+                  [checked]="companyDraft?.creatorMayApproveOwn === true"
+                  (change)="companyDraft && (companyDraft.creatorMayApproveOwn = true)"
+                  class="text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>بله</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="radio"
+                  name="company-creator"
+                  value="false"
+                  [checked]="companyDraft?.creatorMayApproveOwn === false"
+                  (change)="companyDraft && (companyDraft.creatorMayApproveOwn = false)"
+                  class="text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>خیر</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="radio"
+                  name="company-creator"
+                  value="null"
+                  [checked]="companyDraft?.creatorMayApproveOwn === null"
+                  (change)="companyDraft && (companyDraft.creatorMayApproveOwn = null)"
+                  class="text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>پیش‌فرض سامانه ({{ policies.company_default.creator_may_approve_own.effective ? 'بله' : 'خیر' }})</span>
+              </label>
+            </div>
+            <p class="text-[10px] text-slate-500 mt-1">
+              اگر «بله» باشد، کسی که سند را ثبت کرده در مرحله‌های تأیید و بررسی همان سند هم کار را می‌گیرد. مدیر کل سامانه هرگز سند را تأیید نمی‌کند.
+            </p>
+          </fieldset>
+
+          <!-- گیرندهٔ خبر انتظار -->
+          <fieldset class="border-0 p-0 m-0">
+            <legend class="text-[11px] font-bold text-slate-700 mb-1">گیرندهٔ خبر انتظار</legend>
+            <div class="flex items-center gap-4 flex-wrap text-xs">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="radio"
+                  name="company-notify"
+                  value="role_assigners"
+                  [checked]="companyDraft?.notifyMode === 'role_assigners'"
+                  (change)="setNotifyMode(companyPolicyKey, 'role_assigners')"
+                  class="text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>تعیین‌کنندگان نقش</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="radio"
+                  name="company-notify"
+                  value="users"
+                  [checked]="companyDraft?.notifyMode === 'users'"
+                  (change)="setNotifyMode(companyPolicyKey, 'users')"
+                  class="text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>کاربران انتخاب‌شده</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="radio"
+                  name="company-notify"
+                  value="null"
+                  [checked]="companyDraft?.notifyMode === null"
+                  (change)="setNotifyMode(companyPolicyKey, null)"
+                  class="text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>پیش‌فرض سامانه ({{ policies.company_default.notify.effective_mode === 'role_assigners' ? 'تعیین‌کنندگان نقش' : 'کاربران انتخاب‌شده' }})</span>
+              </label>
+            </div>
+            <div *ngIf="companyDraft?.notifyMode === 'users'" class="mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+              <div *ngIf="policies.notify_candidates?.length; else emptyCompanyNotifyCandidates" class="flex flex-col gap-2 max-h-40 overflow-y-auto">
+                <label *ngFor="let c of policies.notify_candidates" class="inline-flex items-center gap-2 cursor-pointer text-xs">
+                  <input
+                    type="checkbox"
+                    [checked]="companyDraft?.notifyUserIds?.includes(c.id)"
+                    (change)="toggleNotifyUser(companyPolicyKey, c.id)"
+                    class="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4"
+                  />
+                  <span>{{ c.name }}</span>
+                </label>
+              </div>
+              <ng-template #emptyCompanyNotifyCandidates>
+                <p class="text-[11px] text-slate-500">کاربر فعالی در این شرکت نیست</p>
+              </ng-template>
+            </div>
+          </fieldset>
+
+          <!-- خطای اعتبارسنجی -->
+          <p *ngIf="policyFormErrors[companyPolicyKey]" role="alert" class="text-[10px] text-rose-600 font-bold mt-1">
+            {{ policyFormErrors[companyPolicyKey] }}
+          </p>
+
+          <!-- دکمه ذخیره پیش‌فرض شرکت -->
+          <div class="flex items-center justify-end pt-2">
+            <button
+              type="button"
+              appAction="save"
+              display="label"
+              label="ذخیره"
+              size="sm"
+              (click)="savePolicy(companyPolicyKey)"
+              [busy]="savingPolicyKey === companyPolicyKey"
+              [disabled]="savingPolicyKey !== null"
+            ></button>
+          </div>
+        </section>
+
+        <!-- بخش «گردش‌ها» -->
+        <section data-testid="policy-workflows" class="space-y-4 pt-4 border-t border-slate-200">
+          <div class="flex items-center justify-between">
+            <h5 class="text-xs font-black text-slate-800">گردش‌ها</h5>
+          </div>
+
+          <div class="space-y-3">
+            <p *ngIf="!policies.workflows.length" class="p-3 text-[11px] text-fg-muted bg-slate-50/70 border border-slate-200/80 rounded-xl">
+              گردشی برای این شرکت تعریف نشده است.
+            </p>
+            <div
+              *ngFor="let wf of policies.workflows"
+              [attr.data-testid]="'policy-wf-' + wf.key"
+              class="p-3.5 bg-slate-50/70 border border-slate-200/80 rounded-xl space-y-3"
+            >
+              <!-- سربرگ ردیف گردش کار -->
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-black text-slate-800">{{ wf.title_fa }}</span>
+                  <span
+                    *ngIf="wf.has_own_row"
+                    class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                  >
+                    تنظیم جدا
+                  </span>
+                  <span
+                    *ngIf="!wf.has_own_row"
+                    class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
+                  >
+                    پیش‌فرض شرکت
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  (click)="toggleWorkflowPolicy(wf.key)"
+                  [attr.aria-expanded]="expandedWorkflowKey === wf.key"
+                  title="{{ expandedWorkflowKey === wf.key ? 'بستن' : 'ویرایش' }}"
+                  aria-label="{{ (expandedWorkflowKey === wf.key ? 'بستن تنظیمات ' : 'ویرایش تنظیمات ') + wf.title_fa }}"
+                  class="px-2.5 py-1 min-h-[32px] text-xs font-bold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  <span>{{ expandedWorkflowKey === wf.key ? 'بستن' : 'ویرایش' }}</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="chevron-down" [class.rotate-180]="expandedWorkflowKey === wf.key" class="transition-transform"></svg>
+                </button>
+              </div>
+
+              <!-- محتوای بازشده گردش کار -->
+              <div *ngIf="expandedWorkflowKey === wf.key" class="space-y-4 pt-3 border-t border-slate-200">
+                <!-- نقش‌های این گردش -->
+                <div class="space-y-2">
+                  <h6 class="text-[11px] font-bold text-slate-600">اقدام در صورت نبود دارندهٔ نقش</h6>
+                  <div class="space-y-2">
+                    <fieldset *ngFor="let role of wf.roles" class="border-0 p-0 m-0">
+                      <legend class="sr-only">{{ role.role_title_fa }}</legend>
+                      <div class="flex items-center gap-3 flex-wrap">
+                        <span class="font-bold text-slate-700 min-w-[90px]">{{ role.role_title_fa }}</span>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            [name]="'wf-role-' + wf.key + '-' + role.role"
+                            value="skip"
+                            [checked]="workflowDrafts[wf.key]?.roleActions?.[role.role] === 'skip'"
+                            (change)="setRoleAction(wf.key, role.role, 'skip')"
+                            class="text-indigo-600 focus:ring-indigo-500"
+                          />
+                          <span>رد شود</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            [name]="'wf-role-' + wf.key + '-' + role.role"
+                            value="wait"
+                            [checked]="workflowDrafts[wf.key]?.roleActions?.[role.role] === 'wait'"
+                            (change)="setRoleAction(wf.key, role.role, 'wait')"
+                            class="text-indigo-600 focus:ring-indigo-500"
+                          />
+                          <span>منتظر بماند</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            [name]="'wf-role-' + wf.key + '-' + role.role"
+                            value="null"
+                            [checked]="workflowDrafts[wf.key]?.roleActions?.[role.role] === null || workflowDrafts[wf.key]?.roleActions?.[role.role] === undefined"
+                            (change)="setRoleAction(wf.key, role.role, null)"
+                            class="text-indigo-600 focus:ring-indigo-500"
+                          />
+                          <span>مثل پیش‌فرض شرکت ({{ actionLabel(role.effective) }})</span>
+                        </label>
+                      </div>
+                    </fieldset>
+                  </div>
+                </div>
+
+                <!-- مراحل این گردش کار -->
+                <div class="space-y-2">
+                  <h6 class="text-[11px] font-bold text-slate-600">مراحل گردش کار</h6>
+                  <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                    <table class="w-full text-start border-collapse text-xs">
+                      <thead>
+                        <tr class="bg-slate-50 text-slate-600 border-b border-slate-200 text-[11px] font-bold">
+                          <th class="py-2 px-3">عنوان مرحله</th>
+                          <th class="py-2 px-3">نقش</th>
+                          <th class="py-2 px-3">عمل مؤثر</th>
+                          <th class="py-2 px-3">منبع</th>
+                          <th class="py-2 px-3">وضعیت / توضیحات</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-slate-100">
+                        <tr *ngFor="let step of wf.steps" class="hover:bg-slate-50/50">
+                          <td class="py-2 px-3 font-bold text-slate-800">{{ step.title_fa }}</td>
+                          <td class="py-2 px-3 text-slate-600">{{ step.role_title_fa }}</td>
+                          <td class="py-2 px-3">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                              [ngClass]="step.effective === 'skip' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-slate-100 text-slate-700 border border-slate-200'">
+                              {{ actionLabel(step.effective) }}
+                            </span>
+                          </td>
+                          <td class="py-2 px-3 text-slate-500">{{ sourceLabel(step.source) }}</td>
+                          <td class="py-2 px-3">
+                            <div *ngIf="step.locked" class="flex items-center gap-1.5 text-amber-700 text-[11px]">
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="lock" class="shrink-0 text-amber-600"></svg>
+                              <span>{{ lockReason(step) }}</span>
+                            </div>
+                            <span *ngIf="stepSkipNote(step)" class="text-[10px] text-emerald-700 font-bold block">
+                              {{ stepSkipNote(step) }}
+                            </span>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <!-- تایید ایجادکننده در سطح گردش -->
+                <fieldset class="border-0 p-0 m-0">
+                  <legend class="text-[11px] font-bold text-slate-700 mb-1">ایجادکننده می‌تواند سند خودش را تأیید کند</legend>
+                  <div class="flex items-center gap-4 flex-wrap text-xs">
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        [name]="'wf-creator-' + wf.key"
+                        value="true"
+                        [checked]="workflowDrafts[wf.key]?.creatorMayApproveOwn === true"
+                        (change)="workflowDrafts[wf.key] && (workflowDrafts[wf.key].creatorMayApproveOwn = true)"
+                        class="text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>بله</span>
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        [name]="'wf-creator-' + wf.key"
+                        value="false"
+                        [checked]="workflowDrafts[wf.key]?.creatorMayApproveOwn === false"
+                        (change)="workflowDrafts[wf.key] && (workflowDrafts[wf.key].creatorMayApproveOwn = false)"
+                        class="text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>خیر</span>
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        [name]="'wf-creator-' + wf.key"
+                        value="null"
+                        [checked]="workflowDrafts[wf.key]?.creatorMayApproveOwn === null"
+                        (change)="workflowDrafts[wf.key] && (workflowDrafts[wf.key].creatorMayApproveOwn = null)"
+                        class="text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>مثل پیش‌فرض شرکت ({{ wf.creator_may_approve_own.effective ? 'بله' : 'خیر' }})</span>
+                    </label>
+                  </div>
+                  <p class="text-[10px] text-slate-500 mt-1">
+                    اگر «بله» باشد، کسی که سند را ثبت کرده در مرحله‌های تأیید و بررسی همان سند هم کار را می‌گیرد. مدیر کل سامانه هرگز سند را تأیید نمی‌کند.
+                  </p>
+                </fieldset>
+
+                <!-- گیرندهٔ خبر انتظار در سطح گردش -->
+                <fieldset class="border-0 p-0 m-0">
+                  <legend class="text-[11px] font-bold text-slate-700 mb-1">گیرندهٔ خبر انتظار</legend>
+                  <div class="flex items-center gap-4 flex-wrap text-xs">
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        [name]="'wf-notify-' + wf.key"
+                        value="role_assigners"
+                        [checked]="workflowDrafts[wf.key]?.notifyMode === 'role_assigners'"
+                        (change)="setNotifyMode(wf.key, 'role_assigners')"
+                        class="text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>تعیین‌کنندگان نقش</span>
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        [name]="'wf-notify-' + wf.key"
+                        value="users"
+                        [checked]="workflowDrafts[wf.key]?.notifyMode === 'users'"
+                        (change)="setNotifyMode(wf.key, 'users')"
+                        class="text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>کاربران انتخاب‌شده</span>
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        [name]="'wf-notify-' + wf.key"
+                        value="null"
+                        [checked]="workflowDrafts[wf.key]?.notifyMode === null"
+                        (change)="setNotifyMode(wf.key, null)"
+                        class="text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>مثل پیش‌فرض شرکت ({{ wf.notify.effective_mode === 'role_assigners' ? 'تعیین‌کنندگان نقش' : 'کاربران انتخاب‌شده' }})</span>
+                    </label>
+                  </div>
+                  <div *ngIf="workflowDrafts[wf.key]?.notifyMode === 'users'" class="mt-2 p-2.5 bg-white border border-slate-200 rounded-xl">
+                    <div *ngIf="policies.notify_candidates?.length; else emptyWfNotifyCandidates" class="flex flex-col gap-2 max-h-40 overflow-y-auto">
+                      <label *ngFor="let c of policies.notify_candidates" class="inline-flex items-center gap-2 cursor-pointer text-xs">
+                        <input
+                          type="checkbox"
+                          [checked]="workflowDrafts[wf.key]?.notifyUserIds?.includes(c.id)"
+                          (change)="toggleNotifyUser(wf.key, c.id)"
+                          class="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4"
+                        />
+                        <span>{{ c.name }}</span>
+                      </label>
+                    </div>
+                    <ng-template #emptyWfNotifyCandidates>
+                      <p class="text-[11px] text-slate-500">کاربر فعالی در این شرکت نیست</p>
+                    </ng-template>
+                  </div>
+                </fieldset>
+
+                <!-- خطای اعتبارسنجی گردش -->
+                <p *ngIf="policyFormErrors[wf.key]" role="alert" class="text-[10px] text-rose-600 font-bold mt-1">
+                  {{ policyFormErrors[wf.key] }}
+                </p>
+
+                <!-- دکمه‌های عملیاتی گردش -->
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                  <button
+                    *ngIf="wf.has_own_row"
+                    type="button"
+                    appAction="restore"
+                    display="label"
+                    label="برگشت به پیش‌فرض شرکت"
+                    size="sm"
+                    (click)="resetWorkflowPolicy(wf.key)"
+                    [busy]="savingPolicyKey === wf.key"
+                    [disabled]="savingPolicyKey !== null"
+                  ></button>
+                  <button
+                    type="button"
+                    appAction="save"
+                    display="label"
+                    label="ذخیره"
+                    size="sm"
+                    (click)="savePolicy(wf.key)"
+                    [busy]="savingPolicyKey === wf.key"
+                    [disabled]="savingPolicyKey !== null"
+                  ></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- کارت ۲: جدول سقف‌های تایید مبلغ -->
+    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sm:p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="shield-check" class="text-indigo-600"></svg>
+          <div>
+            <h4 class="text-xs font-black text-slate-800">سقف‌های مجاز تایید مبالغ</h4>
+            <p class="text-[11px] text-fg-muted mt-0.5">تعیین سقف اختیارات مالی برای مراحل مختلف تایید به تفکیک شرکت یا بخش‌ها</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- جدول سقف‌ها -->
+      <div class="overflow-x-auto rounded-xl border border-slate-200/90">
+        <table class="w-full text-start border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50/90 text-slate-600 border-b border-slate-200 text-[11px] font-black">
+              <th class="py-2.5 px-3">عنوان گردش کار</th>
+              <th class="py-2.5 px-3">مرحلهٔ تایید</th>
+              <th class="py-2.5 px-3">محدوده (بخش)</th>
+              <th class="py-2.5 px-3 text-end">سقف مبلغ</th>
+              <th class="py-2.5 px-3">آخرین بروزرسانی</th>
+              <th class="py-2.5 px-3 text-center w-20">عملیات</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr *ngFor="let th of thresholds" class="hover:bg-slate-50/50 transition-colors">
+              <td class="py-2.5 px-3 font-bold text-slate-800 whitespace-nowrap">
+                {{ th.workflow_title_fa }}
+              </td>
+              <td class="py-2.5 px-3 text-slate-700 whitespace-nowrap">
+                {{ th.step_title_fa }}
+                <span *ngIf="isIgnoredThreshold(th)" class="block text-[11px] text-amber-800">بی‌اثر؛ این حد برای هر نفر روی حساب تنخواه اوست</span>
+              </td>
+              <td class="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                <span *ngIf="th.section" class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 font-bold text-[10px] border border-indigo-100">
+                  {{ th.section.name }}
+                </span>
+                <span *ngIf="!th.section" class="text-slate-500 font-medium">
+                  کل شرکت
+                </span>
+              </td>
+              <td class="py-2.5 px-3 text-end font-mono font-black text-slate-800 whitespace-nowrap" dir="ltr">
+                {{ formatAmount(th.amount) }}
+              </td>
+              <td class="py-2.5 px-3 text-[11px] text-slate-500 whitespace-nowrap">
+                <span *ngIf="th.updated_by" class="font-bold text-slate-700">{{ th.updated_by.name }}</span>
+                <span *ngIf="th.updated_at_shamsi" class="ms-1 font-mono text-[10px] text-slate-500">({{ th.updated_at_shamsi }})</span>
+                <span *ngIf="!th.updated_by && !th.updated_at_shamsi">—</span>
+              </td>
+              <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                <button
+                  type="button"
+                  appAction="delete"
+                  display="icon"
+                  size="sm"
+                  (click)="deleteThreshold(th)"
+                  title="حذف سقف مبلغ"
+                  aria-label="حذف سقف مبلغ"
+                ></button>
+              </td>
+            </tr>
+
+            <!-- حالت خالی جدول سقف‌ها -->
+            <tr *ngIf="thresholds.length === 0">
+              <td colspan="6" class="py-8 text-center text-slate-500 text-xs">
+                سقفی برای این شرکت تعریف نشده است. مبالغ بدون محدودیت بررسی می‌شوند.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- فرم افزودن / جایگزینی سقف مبلغ -->
+      <div class="mt-4 pt-4 border-t border-slate-100 flex flex-col gap-3">
+        <h5 class="text-xs font-black text-slate-700 flex items-center gap-1.5">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="plus" class="text-indigo-600"></svg>
+          <span>تعریف یا تغییر سقف مبلغ تایید</span>
+        </h5>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <!-- انتخاب گردش کار دارای مبلغ -->
+          <div>
+            <label for="cwf-workflow-key" class="block text-[11px] font-bold text-slate-700 mb-1">
+              گردش کار *
+            </label>
+            <select
+              id="cwf-workflow-key"
+              [(ngModel)]="selectedWorkflowKey"
+              (ngModelChange)="onWorkflowChange()"
+              class="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none"
+            >
+              <option value="" disabled>انتخاب گردش کار...</option>
+              <option *ngFor="let wf of amountWorkflows" [value]="wf.key">
+                {{ wf.title_fa }}
+              </option>
+            </select>
+          </div>
+
+          <!-- انتخاب مرحله تایید -->
+          <div>
+            <label for="cwf-step-key" class="block text-[11px] font-bold text-slate-700 mb-1">
+              مرحلهٔ تایید *
+            </label>
+            <select
+              id="cwf-step-key"
+              [(ngModel)]="selectedStepKey"
+              [disabled]="!selectedWorkflowKey"
+              class="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none disabled:opacity-50"
+            >
+              <option value="" disabled>انتخاب مرحله...</option>
+              <option *ngFor="let s of availableSteps" [value]="s.key">
+                {{ s.title_fa }}
+              </option>
+            </select>
+          </div>
+
+          <!-- محدوده بخش (اختیاری) -->
+          <div>
+            <label for="cwf-section-id" class="block text-[11px] font-bold text-slate-700 mb-1">
+              محدوده بخش (اختیاری)
+            </label>
+            <select
+              id="cwf-section-id"
+              [(ngModel)]="selectedSectionId"
+              class="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none"
+            >
+              <option [ngValue]="null">کل شرکت (عمومی)</option>
+              <option *ngFor="let sec of sections" [value]="sec.id">
+                {{ sec.name }}
+              </option>
+            </select>
+          </div>
+
+          <!-- مبلغ سقف (ریال) -->
+          <div>
+            <label for="cwf-threshold-amount" class="block text-[11px] font-bold text-slate-700 mb-1">
+              سقف مبلغ (ریال) *
+            </label>
+            <input
+              id="cwf-threshold-amount"
+              type="text"
+              inputmode="numeric"
+              aria-label="سقف مبلغ"
+              [(ngModel)]="thresholdAmount"
+              placeholder="مثال: ۵۰,۰۰۰,۰۰۰"
+              class="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none font-mono text-end"
+              dir="ltr"
+            />
+          </div>
+        </div>
+
+        <!-- پیام خطای ثبت سقف -->
+        <p *ngIf="thresholdError" role="alert" class="text-[10px] text-rose-600 font-bold">
+          {{ thresholdError }}
+        </p>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            appAction="close"
+            display="label"
+            label="انصراف"
+            size="sm"
+            (click)="resetThresholdForm()"
+          ></button>
+          <button
+            type="button"
+            appAction="create"
+            display="label"
+            label="ثبت سقف"
+            size="sm"
+            (click)="saveThreshold()"
+            [busy]="savingThreshold"
+          ></button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>

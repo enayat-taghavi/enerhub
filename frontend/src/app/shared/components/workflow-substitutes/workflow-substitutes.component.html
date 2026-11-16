@@ -1,0 +1,347 @@
+<div class="workflow-substitutes-container p-3 sm:p-5 flex flex-col gap-4 text-xs" dir="rtl">
+  <!-- سربرگ -->
+  <div class="flex items-center justify-between pb-3 border-b border-slate-200">
+    <div>
+      <h3 class="text-sm font-black text-slate-800">
+        {{ isManagerMode ? 'مدیریت جانشین موقت کاربر' : 'جانشین موقت من' }}
+      </h3>
+      <p class="text-[11px] text-slate-500 font-medium mt-0.5">
+        انتقال موقت کارهای گردش کار در بازهٔ زمانی مشخص
+      </p>
+    </div>
+    <button
+      type="button"
+      appAction="refresh"
+      display="icon"
+      size="sm"
+      (click)="loadSubstitutes()"
+      [busy]="loading"
+      title="تازه‌سازی لیست"
+      aria-label="تازه‌سازی لیست جانشین‌ها"
+      class="min-w-[40px] min-h-[40px]"
+    ></button>
+  </div>
+
+  <!-- حالت ۴۰۳ (عدم دسترسی مدیریت) -->
+  <div *ngIf="is403" role="alert" class="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-2 text-amber-800">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" class="shrink-0 text-amber-600"></svg>
+    <span class="font-bold">{{ error }}</span>
+  </div>
+
+  <!-- بخش فرم تعریف جانشین جدید (در صورت عدم وجود خطای ۴۰۳) -->
+  <div *ngIf="!is403" class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm flex flex-col gap-3">
+    <h4 class="text-xs font-black text-slate-700 flex items-center gap-1.5">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="user-plus" class="text-indigo-600"></svg>
+      <span>تعریف جانشین موقت جدید</span>
+    </h4>
+
+    <form (ngSubmit)="onSubmit()" class="flex flex-col gap-3">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <!-- کاربر جانشین -->
+        <div>
+          <label for="wfsub-substitute" class="block text-[11px] font-bold text-slate-700 mb-1">
+            کاربر جانشین *
+          </label>
+          <div class="flex flex-col gap-1.5">
+            <app-search-select
+              inputId="wfsub-substitute"
+              [options]="userOptions"
+              [(ngModel)]="substituteId"
+              name="substituteId"
+              placeholder="نام کاربر جانشین را بنویسید..."
+              emptyText="کاربری پیدا نشد"
+              [inputClass]="'w-full px-2.5 py-2 text-xs bg-slate-50 border rounded-xl focus:outline-none focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none ' + (fieldErrors.substitute ? 'border-rose-400' : 'border-slate-200')"
+            ></app-search-select>
+            <div
+              *ngIf="usersLoadError"
+              role="alert"
+              class="p-2.5 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between gap-2 text-rose-700 text-xs"
+            >
+              <span class="font-bold">{{ usersLoadError }}</span>
+              <button
+                type="button"
+                (click)="loadUsers()"
+                class="min-h-[40px] px-3 py-1.5 text-xs font-bold rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              >
+                تلاش دوباره
+              </button>
+            </div>
+          </div>
+          <p *ngIf="fieldErrors.substitute" role="alert" class="text-[10px] text-rose-600 font-bold mt-1">
+            {{ fieldErrors.substitute }}
+          </p>
+        </div>
+
+        <!-- شرکت (اختیاری) -->
+        <div>
+          <label for="wfsub-company" class="block text-[11px] font-bold text-slate-700 mb-1">
+            محدودهٔ شرکت (اختیاری)
+          </label>
+          <select
+            id="wfsub-company"
+            [(ngModel)]="companyId"
+            (ngModelChange)="loadUsers()"
+            name="companyId"
+            class="w-full px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none"
+          >
+            <option [ngValue]="null">همهٔ شرکت‌ها</option>
+            <option *ngFor="let c of companies" [value]="c.id">
+              {{ c.name }}
+            </option>
+          </select>
+          <p class="text-[10px] text-slate-500 mt-1">
+            در صورت عدم انتخاب، جانشینی در کلیهٔ شرکت‌های مشترک اعمال خواهد شد.
+          </p>
+        </div>
+      </div>
+
+      <!-- بازهٔ زمانی با ng-persian-datepicker -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <!-- تاریخ شروع -->
+        <div>
+          <label for="wfsub-start-date" class="block text-[11px] font-bold text-slate-700 mb-1">
+            تاریخ شروع (شمسی) *
+          </label>
+          <div class="flex items-center border border-slate-200 rounded-xl ps-2.5 pe-0.5 py-0.5 bg-white focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500 transition-all relative">
+            <ng-persian-datepicker
+              [(uiIsVisible)]="isStartDatePickerOpen"
+              [dateInitValue]="false"
+              (dateOnSelect)="onStartDateSelect($event)"
+              class="w-full block relative cursor-pointer"
+            >
+              <input
+                type="text"
+                id="wfsub-start-date"
+                [formControl]="startControl"
+                (click)="isStartDatePickerOpen = true"
+                placeholder="۱۴۰۵/۰۱/۰۱"
+                aria-label="تاریخ شروع جانشینی"
+                class="w-full text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer"
+              />
+            </ng-persian-datepicker>
+            <button
+              type="button"
+              (click)="isStartDatePickerOpen = !isStartDatePickerOpen; $event.stopPropagation()"
+              title="انتخاب تقویم شمسی"
+              aria-label="انتخاب تاریخ شروع"
+              class="w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-500 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="calendar"></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- تاریخ پایان (سمت چپ ستون در RTL) -->
+        <div>
+          <label for="wfsub-end-date" class="block text-[11px] font-bold text-slate-700 mb-1">
+            تاریخ پایان (شمسی) *
+          </label>
+          <div class="flex items-center border border-slate-200 rounded-xl ps-2.5 pe-0.5 py-0.5 bg-white focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500 transition-all relative">
+            <ng-persian-datepicker
+              [(uiIsVisible)]="isEndDatePickerOpen"
+              [dateInitValue]="false"
+              (dateOnSelect)="onEndDateSelect($event)"
+              class="w-full block relative cursor-pointer datepicker-left to-datepicker"
+            >
+              <input
+                type="text"
+                id="wfsub-end-date"
+                [formControl]="endControl"
+                (click)="isEndDatePickerOpen = true"
+                placeholder="۱۴۰۵/۰۱/۱۵"
+                aria-label="تاریخ پایان جانشینی"
+                class="w-full text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer"
+              />
+            </ng-persian-datepicker>
+            <button
+              type="button"
+              (click)="isEndDatePickerOpen = !isEndDatePickerOpen; $event.stopPropagation()"
+              title="انتخاب تقویم شمسی"
+              aria-label="انتخاب تاریخ پایان"
+              class="w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-500 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="calendar"></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- خطاهای اعتبارسنجی کلاینت -->
+      <p *ngIf="fieldErrors.dates" role="alert" class="text-[10px] text-rose-600 font-bold">
+        {{ fieldErrors.dates }}
+      </p>
+
+      <!-- خطای پاسخ سرور (400/403) -->
+      <div *ngIf="serverError" role="alert" class="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-bold">
+        {{ serverError }}
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button
+          type="button"
+          appAction="close"
+          display="label"
+          label="پاک کردن فرم"
+          size="sm"
+          (click)="resetForm()"
+        ></button>
+        <button
+          type="submit"
+          appAction="create"
+          display="label"
+          label="ثبت جانشین"
+          size="sm"
+          [busy]="isCreating"
+        ></button>
+      </div>
+    </form>
+  </div>
+
+  <!-- حالت بارگذاری لیست -->
+  <div *ngIf="loading && !is403" class="py-8 text-center text-slate-500">
+    <svg appIcon="loader" class="w-6 h-6 animate-spin text-slate-500 mb-2 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+    <p class="text-xs font-bold">در حال بارگذاری لیست جانشین‌ها...</p>
+  </div>
+
+  <!-- حالت خطا با دکمه تلاش دوباره -->
+  <div *ngIf="error && !loading && !is403" role="alert" class="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex flex-col items-center gap-2 text-rose-700">
+    <p class="font-bold">{{ error }}</p>
+    <button
+      type="button"
+      appAction="refresh"
+      display="label"
+      label="تلاش دوباره"
+      size="sm"
+      (click)="loadSubstitutes()"
+    ></button>
+  </div>
+
+  <!-- حالت خالی -->
+  <div
+    *ngIf="!loading && !error && !is403 && substitutes.length === 0"
+    class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center flex flex-col items-center gap-2 shadow-sm"
+  >
+    <div class="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-500">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="users"></svg>
+    </div>
+    <h4 class="text-xs font-black text-slate-700">جانشینی ثبت نشده است</h4>
+    <p class="text-[11px] text-slate-500">در حال حاضر هیچ جانشینی برای این کاربر فعال یا ثبت نشده است.</p>
+  </div>
+
+  <!-- حالت داده: جدول / کارت‌های جانشین‌ها -->
+  <div *ngIf="!loading && !error && !is403 && substitutes.length > 0" class="flex flex-col gap-2">
+    <h4 class="text-xs font-black text-slate-700">فهرست جانشین‌های ثبت‌شده</h4>
+
+    <!-- نمایش کارت‌ها در موبایل (زیر md) -->
+    <div class="md:hidden flex flex-col gap-2.5" data-testid="substitutes-cards">
+      <div
+        *ngFor="let sub of substitutes"
+        class="rounded-2xl border border-line bg-surface p-3 flex flex-col gap-2 text-xs shadow-sm"
+        data-testid="substitute-card"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="font-bold text-fg break-words">{{ sub.substitute?.name || 'نامشخص' }}</span>
+            <span *ngIf="isManagerMode" class="text-[10px] text-fg-muted">
+              (برای: {{ sub.principal?.name || 'نامشخص' }})
+            </span>
+          </div>
+          <span
+            class="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0"
+            [ngClass]="getStatusBadgeClass(sub)"
+          >
+            {{ getStatusLabel(sub) }}
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-fg-muted pt-1 border-t border-line-subtle">
+          <div class="flex items-center gap-1">
+            <svg appIcon="building" class="w-3.5 h-3.5 shrink-0 text-fg-subtle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            <span>{{ sub.company ? sub.company.name : 'همهٔ شرکت‌ها' }}</span>
+          </div>
+          <div class="font-mono text-[10px] text-fg-muted dir-ltr">
+            <span class="tabular-nums">{{ sub.start_date_shamsi }}</span> تا <span class="tabular-nums">{{ sub.end_date_shamsi }}</span>
+          </div>
+        </div>
+
+        <div *ngIf="sub.can_revoke" class="flex justify-end pt-1">
+          <button
+            type="button"
+            appAction="delete"
+            display="label"
+            label="لغو"
+            size="sm"
+            (click)="onRevoke(sub)"
+            title="لغو جانشینی موقت"
+            aria-label="لغو جانشینی موقت"
+          ></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- جدول در نمایش دسکتاپ (md به بالا) -->
+    <div class="hidden md:block overflow-x-auto bg-white rounded-2xl border border-slate-200/90 shadow-sm">
+      <table class="w-full text-start border-collapse text-xs">
+        <thead>
+          <tr class="bg-slate-50/90 text-slate-600 border-b border-slate-200 text-[11px] font-black">
+            <th class="py-2.5 px-3">نام جانشین</th>
+            <th *ngIf="isManagerMode" class="py-2.5 px-3">کاربر اصلی</th>
+            <th class="py-2.5 px-3">محدوده شرکت</th>
+            <th class="py-2.5 px-3">بازه زمانی</th>
+            <th class="py-2.5 px-3 text-center">وضعیت</th>
+            <th class="py-2.5 px-3 text-center w-20">عملیات</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <tr *ngFor="let sub of substitutes" class="hover:bg-slate-50/50 transition-colors">
+            <!-- نام جانشین -->
+            <td class="py-2.5 px-3 font-bold text-slate-800 whitespace-nowrap">
+              {{ sub.substitute?.name || 'نامشخص' }}
+            </td>
+
+            <!-- کاربر اصلی (در حالت مدیر) -->
+            <td *ngIf="isManagerMode" class="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+              {{ sub.principal?.name || 'نامشخص' }}
+            </td>
+
+            <!-- محدوده شرکت -->
+            <td class="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+              {{ sub.company ? sub.company.name : 'همهٔ شرکت‌ها' }}
+            </td>
+
+            <!-- بازه زمانی (شمسی) -->
+            <td class="py-2.5 px-3 font-mono text-[11px] text-slate-700 whitespace-nowrap">
+              {{ sub.start_date_shamsi }} تا {{ sub.end_date_shamsi }}
+            </td>
+
+            <!-- برچسب وضعیت -->
+            <td class="py-2.5 px-3 text-center whitespace-nowrap">
+              <span
+                class="px-2 py-0.5 rounded-full text-[10px] font-bold border inline-block"
+                [ngClass]="getStatusBadgeClass(sub)"
+              >
+                {{ getStatusLabel(sub) }}
+              </span>
+            </td>
+
+            <!-- دکمه لغو (فقط در صورت can_revoke) -->
+            <td class="py-2.5 px-3 text-center whitespace-nowrap">
+              <button
+                *ngIf="sub.can_revoke"
+                type="button"
+                appAction="delete"
+                display="label"
+                label="لغو"
+                size="sm"
+                (click)="onRevoke(sub)"
+                title="لغو جانشینی موقت"
+                aria-label="لغو جانشینی موقت"
+              ></button>
+              <span *ngIf="!sub.can_revoke" class="text-slate-300 text-[11px]">-</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

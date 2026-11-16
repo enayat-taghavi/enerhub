@@ -1,0 +1,131 @@
+<div id="login-screen" class="min-h-screen flex items-center justify-center p-4 relative" style="background: linear-gradient(135deg, rgb(15, 23, 42) 0%, rgb(30, 27, 75) 40%, rgb(49, 46, 129) 70%, rgb(30, 27, 75) 100%);">
+  <div class="absolute inset-0 overflow-hidden pointer-events-none">
+    <div class="absolute -top-40 -right-40 w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl"></div>
+    <div class="absolute -bottom-40 -left-40 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl"></div>
+    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-indigo-900/20 rounded-full blur-3xl"></div>
+  </div>
+
+  <div class="relative w-full max-w-sm z-10">
+    <div class="bg-slate-900/90 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/10 overflow-hidden">
+      <div class="h-1 bg-gradient-to-l from-indigo-400 via-violet-500 to-blue-400"></div>
+
+      <div class="p-8">
+        <div class="flex flex-col items-center mb-8">
+          <div class="w-16 h-16 rounded-2xl flex items-center justify-center mb-4 shadow-xl" style="background:linear-gradient(135deg,#4f46e5,#7c3aed)">
+            <svg width="32" height="32" viewBox="0 0 32 32" fill="none" appIcon="logo-cube"></svg>
+          </div>
+          <h1 class="text-xl font-black text-white text-center leading-tight">{{ branding.shortName }}</h1>
+          <p class="text-xs text-slate-400 mt-1.5 text-center">{{ branding.systemName }}</p>
+          <div class="flex items-center gap-2 mt-3 rounded-full px-3 py-1 border"
+               [ngClass]="statusIsHealthy
+                 ? 'bg-emerald-500/10 border-emerald-500/20'
+                 : 'bg-amber-500/10 border-amber-500/25'">
+            <span class="w-1.5 h-1.5 rounded-full pulse-dot"
+                  [ngClass]="statusIsHealthy ? 'bg-emerald-400' : 'bg-amber-400'"></span>
+            <span class="text-[10px] font-medium"
+                  [ngClass]="statusIsHealthy ? 'text-emerald-400' : 'text-amber-300'">{{ statusLabel }} · نسخه {{ systemVersion }}</span>
+          </div>
+        </div>
+
+        <div *ngIf="loginErrorMessage" class="mb-4 p-3 rounded-xl text-xs flex items-center gap-2.5" style="background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.2);color:#fca5a5">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="shrink-0" appIcon="alert-circle"></svg>
+          <span class="leading-relaxed">{{ loginErrorMessage }}</span>
+        </div>
+
+        <form (ngSubmit)="handleLogin()" class="space-y-4">
+          <div>
+            <label for="login-username" class="block text-xs font-semibold text-slate-300 mb-1.5">نام کاربری</label>
+            <div class="relative">
+              <div class="absolute inset-y-0 right-0 flex items-center pr-3.5 pointer-events-none text-slate-400">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="user"></svg>
+              </div>
+              <input id="login-username" type="text" name="username" [(ngModel)]="username" (ngModelChange)="clearError()" autocomplete="username" placeholder="نام کاربری را وارد کنید" class="w-full pr-10 pl-4 py-2.5 rounded-xl text-sm bg-slate-800 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30 transition-all">
+            </div>
+          </div>
+
+          <div>
+            <label for="login-password" class="block text-xs font-semibold text-slate-300 mb-1.5">رمز عبور</label>
+            <div class="relative">
+              <div class="absolute inset-y-0 right-0 flex items-center pr-3.5 pointer-events-none text-slate-400">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="lock"></svg>
+              </div>
+              <input id="login-password" [type]="passwordFieldType" name="password" [(ngModel)]="password" (ngModelChange)="clearError()" autocomplete="current-password" placeholder="••••••••" class="w-full pr-10 pl-10 py-2.5 rounded-xl text-sm bg-slate-800 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30 transition-all dir-ltr text-left">
+              <button
+                type="button"
+                (click)="togglePassword()"
+                [title]="passwordFieldType === 'password' ? 'نمایش رمز عبور' : 'پنهان کردن رمز عبور'"
+                [attr.aria-label]="passwordFieldType === 'password' ? 'نمایش رمز عبور' : 'پنهان کردن رمز عبور'"
+                class="absolute inset-y-0 left-0 flex items-center justify-center w-10 h-10 my-auto rounded-lg cursor-pointer text-slate-400 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 z-10"
+              >
+                <svg *ngIf="passwordFieldType === 'password'" class="pointer-events-none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-view"></svg>
+                <svg *ngIf="passwordFieldType === 'text'" class="pointer-events-none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-hide"></svg>
+              </button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-xs text-slate-400 pt-1">
+            <label *ngIf="canUseBiometrics" class="min-h-[40px] sm:min-h-[36px] flex items-center gap-2 cursor-pointer select-none hover:text-slate-200 transition-colors"
+                   title="پس از ورود، رمز در همین گوشی ذخیره شود تا دفعهٔ بعد با اثر انگشت یا چهره وارد شوید">
+              <input type="checkbox" name="saveBiometric" [(ngModel)]="saveBiometric" class="w-4 h-4 rounded accent-indigo-500 cursor-pointer">
+              ورود با اثر انگشت
+            </label>
+            <span *ngIf="!canUseBiometrics"></span>
+            <a href="#" (click)="showForgotPasswordDialog($event)" class="min-h-[40px] sm:min-h-[36px] flex items-center text-indigo-400 hover:text-indigo-300 transition-colors">فراموشی رمز عبور</a>
+          </div>
+
+          <button
+            type="submit"
+            [disabled]="isLoggingIn || isBiometricAuthenticating"
+            class="w-full min-h-[48px] py-3 rounded-xl text-sm font-bold text-white transition-all active:scale-[.98] mt-1 flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+            style="background:linear-gradient(135deg,#4f46e5,#7c3aed);box-shadow:0 8px 25px rgba(99,102,241,.4)"
+            [style.opacity]="isLoggingIn ? '0.85' : '1'"
+          >
+            <span *ngIf="!isLoggingIn">ورود به سامانه</span>
+            <span *ngIf="isLoggingIn">در حال ارتباط با سرور...</span>
+            <svg *ngIf="!isLoggingIn" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="chevron-left"></svg>
+            <svg *ngIf="isLoggingIn" class="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" appIcon="action-loading"></svg>
+          </button>
+
+          <!-- دکمهٔ ورود بیومتریک (اثر انگشت / تشخیص چهره) -->
+          <div *ngIf="canUseBiometrics && hasBiometricCredentials" class="pt-2">
+            <button
+              type="button"
+              (click)="loginWithBiometrics()"
+              [disabled]="isLoggingIn || isBiometricAuthenticating"
+              class="w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-bold text-indigo-300 hover:text-white bg-indigo-950/60 hover:bg-indigo-900/80 border border-indigo-500/30 hover:border-indigo-400/60 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed shadow-sm active:scale-[.98]"
+              title="ورود با اثر انگشت یا تشخیص چهره"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="fingerprint" class="shrink-0 text-indigo-400"></svg>
+              <span *ngIf="!isBiometricAuthenticating">ورود با اثر انگشت / تشخیص چهره</span>
+              <span *ngIf="isBiometricAuthenticating">در حال تأیید سنسور بیومتریک...</span>
+              <svg *ngIf="isBiometricAuthenticating" class="animate-spin h-4 w-4 text-indigo-300" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" appIcon="action-loading"></svg>
+            </button>
+          </div>
+        </form>
+
+        <div class="mt-4 pt-3 border-t border-slate-700/50 flex flex-wrap items-center justify-center gap-2">
+          <a routerLink="/download" class="min-h-[40px] sm:min-h-[36px] inline-flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-lg">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="smartphone"></svg>
+            <span>دریافت اپ موبایل</span>
+          </a>
+        </div>
+
+        <p class="text-center text-[10px] text-slate-600 mt-4">{{ branding.organizationName || branding.systemName }}</p>
+        <p data-testid="login-app-version" class="text-center text-[10px] text-slate-400 mt-1 tabular-nums">{{ versionLabel }}</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- فراموشی رمز عبور مودال -->
+<div *ngIf="showForgotModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm" role="dialog" aria-modal="true" data-back-closes>
+  <div class="bg-slate-900 border border-white/10 rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl relative">
+    <div class="w-12 h-12 bg-indigo-500/10 rounded-full flex items-center justify-center mx-auto mb-4 text-indigo-400">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="message-square"></svg>
+    </div>
+    <h3 class="text-white text-base font-bold mb-2">بازیابی رمز عبور</h3>
+    <p class="text-slate-300 text-xs leading-relaxed mb-6">جهت بازیابی یا تغییر رمز عبور خود، لطفا با مدیر سیستم یا پشتیبانی فناوری اطلاعات تماس بگیرید.</p>
+    <button (click)="showForgotModal = false" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer">متوجه شدم</button>
+  </div>
+</div>
+
+

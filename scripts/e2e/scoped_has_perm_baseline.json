@@ -1,0 +1,10 @@
+{
+  "total": 28,
+  "files": {
+    "modules/accounting/personnel/permissions.py": 11,
+    "modules/accounting/personnel/role_resolver.py": 9,
+    "modules/accounting/personnel/serializers_domains/helpers.py": 2,
+    "modules/accounting/personnel/views_domains/fleet_views.py": 4,
+    "modules/accounting/personnel/views_domains/scope_helpers.py": 2
+  }
+}

@@ -1,0 +1,2064 @@
+<div class="space-y-5 text-right pb-10" [ngClass]="{ 'pb-32': selectedUserIds.size > 0 }" (click)="closeMenus()" dir="rtl">
+    <!-- کانتینر چسبان هدر و ابزارهای جستجو و فیلتر (Unified Sticky Command Center) -->
+    <div class="sticky top-0 z-30 bg-slate-50/95 backdrop-blur-md -mt-1 pt-1 pb-1.5 md:pb-2 space-y-2 md:space-y-2.5 transition-all">
+      <!-- نوار اصلی هدر: تب‌ها در راست و دکمه‌های اکشن استاندارد در چپ -->
+      <div class="bg-white p-3 md:p-3.5 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <!-- لیست تب‌ها (سمت راست در RTL) -->
+      <app-tab-bar [tabs]="userTabs" [active]="activeTab" (activeChange)="switchTab($event)" />
+
+      <!-- دکمه‌های اکشن استاندارد کاملاً آیکونی با تولتیپ (سمت چپ در RTL) -->
+      <div class="flex items-center gap-2 justify-end">
+        <!-- اکشن‌های تب کاربران -->
+        <ng-container *ngIf="activeTab === 'users'">
+          <button type="button" appAction="export-excel" label="خروجی اکسل کاربران" (click)="exportUsersExcel()"></button>
+          <button *ngIf="canAddUsers()" type="button" appAction="import-excel" label="ورود اکسل کاربران" [disabled]="isOffline" [hint]="isOffline ? offlineTitle : ''" (click)="openUsersImportModal()"></button>
+        </ng-container>
+
+        <!-- اکشن‌های تب نقش‌ها -->
+        <ng-container *ngIf="activeTab === 'roles' && rolesSubTab === 'system'">
+          <button type="button" appAction="export-excel" label="خروجی اکسل نقش‌ها" (click)="exportRolesExcel()"></button>
+          <button *ngIf="canWriteRoles()" type="button" appAction="import-excel" label="ورود اکسل نقش‌ها" [disabled]="isOffline" [hint]="isOffline ? offlineTitle : ''" (click)="openRolesImportModal()"></button>
+        </ng-container>
+
+        <!-- اکشن‌های تب کارت پرسنلی / گیت‌پاس -->
+        <ng-container *ngIf="activeTab === 'id-cards'">
+          <button type="button" appAction="export-excel" label="خروجی اکسل کارت‌ها" labelFrom="lg" (click)="openIdCardsExportDialog()"></button>
+          <button type="button" appAction="download" label="دانلود تصویر کارت" labelFrom="lg" [disabled]="isIdCardsExporting" (click)="openIdCardsExportModal()"></button>
+          <button type="button" appAction="view" label="پیش‌نمایش شیت چاپی" labelFrom="lg" (click)="openIdCardsSheetPreview()"></button>
+          <button type="button" appAction="print" [label]="'چاپ شیت A4 (' + idCardsPrintableCount + ')'" labelFrom="lg" (click)="printIdCards()"></button>
+        </ng-container>
+
+        <!-- بروزرسانی سراسری -->
+        <button type="button" appAction="refresh" label="بروزرسانی داده‌ها" [busy]="isLoading" (click)="loadData()"></button>
+
+        <!-- دکمه‌های اصلی ایجاد (کاربر / نقش) -->
+        <button *ngIf="activeTab === 'users' && canAddUsers()" type="button" appAction="create" label="کاربر جدید" [disabled]="isOffline" [hint]="isOffline ? offlineTitle : ''" (click)="openUserModal()">
+        </button>
+
+        <button *ngIf="activeTab === 'roles' && rolesSubTab === 'system' && canWriteRoles()" type="button" appAction="create" label="نقش جدید" [disabled]="isOffline" [hint]="isOffline ? offlineTitle : ''" (click)="openRoleModal()">
+        </button>
+      </div>
+    </div>
+
+    <!-- نوار آفلاین: خواندن از حافظهٔ نهان ادامه دارد، نوشتن‌ها بسته است -->
+    <div *ngIf="isOffline" data-offline-banner role="status" class="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-900">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-triangle" aria-hidden="true"></svg>
+      <span>آفلاین هستید؛ فهرست از حافظهٔ نهان خوانده می‌شود و تغییر دادن کاربران و نقش‌ها تا وصل شدن اینترنت ممکن نیست.</span>
+    </div>
+
+    <!-- نوار ابزار و فیلترهای اختصاصی جدول/کارت‌های کاربران -->
+    <div *ngIf="activeTab === 'users'" class="bg-white p-2.5 md:p-3.5 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3 fade-in">
+      <!-- سمت راست (شروع در RTL): فیلد جستجو و سپس چیپ‌های فیلتر سریع -->
+      <div class="flex flex-wrap items-center gap-2.5 flex-1">
+        <!-- جستجوی متنی و دکمه باز/بستن فیلترها در موبایل -->
+        <div class="flex items-center gap-2 w-full md:w-auto flex-1">
+          <div class="relative flex-1 sm:w-64">
+            <input type="text" [(ngModel)]="searchQuery" (ngModelChange)="onSearchChange($event)" name="searchQuery" aria-label="جستجوی کاربران" placeholder="جستجو (نام، کدملی، تلفن، نقش)..." class="w-full ps-9 pe-8 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 focus:bg-white focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 outline-none transition-all text-slate-800 placeholder:text-slate-500 shadow-sm">
+            <div class="absolute inset-y-0 end-0 flex items-center pe-3 pointer-events-none text-slate-400">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="search"></svg>
+            </div>
+            <button *ngIf="searchQuery" type="button" (click)="searchQuery=''; onSearchChange('')" title="پاک کردن جستجو" aria-label="پاک کردن جستجو" class="absolute inset-y-0 start-0 flex items-center ps-2.5 min-w-[40px] min-h-[40px] justify-center text-slate-400 hover:text-slate-600 cursor-pointer">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="x"></svg>
+            </button>
+          </div>
+
+          <!-- دکمه فیلتر در موبایل -->
+          <button type="button"
+            (click)="showUserFilters = !showUserFilters"
+            [attr.aria-expanded]="showUserFilters"
+            aria-controls="users-filters"
+            title="فیلترها"
+            aria-label="فیلترها"
+            class="md:hidden min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="filter"></svg>
+          </button>
+        </div>
+
+        <!-- فیلترهای جمع‌شونده در موبایل -->
+        <div id="users-filters"
+          [ngClass]="showUserFilters ? 'flex flex-wrap items-center gap-2.5 w-full md:w-auto' : 'hidden md:flex flex-wrap items-center gap-2.5'">
+          <!-- فیلتر انبار -->
+          <div class="relative w-full sm:w-40 shrink-0">
+            <label for="usersWarehouseFilter" class="sr-only">فیلتر انبار</label>
+            <select id="usersWarehouseFilter" [(ngModel)]="userWarehouseFilter" (ngModelChange)="onFilterChange()"
+              class="w-full ps-8 pe-6 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 focus:bg-white focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 outline-none transition-all text-slate-700 font-bold appearance-none cursor-pointer shadow-sm">
+              <option value="ALL">{{ scopeLabels.allOption }}</option>
+              <option *ngFor="let p of state.appState.projects" [value]="p.id">{{ p.name }}</option>
+            </select>
+            <div class="absolute inset-y-0 end-0 flex items-center pe-2.5 pointer-events-none text-slate-400">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="box-outline"></svg>
+            </div>
+            <div class="absolute inset-y-0 start-0 flex items-center ps-2 pointer-events-none text-slate-400">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="chevron-down"></svg>
+            </div>
+          </div>
+
+          <!-- فیلتر نقش سازمانی -->
+          <div class="relative w-full sm:w-40 shrink-0">
+            <label for="usersRoleFilter" class="sr-only">فیلتر نقش سازمانی</label>
+            <select id="usersRoleFilter" [(ngModel)]="userRoleFilter" (ngModelChange)="onFilterChange()"
+              class="w-full ps-8 pe-6 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 focus:bg-white focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 outline-none transition-all text-slate-700 font-bold appearance-none cursor-pointer shadow-sm">
+              <option value="ALL">همه نقش‌ها</option>
+              <option *ngFor="let r of allRoles" [value]="r.id">{{ r.title || r.name }}</option>
+            </select>
+            <div class="absolute inset-y-0 end-0 flex items-center pe-2.5 pointer-events-none text-slate-400">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="shield"></svg>
+            </div>
+            <div class="absolute inset-y-0 start-0 flex items-center ps-2 pointer-events-none text-slate-400">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="chevron-down"></svg>
+            </div>
+          </div>
+
+          <!-- چیپ‌های وضعیت پرسنل -->
+          <div role="group" aria-label="فیلتر وضعیت کاربران" class="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-xl border border-slate-200 overflow-x-auto text-[11px] font-bold">
+            <button type="button" (click)="setStatusFilter('all')" [attr.aria-pressed]="userStatusFilter === 'all'"
+              [ngClass]="userStatusFilter === 'all' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+              class="px-2.5 py-1.5 min-h-[40px] rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+              <span>همه</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold" [ngClass]="userStatusFilter === 'all' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-200 text-slate-600'">{{ userCounts.all }}</span>
+            </button>
+            <button type="button" (click)="setStatusFilter('active')" [attr.aria-pressed]="userStatusFilter === 'active'"
+              [ngClass]="userStatusFilter === 'active' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+              class="px-2.5 py-1.5 min-h-[40px] rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+              <span>فعال</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold" [ngClass]="userStatusFilter === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'">{{ userCounts.active }}</span>
+            </button>
+            <button type="button" (click)="setStatusFilter('inactive')" [attr.aria-pressed]="userStatusFilter === 'inactive'"
+              [ngClass]="userStatusFilter === 'inactive' ? 'bg-white text-rose-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+              class="px-2.5 py-1.5 min-h-[40px] rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+              <span>معلق</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold" [ngClass]="userStatusFilter === 'inactive' ? 'bg-rose-50 text-rose-700' : 'bg-slate-200 text-slate-600'">{{ userCounts.inactive }}</span>
+            </button>
+            <button type="button" (click)="setStatusFilter('no_warehouse')" [attr.aria-pressed]="userStatusFilter === 'no_warehouse'"
+              [ngClass]="userStatusFilter === 'no_warehouse' ? 'bg-white text-amber-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+              class="px-2.5 py-1.5 min-h-[40px] rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+              <span>{{ scopeLabels.noneOption }}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold" [ngClass]="userStatusFilter === 'no_warehouse' ? 'bg-amber-50 text-amber-700' : 'bg-slate-200 text-slate-600'">{{ userCounts.noWarehouse }}</span>
+            </button>
+            <button type="button" (click)="setStatusFilter('superuser')" [attr.aria-pressed]="userStatusFilter === 'superuser'"
+              [ngClass]="userStatusFilter === 'superuser' ? 'bg-white text-purple-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+              class="px-2.5 py-1.5 min-h-[40px] rounded-lg transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+              <span>ادمین کل</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold" [ngClass]="userStatusFilter === 'superuser' ? 'bg-purple-50 text-purple-700' : 'bg-slate-200 text-slate-600'">{{ userCounts.superuser }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- سمت چپ (انتهای RTL): تعداد پرسنل و سوئیچ دوگانه نما -->
+      <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+        <span class="text-[11px] font-bold text-slate-500 font-mono hidden md:inline">
+          {{ filteredUsers.length }} از {{ state.appState.users?.length || 0 }} پرسنل
+        </span>
+
+        <div class="hidden md:flex items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200 shrink-0 gap-1">
+          <button type="button" (click)="setViewMode('grid')"
+            [ngClass]="userViewMode === 'grid' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'"
+            class="p-1.5 rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 text-[11px] font-bold tap-target"
+            title="نمایش کارتی شبکه‌ای (Grid View)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="grid"></svg>
+            <span class="hidden sm:inline">کارت</span>
+          </button>
+          <button type="button" (click)="setViewMode('table')"
+            [ngClass]="userViewMode === 'table' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'"
+            class="p-1.5 rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 text-[11px] font-bold tap-target"
+            title="نمایش جدولی متراکم سازمانی (Table View)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="list"></svg>
+            <span class="hidden sm:inline">جدول</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- نوار ابزار اختصاصی تب نقش‌ها: زیرتب‌ها (راست) و جستجوی نقش سامانه‌ای -->
+    <div *ngIf="activeTab === 'roles'" class="bg-white p-3 md:p-3.5 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3 fade-in">
+      <app-tab-bar [tabs]="roleSubTabs" [active]="rolesSubTab" (activeChange)="switchRolesSubTab($event)" idPrefix="roles-sub" />
+
+      <div *ngIf="rolesSubTab === 'system'" class="flex items-center gap-2 min-w-0 md:justify-end">
+        <div class="relative flex-1 min-w-0 sm:w-72 sm:flex-none">
+          <label for="roleSearchInput" class="sr-only">جستجوی نقش سامانه‌ای</label>
+          <input id="roleSearchInput" type="text" [(ngModel)]="roleSearchQuery" (ngModelChange)="onRoleSearchChange($event)" name="roleSearchQuery" placeholder="جستجوی نقش (عنوان، کد انگلیسی)..." class="w-full pr-9 pl-8 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition-all text-slate-800 placeholder:text-slate-400 shadow-sm">
+          <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-slate-400">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="search"></svg>
+          </div>
+          <button *ngIf="roleSearchQuery" type="button" (click)="roleSearchQuery=''; onRoleSearchChange('')" class="absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400 hover:text-slate-600 cursor-pointer" title="پاک کردن جستجو" aria-label="پاک کردن جستجو">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="x"></svg>
+          </button>
+        </div>
+        <span class="text-[11px] font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200/80 shrink-0 tabular-nums">
+          {{ formatFa(displayedRoles.length) }} نقش
+        </span>
+      </div>
+    </div>
+    </div>
+
+    <div [class.!opacity-50]="isLoading" [class.pointer-events-none]="isLoading" class="fade-in min-h-[400px] transition-opacity duration-300">
+        <!-- Users Tab -->
+        <ng-container *ngIf="activeTab === 'users'">
+            <div *ngIf="isLoading" class="text-center py-10 flex flex-col items-center justify-center">
+                <svg class="animate-spin mb-3 text-indigo-500" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="loader"></svg>
+                <p class="text-xs font-bold text-slate-400">در حال دریافت لیست پرسنل...</p>
+            </div>
+            <!-- خطای بارگذاری فهرست: کارت خطا با تلاش دوباره (سرور در دسترس نیست جدا از بقیه) -->
+            <div *ngIf="!isLoading && usersLoadError" data-users-load-error role="alert"
+                 class="flex flex-col items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-8 text-center">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-rose-500" appIcon="alert-triangle" aria-hidden="true"></svg>
+                <p class="text-xs font-black text-rose-900">{{ usersLoadError }}</p>
+                <button type="button" appAction="refresh" label="تلاش دوباره" [busy]="isLoading" (click)="loadData()"></button>
+            </div>
+            <div *ngIf="!isLoading && !usersLoadError && filteredUsers.length === 0" class="text-center py-10 text-slate-400 text-xs font-bold">کاربری با این مشخصات یافت نشد.</div>
+            <div *ngIf="!isLoading && filteredUsers.length > 0" data-users-grid [ngClass]="{ 'md:hidden': userViewMode === 'table' }" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                <div *ngFor="let u of displayedUsers; trackBy: trackById"
+                     class="bg-white rounded-2xl border shadow-sm p-3.5 relative group transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-indigo-200 flex flex-col justify-between"
+                     [ngClass]="!u.is_active ? 'border-rose-200 bg-rose-50/20' : 'border-slate-200'"
+                     [class.ring-2]="isUserSelected(u.id)"
+                     [class.ring-indigo-400]="isUserSelected(u.id)"
+                     [class.bg-indigo-50/15]="isUserSelected(u.id)"
+                     [style.zIndex]="openMenuId === 'usr-' + u.id ? 50 : 1">
+                  <div>
+                    <!-- هدر فشرده کارت: چک‌باکس + آواتار + نام + نشان ادمین + دکمه‌های اقدام سریع -->
+                    <div class="flex items-start justify-between gap-2 mb-2.5">
+                      <div class="flex items-center gap-2 min-w-0" [ngClass]="!u.is_active ? 'opacity-60 grayscale-[40%]' : ''">
+                        <!-- چک‌باکس انتخاب کارت -->
+                        <div class="flex items-center shrink-0 pr-0.5">
+                          <input type="checkbox"
+                                 [checked]="isUserSelected(u.id)"
+                                 (change)="toggleSelectUser(u.id, $event)"
+                                 (click)="$event.stopPropagation()"
+                                 class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer accent-indigo-600"
+                                 title="انتخاب کاربر">
+                        </div>
+
+                        <div class="relative shrink-0">
+                          <div class="w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm text-white shadow-sm overflow-hidden" [style.background]="getPrimaryRole(u).color">
+                            <img *ngIf="u.avatar" [ngSrc]="u.avatar" width="40" height="40" loading="lazy" class="w-full h-full object-cover" alt="{{u.first_name}}" />
+                            <span *ngIf="!u.avatar" [style.color]="getContrastTextColor(getPrimaryRole(u).color)">{{getUserAvatarLetter(u)}}</span>
+                          </div>
+                          <span class="absolute -bottom-0.5 -start-0.5 w-2.5 h-2.5 rounded-full border-2 border-white"
+                                [ngClass]="u.is_active ? 'bg-emerald-500' : 'bg-rose-500'"
+                                [title]="u.is_active ? 'کاربر فعال' : 'حساب معلق'"></span>
+                        </div>
+                        <div class="min-w-0">
+                          <h4 class="font-black text-slate-800 text-xs flex items-center gap-1.5" [ngClass]="!u.is_active ? 'line-through text-slate-500' : ''">
+                            <span class="truncate">{{u.first_name}} {{u.last_name}}</span>
+                            <span *ngIf="u.is_superuser" class="text-[10px] px-1 py-0.5 rounded font-bold bg-purple-50 text-purple-700 border border-purple-200 shrink-0">ادمین</span>
+                            <span *ngIf="isUserLocked(u.username)" class="text-[10px] px-1.5 py-0.5 rounded font-bold bg-amber-100 text-amber-800 border border-amber-300 shrink-0 flex items-center gap-0.5" title="مسدود شده توسط سیستم ضدنفوذ">
+                              <svg appIcon="lock" class="w-3.5 h-3.5" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg> قفل
+                            </span>
+                          </h4>
+                          <div class="text-[10px] font-mono text-slate-400 mt-0.5 flex items-center gap-1.5 truncate">
+                            <span>@{{u.username}}</span>
+                            <span class="text-slate-300" *ngIf="u.national_code">|</span>
+                            <span *ngIf="u.national_code" class="text-slate-500 font-bold" title="کد ملی">{{u.national_code}}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- اکشن‌های سریع هدر: دکمه ویرایش + منوی سه‌نقطه -->
+                      <div class="flex items-center gap-0.5 shrink-0">
+                        <button type="button" (click)="openUserModal(u.id)" class="p-1 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center tap-target text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer" title="ویرایش پرونده">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="edit"></svg>
+                        </button>
+
+                        <div class="relative action-dropdown" appClickOutside (clickedOutside)="openMenuId === 'usr-' + u.id ? closeMenus() : null">
+                          <button type="button" (click)="toggleMenu($event, 'usr-' + u.id)" class="p-1 min-w-[40px] min-h-[40px] inline-flex items-center justify-center tap-target text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors relative z-[100] cursor-pointer" title="عملیات بیشتر" aria-label="عملیات بیشتر">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="more-vertical"></svg>
+                          </button>
+                          
+                          <div *ngIf="openMenuId === 'usr-' + u.id" class="absolute end-0 top-full mt-1 w-48 bg-white rounded-2xl shadow-xl border border-slate-200 z-[100] py-1.5 text-right fade-in">
+                            <button *ngIf="isUserLocked(u.username)" (click)="unlockUser(u, $event)" class="w-full text-start px-3 py-2.5 min-h-[40px] text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 text-amber-700 bg-amber-50 hover:bg-amber-100 flex items-center gap-2 font-bold transition-colors cursor-pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-unlock"></svg> رفع مسدودیت ضدنفوذ</button>
+                            <button (click)="openUserModal(u.id)" class="w-full text-start px-3 py-2.5 min-h-[40px] text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 text-slate-700 hover:bg-indigo-50/70 hover:text-indigo-700 flex items-center gap-2 font-medium transition-colors cursor-pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-edit"></svg> ویرایش پرونده</button>
+                            <button *ngIf="canEditUsers()" (click)="openAvatarModalForUser(u)" class="w-full text-start px-3 py-2.5 min-h-[40px] text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 text-slate-700 hover:bg-indigo-50/70 hover:text-indigo-700 flex items-center gap-2 font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [disabled]="isOffline" [attr.title]="isOffline ? offlineTitle : null"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-camera"></svg> تغییر تصویر</button>
+                            <button *ngIf="canEditUsers()" (click)="resetPassword(u.id)" class="w-full text-start px-3 py-2.5 min-h-[40px] text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 text-slate-700 hover:bg-indigo-50/70 hover:text-indigo-700 flex items-center gap-2 font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [disabled]="isOffline" [attr.title]="isOffline ? offlineTitle : null"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="key"></svg> ریست رمز</button>
+                            <div class="border-t border-slate-100 my-1"></div>
+                            <button *ngIf="canEditUsers()" (click)="deleteUser(u.id)" class="w-full text-start px-3 py-2.5 min-h-[40px] text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 text-rose-600 hover:bg-rose-50 flex items-center gap-2 font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [disabled]="isOffline" [attr.title]="isOffline ? offlineTitle : null"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-delete"></svg> حذف کاربر</button>
+                            <div class="border-t border-slate-100 my-1"></div>
+                            <button *ngIf="!u.is_active && canEditUsers()" (click)="toggleUserStatus(u.id)" class="w-full text-start px-3 py-2.5 min-h-[40px] text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 text-emerald-600 hover:bg-emerald-50 font-bold flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [disabled]="isOffline" [attr.title]="isOffline ? offlineTitle : null"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="status-approved"></svg> خروج از تعلیق</button>
+                            <button *ngIf="u.is_active && canEditUsers()" (click)="toggleUserStatus(u.id)" class="w-full text-start px-3 py-2.5 min-h-[40px] text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 text-rose-600 hover:bg-rose-50 font-bold flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [disabled]="isOffline" [attr.title]="isOffline ? offlineTitle : null"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="status-rejected"></svg> تعلیق حساب</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- ردیف‌های فشرده مشخصات و نشان‌ها -->
+                    <div class="space-y-1.5 text-[11px]">
+                      <!-- نقش‌های سازمانی -->
+                      <div class="flex items-center justify-between gap-1 text-[10px]">
+                        <span class="text-slate-400 shrink-0 font-medium">نقش:</span>
+                        <div class="flex flex-wrap gap-1 justify-end max-w-[75%]">
+                          <span *ngFor="let role of getUserRoles(u)" class="px-1.5 py-0.5 rounded-md font-bold text-[10px] border border-transparent" [style.background]="role.color + '18'" [style.color]="role.color" [style.borderColor]="role.color + '30'">{{role.name}}</span>
+                          <span *ngIf="getUserRoles(u).length === 0" class="text-slate-400 text-[10px]">فاقد نقش</span>
+                        </div>
+                      </div>
+
+                      <!-- سامانه‌های مجاز بر اساس نقش (نشانگر خودکار) -->
+                      <div class="flex items-center justify-between gap-1 text-[10px]">
+                        <span class="text-slate-400 shrink-0 font-medium">سامانه‌ها:</span>
+                        <div class="flex flex-wrap gap-1 justify-end max-w-[75%]">
+                          <ng-container *ngIf="!getUserAuthorizedSystems(u).isEmpty">
+                            <span *ngFor="let b of getUserAuthorizedSystems(u).badges"
+                                  [class]="b.bgClass + ' ' + b.textClass + ' ' + b.borderClass"
+                                  class="px-1.5 py-0.5 rounded-md text-[10px] border font-bold flex items-center gap-0.5">
+                              <span>{{ b.icon }}</span>
+                              <span>{{ badgeShortLabel(b.key) }}</span>
+                            </span>
+                          </ng-container>
+                          <span *ngIf="getUserAuthorizedSystems(u).isEmpty" class="text-slate-400 text-[10px]">فاقد سامانه</span>
+                        </div>
+                      </div>
+
+                      <!-- دسترسی انبارها -->
+                      <div class="flex items-center justify-between gap-1 text-[10px]">
+                        <span class="text-slate-400 shrink-0 font-medium">{{ scopeLabels.listPrefix }}</span>
+                        <div class="flex gap-1 flex-wrap justify-end">
+                          <ng-container *ngIf="!u.assigned_warehouses || u.assigned_warehouses.length === 0">
+                            <span class="text-[10px] text-rose-500 font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">بدون دسترسی</span>
+                          </ng-container>
+                          <ng-container *ngIf="u.assigned_warehouses && u.assigned_warehouses.length > 0">
+                            <span *ngFor="let pid of u.assigned_warehouses | slice:0:2" class="bg-slate-50 text-slate-600 px-1.5 py-0.5 rounded text-[10px] font-bold border border-slate-200">{{getProjectName(pid)}}</span>
+                            <span *ngIf="u.assigned_warehouses.length > 2" class="bg-indigo-50 text-indigo-700 px-1 py-0.5 rounded text-[10px] font-black border border-indigo-200">+{{u.assigned_warehouses.length - 2}}</span>
+                          </ng-container>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- فوتر تک‌خطی جمع‌وجور: شرکت + تلفن همراه -->
+                  <div class="flex items-center justify-between text-[10px] pt-2 mt-2 border-t border-slate-100 text-slate-500 font-mono">
+                    <div class="flex flex-wrap gap-1 items-center max-w-[160px] truncate">
+                      <ng-container *ngIf="getUserCompanyBadges(u).length > 0">
+                        <span *ngFor="let cb of getUserCompanyBadges(u) | slice:0:2"
+                              [ngClass]="cb.is_default ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-slate-50 text-slate-600 border-slate-200'"
+                              class="px-1.5 py-0.5 rounded-md font-sans text-[10px] font-bold border truncate"
+                              [title]="cb.name + (cb.is_default ? ' (اصلی)' : '')">
+                          <svg *ngIf="cb.is_default && getUserCompanyBadges(u).length > 1" appIcon="star" class="w-2.5 h-2.5 text-amber-500 fill-current inline-block" aria-hidden="true" title="شرکت پیش‌فرض" viewBox="0 0 24 24" fill="none"></svg>
+                          {{ cb.name }}
+                        </span>
+                        <span *ngIf="getUserCompanyBadges(u).length > 2" class="text-[10px] font-mono text-indigo-600 font-bold">
+                          +{{ getUserCompanyBadges(u).length - 2 }}
+                        </span>
+                      </ng-container>
+                      <span *ngIf="getUserCompanyBadges(u).length === 0" class="font-sans text-slate-400 text-[10px]">بدون شرکت</span>
+                    </div>
+                    <span *ngIf="u.phone_number" class="flex items-center gap-1 text-slate-600 font-bold shrink-0">
+                      <svg appIcon="smartphone" class="w-3 h-3 text-slate-400 inline-block" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                      <span>{{u.phone_number}}</span>
+                    </span>
+                    <span *ngIf="!u.phone_number" class="text-slate-400 text-[10px] font-sans shrink-0">بدون تماس</span>
+                  </div>
+                </div>
+            </div>
+
+            <!-- دکمه بارگذاری تدریجی کارت‌ها (Chunking Load More) -->
+            <div *ngIf="visibleCount < filteredUsers.length" [ngClass]="{ 'md:hidden': userViewMode === 'table' }" class="text-center mt-4">
+              <button type="button" (click)="loadMoreUsers()" class="px-5 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs rounded-xl border border-indigo-200 transition-all cursor-pointer shadow-sm hover:shadow-sm active:scale-95">
+                نمایش پرسنل بیشتر ({{ filteredUsers.length - visibleCount }} کاربر دیگر)
+              </button>
+            </div>
+
+            <!-- نمای جدول سازمانی (DataGrid Table View) -->
+            <div *ngIf="!isLoading && filteredUsers.length > 0 && userViewMode === 'table'" data-users-table class="hidden md:block bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden fade-in">
+              <div class="overflow-x-auto">
+                <table class="w-full text-right text-xs border-collapse">
+                  <thead class="bg-slate-50/90 text-slate-700 border-b border-slate-200 text-[11px] font-black uppercase tracking-wider">
+                    <tr>
+                      <th class="py-3.5 px-3 w-10 text-center">
+                        <input type="checkbox"
+                               [checked]="isAllCurrentPageSelected()"
+                               (change)="toggleSelectAllCurrentPage($event)"
+                               class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer accent-indigo-600"
+                               title="انتخاب همه در این صفحه">
+                      </th>
+                      <th (click)="setSort('id')" class="py-3.5 px-2 w-10 text-center text-slate-400 cursor-pointer hover:text-indigo-600 transition-colors select-none" title="مرتب‌سازی بر اساس شناسه">
+                        <span class="inline-flex items-center gap-0.5"># <span *ngIf="sortField === 'id'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span></span>
+                      </th>
+                      <th (click)="setSort('full_name')" class="py-3.5 px-4 min-w-[200px] cursor-pointer hover:text-indigo-600 transition-colors select-none" title="مرتب‌سازی بر اساس نام">
+                        <span class="inline-flex items-center gap-1">کاربر و هویت <span *ngIf="sortField === 'full_name'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span></span>
+                      </th>
+                      <th (click)="setSort('national_code')" class="py-3.5 px-4 min-w-[130px] cursor-pointer hover:text-indigo-600 transition-colors select-none" title="مرتب‌سازی بر اساس کد ملی">
+                        <span class="inline-flex items-center gap-1">کد ملی / تماس <span *ngIf="sortField === 'national_code'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span></span>
+                      </th>
+                      <th class="py-3.5 px-4 min-w-[160px]">نقش‌های سازمانی</th>
+                      <th class="py-3.5 px-4 min-w-[160px]">{{ scopeLabels.column }}</th>
+                      <th (click)="setSort('company')" class="py-3.5 px-4 min-w-[110px] cursor-pointer hover:text-indigo-600 transition-colors select-none" title="مرتب‌سازی بر اساس شرکت">
+                        <span class="inline-flex items-center gap-1">شرکت / سازمان <span *ngIf="sortField === 'company'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span></span>
+                      </th>
+                      <th (click)="setSort('is_active')" class="py-3.5 px-4 text-center min-w-[100px] cursor-pointer hover:text-indigo-600 transition-colors select-none" title="مرتب‌سازی بر اساس وضعیت">
+                        <span class="inline-flex items-center gap-1">وضعیت حساب <span *ngIf="sortField === 'is_active'">{{ sortOrder === 'asc' ? '▲' : '▼' }}</span></span>
+                      </th>
+                      <th class="py-3.5 px-4 text-center min-w-[160px] w-40">عملیات</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    <tr *ngFor="let u of displayedUsers; let idx = index; trackBy: trackById"
+                        class="hover:bg-indigo-50/30 transition-colors group"
+                        [ngClass]="!u.is_active ? 'bg-rose-50/20' : ''"
+                        [class.bg-indigo-50/40]="isUserSelected(u.id)">
+                      <!-- Selection Checkbox -->
+                      <td class="py-3.5 px-3 text-center">
+                        <input type="checkbox"
+                               [checked]="isUserSelected(u.id)"
+                               (change)="toggleSelectUser(u.id, $event)"
+                               (click)="$event.stopPropagation()"
+                               class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer accent-indigo-600">
+                      </td>
+
+                      <!-- Row Number -->
+                      <td class="py-3.5 px-2 text-center text-slate-400 font-mono font-bold">{{ (currentPage - 1) * pageSize + idx + 1 }}</td>
+                      
+                      <!-- User Identity (Avatar + Name + Username) -->
+                      <td class="py-3.5 px-4">
+                        <div class="flex items-center gap-3" [ngClass]="!u.is_active ? 'opacity-60 grayscale-[30%]' : ''">
+                          <div class="relative shrink-0">
+                            <div class="w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm text-white shadow-sm overflow-hidden" [style.background]="getPrimaryRole(u).color">
+                              <img *ngIf="u.avatar" [ngSrc]="u.avatar" width="40" height="40" loading="lazy" class="w-full h-full object-cover" alt="{{u.first_name}}" />
+                              <span *ngIf="!u.avatar" [style.color]="getContrastTextColor(getPrimaryRole(u).color)">{{getUserAvatarLetter(u)}}</span>
+                            </div>
+                            <span class="absolute -bottom-0.5 -start-0.5 w-3 h-3 rounded-full border-2 border-white"
+                                  [ngClass]="u.is_active ? 'bg-emerald-500' : 'bg-rose-500'"
+                                  [title]="u.is_active ? 'کاربر فعال' : 'حساب معلق'"></span>
+                          </div>
+                          <div class="min-w-0">
+                            <div class="font-black text-slate-800 text-xs flex items-center gap-1.5" [ngClass]="!u.is_active ? 'line-through text-slate-500' : ''">
+                              <span class="truncate">{{u.first_name}} {{u.last_name}}</span>
+                              <span *ngIf="u.is_superuser" class="text-[10px] px-1.5 py-0.5 rounded-md font-bold bg-purple-50 text-purple-700 border border-purple-200 shrink-0">ادمین</span>
+                            </div>
+                            <div class="text-[10px] font-mono text-slate-400 mt-0.5 truncate">@{{u.username}}</div>
+                          </div>
+                        </div>
+                      </td>
+
+                      <!-- National Code & Phone -->
+                      <td class="py-3.5 px-4">
+                        <div class="space-y-0.5">
+                          <div class="font-mono text-xs text-slate-700 font-bold" *ngIf="u.national_code">{{ u.national_code }}</div>
+                          <div class="text-[10px] text-slate-400 font-mono" *ngIf="!u.national_code">فاقد کد ملی</div>
+                          <div class="font-mono text-[10.5px] text-slate-500 flex items-center gap-1" *ngIf="u.phone_number">
+                            <svg appIcon="smartphone" class="w-3.5 h-3.5 text-slate-400 inline-block" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                            <span>{{ u.phone_number }}</span>
+                          </div>
+                        </div>
+                      </td>
+
+                      <!-- Roles -->
+                      <td class="py-3.5 px-4">
+                        <div class="flex flex-wrap gap-1 max-w-xs">
+                          <span *ngFor="let role of getUserRoles(u)"
+                                class="px-2 py-0.5 rounded-lg font-bold text-[10px] border border-transparent shadow-sm"
+                                [style.background]="role.color + '18'"
+                                [style.color]="role.color"
+                                [style.borderColor]="role.color + '30'">
+                            {{role.name}}
+                          </span>
+                          <span *ngIf="getUserRoles(u).length === 0" class="text-[10px] text-slate-400 font-medium">بدون نقش</span>
+                        </div>
+                        <!-- نشانگر خودکار سامانه‌های مجاز -->
+                        <div class="flex flex-wrap gap-1 mt-1">
+                          <ng-container *ngIf="!getUserAuthorizedSystems(u).isEmpty">
+                            <span *ngFor="let b of getUserAuthorizedSystems(u).badges"
+                                  [class]="b.bgClass + ' ' + b.textClass + ' ' + b.borderClass"
+                                  class="px-1.5 py-0.5 rounded-md text-[10px] border font-bold flex items-center gap-0.5">
+                              <span>{{ b.icon }}</span>
+                              <span>{{ badgeShortLabel(b.key, true) }}</span>
+                            </span>
+                          </ng-container>
+                        </div>
+                      </td>
+
+                      <!-- Assigned Warehouses -->
+                      <td class="py-3.5 px-4">
+                        <div class="flex gap-1 flex-wrap items-center">
+                          <ng-container *ngIf="!u.assigned_warehouses || u.assigned_warehouses.length === 0">
+                            <span class="text-[10px] text-rose-500 font-bold bg-rose-50 px-1.5 py-0.5 rounded-md border border-rose-200">بدون دسترسی</span>
+                          </ng-container>
+                          <ng-container *ngIf="u.assigned_warehouses && u.assigned_warehouses.length > 0">
+                            <span *ngFor="let pid of u.assigned_warehouses | slice:0:3" class="bg-slate-50 text-slate-600 px-1.5 py-0.5 rounded-md text-[10px] font-bold border border-slate-200">
+                              {{getProjectName(pid)}}
+                            </span>
+                            <span *ngIf="u.assigned_warehouses.length > 3" class="bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded-md text-[10px] font-black border border-indigo-200">
+                              +{{u.assigned_warehouses.length - 3}}
+                            </span>
+                          </ng-container>
+                        </div>
+                      </td>
+
+                      <!-- Company -->
+                      <td class="py-3.5 px-4">
+                        <div class="flex flex-wrap gap-1 max-w-[220px] items-center">
+                          <ng-container *ngIf="getUserCompanyBadges(u).length > 0">
+                            <span *ngFor="let cb of getUserCompanyBadges(u)"
+                                  [ngClass]="cb.is_default ? 'bg-indigo-50 text-indigo-700 border-indigo-200/90 shadow-sm font-black' : 'bg-slate-50 text-slate-700 border-slate-200 font-bold'"
+                                  class="px-2 py-0.5 rounded-lg text-[10.5px] border flex items-center gap-1 transition-all"
+                                  [title]="cb.name + (cb.is_default ? ' (شرکت اصلی / پیش‌فرض)' : '')">
+                              <svg *ngIf="cb.is_default && getUserCompanyBadges(u).length > 1" appIcon="star" class="w-2.5 h-2.5 text-amber-500 fill-current inline-block" aria-hidden="true" title="شرکت اصلی" viewBox="0 0 24 24" fill="none"></svg>
+                              <span class="truncate">{{ cb.name }}</span>
+                            </span>
+                          </ng-container>
+                          <span *ngIf="getUserCompanyBadges(u).length === 0" class="text-[10px] text-slate-400 font-medium">بدون شرکت</span>
+                        </div>
+                      </td>
+
+                      <!-- Status Badge -->
+                      <td class="py-3.5 px-4 text-center">
+                        <div class="flex flex-col items-center gap-1">
+                          <span *ngIf="u.is_active" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            فعال
+                          </span>
+                          <span *ngIf="!u.is_active" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-200">
+                            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                            معلق
+                          </span>
+                          <span *ngIf="isUserLocked(u.username)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300" title="مسدود شده توسط سیستم ضدنفوذ">
+                            <svg appIcon="lock" class="w-3.5 h-3.5" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg> قفل
+                          </span>
+                        </div>
+                      </td>
+
+                      <!-- Actions -->
+                      <td class="py-3.5 px-4 text-center">
+                        <div class="flex items-center justify-center gap-1">
+                          <!-- Unlock Button (Axes) -->
+                          <button *ngIf="isUserLocked(u.username)" type="button" (click)="unlockUser(u, $event)" class="p-1.5 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-amber-600 hover:text-amber-800 hover:bg-amber-100 rounded-lg transition-colors cursor-pointer" title="رفع مسدودیت ضدنفوذ (آنلاک)" aria-label="رفع مسدودیت ضدنفوذ (آنلاک)">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="unlock"></svg>
+                          </button>
+                          <!-- Edit Button -->
+                          <button type="button" (click)="openUserModal(u.id)" class="p-1.5 min-w-[40px] min-h-[40px] inline-flex items-center justify-center tap-target text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer" title="ویرایش پرونده" aria-label="ویرایش پرونده">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="edit"></svg>
+                          </button>
+
+                          <!-- Avatar Button -->
+                          <button *ngIf="canEditUsers()" type="button" (click)="openAvatarModalForUser(u)" class="p-1.5 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [attr.title]="isOffline ? offlineTitle : 'تغییر تصویر'" [disabled]="isOffline" aria-label="تغییر تصویر">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="camera"></svg>
+                          </button>
+
+                          <!-- Password Reset Button -->
+                          <button *ngIf="canEditUsers()" type="button" (click)="resetPassword(u.id)" class="p-1.5 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [attr.title]="isOffline ? offlineTitle : 'ریست کلمه عبور'" [disabled]="isOffline" aria-label="ریست کلمه عبور">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="lock"></svg>
+                          </button>
+
+                          <!-- Toggle Status (Suspend / Activate) -->
+                          <button *ngIf="canEditUsers()" type="button" (click)="toggleUserStatus(u.id)"
+                                  [ngClass]="u.is_active ? 'text-slate-400 hover:text-rose-600 hover:bg-rose-50' : 'text-emerald-600 hover:bg-emerald-50'"
+                                  class="p-1.5 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
+                                  [attr.title]="isOffline ? offlineTitle : (u.is_active ? 'تعلیق / مسدودسازی حساب' : 'خروج از تعلیق (فعال‌سازی)')" [disabled]="isOffline" [attr.aria-label]="u.is_active ? 'تعلیق / مسدودسازی حساب' : 'خروج از تعلیق (فعال‌سازی)'">
+                            <svg *ngIf="u.is_active" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="slash"></svg>
+                            <svg *ngIf="!u.is_active" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="check"></svg>
+                          </button>
+
+                          <!-- Delete Button -->
+                          <button *ngIf="canEditUsers()" type="button" (click)="deleteUser(u.id)" class="p-1.5 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [attr.title]="isOffline ? offlineTitle : 'حذف کاربر'" [disabled]="isOffline" aria-label="حذف کاربر">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="trash"></svg>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <!-- نوار کنترل صفحه‌بندی مدرن و استاندارد (Compact Modern Pagination) -->
+            <div *ngIf="!isLoading && filteredUsers.length > 0 && userViewMode === 'table'" data-users-pagination class="hidden md:flex mt-5 bg-white p-3 md:p-3.5 rounded-2xl border border-slate-200/90 shadow-sm flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <!-- سمت راست (شروع RTL): نمایش بازه سطرها و تعداد کل -->
+              <div class="flex items-center gap-1.5 text-xs text-slate-500 font-bold">
+                <span>نمایش</span>
+                <span class="font-mono text-slate-800 font-black">{{ paginationRange.start }}</span>
+                <span>تا</span>
+                <span class="font-mono text-slate-800 font-black">{{ paginationRange.end }}</span>
+                <span>از</span>
+                <span class="font-mono text-indigo-600 font-black">{{ filteredUsers.length }}</span>
+                <span>پرسنل</span>
+              </div>
+
+              <!-- مرکز: سلکتور تعداد در هر صفحه -->
+              <div class="flex items-center gap-2 text-xs text-slate-500 font-bold">
+                <span>تعداد در صفحه:</span>
+                <div class="flex items-center p-0.5 bg-slate-100 rounded-xl border border-slate-200/80">
+                  <button *ngFor="let opt of pageSizeOptions" type="button"
+                    (click)="setPageSize(opt)"
+                    [ngClass]="pageSize === opt ? 'bg-white text-indigo-600 shadow-sm font-black' : 'text-slate-500 hover:text-slate-800'"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-mono transition-all cursor-pointer">
+                    {{ opt }}
+                  </button>
+                </div>
+              </div>
+
+              <!-- سمت چپ (انتهای RTL): ناوبری شماره صفحات -->
+              <div *ngIf="totalPages > 1" class="flex items-center gap-1 justify-end">
+                <!-- دکمه صفحه قبلی -->
+                <button type="button"
+                  [disabled]="currentPage === 1"
+                  (click)="goToPage(currentPage - 1)"
+                  class="p-1.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition-all cursor-pointer"
+                  title="صفحه قبلی">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="chevron-right"></svg>
+                </button>
+
+                <!-- شماره صفحات -->
+                <ng-container *ngFor="let p of getPageNumbers()">
+                  <span *ngIf="p === '...'" class="px-2 text-slate-400 font-bold text-xs select-none">...</span>
+                  <button *ngIf="p !== '...'" type="button"
+                    (click)="goToPage(+p)"
+                    [ngClass]="currentPage === +p ? 'bg-indigo-600 text-white font-black shadow-sm' : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200/80'"
+                    class="min-w-8 h-8 px-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer flex items-center justify-center">
+                    {{ p }}
+                  </button>
+                </ng-container>
+
+                <!-- دکمه صفحه بعدی -->
+                <button type="button"
+                  [disabled]="currentPage === totalPages"
+                  (click)="goToPage(currentPage + 1)"
+                  class="p-1.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition-all cursor-pointer"
+                  title="صفحه بعدی">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="chevron-left"></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- نوار شناور عملیات گروهی (Floating Bulk Action Bar) -->
+            <div *ngIf="selectedUserIds.size > 0"
+                 class="fixed inset-x-3 bottom-safe-3 max-md:bottom-nav-offset-3 sm:inset-x-0 sm:mx-auto sm:w-fit z-50 bg-slate-900/95 backdrop-blur-md text-white px-5 py-3 rounded-2xl shadow-2xl border border-slate-700/80 flex flex-wrap justify-center items-center gap-3.5 transition-all duration-300 fade-in slide-in-from-bottom-4">
+              <div class="flex items-center gap-2 border-e border-slate-700 pe-3">
+                <span class="w-6 h-6 rounded-full bg-indigo-500 text-white font-mono font-black text-xs flex items-center justify-center">
+                  {{ selectedUserIds.size }}
+                </span>
+                <span class="text-xs font-bold text-slate-200">کاربر انتخاب‌شده</span>
+              </div>
+
+              <!-- دکمه‌های عملیات گروهی -->
+              <div class="flex items-center gap-2">
+                <button *ngIf="canEditUsers()" type="button" (click)="bulkToggleStatus(true)"
+                  class="px-3 py-1.5 min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
+                  [attr.title]="isOffline ? offlineTitle : 'فعال‌سازی حساب کاربران انتخاب‌شده'" [disabled]="isOffline">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
+                  <span>فعال‌سازی</span>
+                </button>
+
+                <button *ngIf="canEditUsers()" type="button" (click)="bulkToggleStatus(false)"
+                  class="px-3 py-1.5 min-h-[40px] rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
+                  [attr.title]="isOffline ? offlineTitle : 'تعلیق حساب کاربران انتخاب‌شده'" [disabled]="isOffline">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="slash"></svg>
+                  <span>تعلیق حساب</span>
+                </button>
+
+                <button type="button" (click)="bulkExportSelectedUsers()"
+                  class="px-3 py-1.5 min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition-all border border-slate-600 flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
+                  title="دانلود فایل اکسل از کاربران انتخاب‌شده">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="download"></svg>
+                  <span>خروجی اکسل</span>
+                </button>
+              </div>
+
+              <!-- لغو انتخاب -->
+              <button type="button" (click)="clearUserSelection()"
+                class="p-1.5 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer me-1"
+                title="لغو انتخاب" aria-label="لغو انتخاب">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="x"></svg>
+              </button>
+            </div>
+        </ng-container>
+
+        <!-- Roles Tab: نقش‌های انتساب (بسته‌ها) و نقش‌های سامانه‌ای (فهرست تخت، طرح ۲.۲ ت۱۱) -->
+        <ng-container *ngIf="activeTab === 'roles'">
+            <app-role-bundles-panel *ngIf="rolesSubTab === 'assignment'" />
+
+            <div *ngIf="rolesSubTab === 'system'" class="space-y-3 fade-in" data-testid="system-roles">
+                <div class="rounded-xl border border-slate-200 bg-white p-2.5 text-[11px] text-slate-600 flex items-start gap-2">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="shrink-0 mt-0.5 text-indigo-600" appIcon="info"></svg>
+                  <span>
+                    نقش سامانه‌ای فقط مجوزهای سامانه‌ای (مدیریت کاربران، تنظیمات، گزارش‌ها و …) را می‌دهد و همه‌جا اعتبار دارد. مجوز کارهای بخشی از نقش انتساب می‌آید.
+                    <span *ngIf="!canWriteRoles()" class="font-bold text-amber-700" data-testid="system-roles-readonly">شما فقط می‌بینید؛ تغییر نقش‌ها به مجوز «مدیریت نقش‌ها» نیاز دارد.</span>
+                  </span>
+                </div>
+
+                <!-- فهرست تخت نقش‌های سامانه‌ای در موبایل (کارت) -->
+                <div class="md:hidden space-y-2" data-testid="system-roles-cards">
+                  <div *ngFor="let role of displayedRoles; trackBy: trackById" class="bg-surface rounded-2xl border border-line shadow-sm p-3 flex items-center gap-2.5" [attr.data-role-id]="role.id">
+                    <span class="w-3 h-3 rounded-full shrink-0" [style.background]="role.color || '#94a3b8'"></span>
+                    <div class="min-w-0 flex-1">
+                      <p class="text-xs font-black text-fg truncate">{{ role.title || role.name }}</p>
+                      <p class="text-[10px] text-fg-muted truncate">
+                        <span dir="ltr" class="font-mono">{{ role.name }}</span>
+                        · <span class="tabular-nums">{{ formatFa(getUsersInRoleCount(role.id)) }}</span> نفر
+                        · <span class="tabular-nums">{{ formatFa(role.permissions?.length) }}</span> مجوز
+                      </p>
+                    </div>
+                    <div *ngIf="canWriteRoles()" class="flex items-center gap-1 shrink-0">
+                      <button type="button" (click)="cloneRole(role)" class="w-10 h-10 flex items-center justify-center rounded-xl text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [attr.title]="isOffline ? offlineTitle : 'تکثیر نقش'" aria-label="تکثیر نقش" [disabled]="isOffline">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="copy"></svg>
+                      </button>
+                      <button type="button" (click)="openRoleModal(role.id)" class="w-10 h-10 flex items-center justify-center rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" title="ویرایش نقش" aria-label="ویرایش نقش">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="edit"></svg>
+                      </button>
+                      <button type="button" (click)="deleteRole(role.id)" class="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [attr.title]="isOffline ? offlineTitle : 'حذف نقش'" aria-label="حذف نقش" [disabled]="isOffline">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="trash"></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div *ngIf="displayedRoles.length === 0" class="bg-surface rounded-2xl border border-line p-6 text-center text-xs text-fg-muted font-bold">
+                    هیچ نقشی با این مشخصات یافت نشد.
+                  </div>
+                </div>
+
+                <!-- نمای جدولی ماتریسی جامع نقش‌ها (Table View) -->
+                <div class="hidden md:block overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+                  <table class="w-full text-right border-collapse text-xs">
+                    <thead>
+                      <tr class="bg-slate-50/90 text-slate-600 font-black border-b border-slate-200 text-[11px]">
+                        <th class="py-3.5 px-4">عنوان و شناسه نقش</th>
+                        <th class="py-3.5 px-4">کد سیستمی</th>
+                        <th class="py-3.5 px-4">پرسنل منتسب</th>
+                        <th class="py-3.5 px-4 text-center">تعداد دسترسی‌ها</th>
+                        <th class="py-3.5 px-4 text-center">عملیات</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 bg-white">
+                      <tr *ngFor="let role of displayedRoles; trackBy: trackById" class="hover:bg-slate-50/80 transition-colors">
+                        <!-- عنوان نقش -->
+                        <td class="py-3 px-4">
+                          <div class="flex items-center gap-2.5">
+                            <span class="w-3.5 h-3.5 rounded-full shrink-0 shadow-sm" [style.background]="role.color || '#94a3b8'"></span>
+                            <div>
+                              <span class="font-black text-slate-800 block text-xs">{{ role.title || role.name }}</span>
+                              <span class="text-[10px] text-slate-400 font-mono">شناسه: {{ role.id }}</span>
+                            </div>
+                          </div>
+                        </td>
+
+                        <!-- کد سیستمی -->
+                        <td class="py-3 px-4 font-mono text-slate-600 text-[11px]" dir="ltr">
+                          {{ role.name }}
+                        </td>
+
+                        <!-- پرسنل منتسب (Stacked Avatars) -->
+                        <td class="py-3 px-4">
+                          <div class="flex items-center gap-2">
+                            <div class="flex items-center -space-x-2 space-x-reverse overflow-hidden py-0.5">
+                              <div *ngFor="let u of getUsersInRole(role.id).slice(0, 3)"
+                                class="inline-block h-6 w-6 rounded-full ring-2 ring-white overflow-hidden bg-gradient-to-br from-indigo-500 to-purple-600 text-[10px] text-white font-bold flex items-center justify-center shrink-0 shadow-sm"
+                                [title]="(u.first_name + ' ' + u.last_name) + ' (@' + u.username + ')'">
+                                <img *ngIf="u.avatar" [ngSrc]="u.avatar" width="24" height="24" class="h-full w-full object-cover" alt="avatar" />
+                                <span *ngIf="!u.avatar">{{getUserAvatarLetter(u)}}</span>
+                              </div>
+                              <div *ngIf="getUsersInRole(role.id).length > 3"
+                                class="inline-block h-6 w-6 rounded-full ring-2 ring-white bg-slate-200 text-slate-700 text-[10px] font-black flex items-center justify-center shrink-0 shadow-sm"
+                                title="سایر پرسنل">
+                                +{{ getUsersInRole(role.id).length - 3 }}
+                              </div>
+                            </div>
+                            <span class="text-[10px] font-bold text-slate-600">
+                              {{ getUsersInRoleCount(role.id) }} نفر
+                            </span>
+                          </div>
+                        </td>
+
+                        <!-- تعداد دسترسی‌ها + درصد پوشش -->
+                        <td class="py-3 px-4 text-center">
+                          <div class="flex flex-col items-center gap-1">
+                            <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                              {{ role.permissions?.length || 0 }} دسترسی ({{ getRolePermissionPercent(role) }}٪)
+                            </span>
+                            <div class="w-16 h-1 bg-slate-100 rounded-full overflow-hidden border border-slate-200/50">
+                              <div class="h-full rounded-full transition-all duration-300"
+                                   [style.width.%]="getRolePermissionPercent(role)"
+                                   [style.background]="role.color || '#4f46e5'"></div>
+                            </div>
+                          </div>
+                        </td>
+
+                        <!-- عملیات -->
+                        <td class="py-3 px-4 text-center">
+                          <div class="flex items-center justify-center gap-1">
+                            <!-- دکمه پیش‌نمایش سریع دسترسی‌ها -->
+                            <div class="relative" appClickOutside (clickedOutside)="activePopoverRoleId === role.id ? closeRolePopover() : null">
+                              <button type="button" (click)="toggleRolePopover(role.id, $event)"
+                                class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+                                title="پیش‌نمایش سریع دسترسی‌ها" aria-label="پیش‌نمایش سریع دسترسی‌ها">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="info"></svg>
+                              </button>
+
+                              <!-- پاپ‌اور سریع دسترسی‌ها -->
+                              <div *ngIf="activePopoverRoleId === role.id"
+                                   (click)="$event.stopPropagation()"
+                                   class="absolute left-0 top-full mt-2 w-64 bg-white rounded-2xl shadow-xl border border-slate-200 z-[120] p-3 text-right fade-in">
+                                <div class="flex items-center justify-between border-b border-slate-100 pb-2 mb-2">
+                                  <span class="text-xs font-black text-slate-800">{{ role.title || role.name }}</span>
+                                  <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded" [style.background]="(role.color || '#4f46e5') + '20'" [style.color]="role.color || '#4f46e5'">
+                                    {{ role.permissions?.length || 0 }} دسترسی
+                                  </span>
+                                </div>
+                                <div class="space-y-1.5 text-[10.5px]">
+                                  <div *ngFor="let g of getRoleGroupSummary(role)" class="flex items-center justify-between text-slate-600">
+                                    <span>{{ g.title }}</span>
+                                    <span class="font-mono font-bold text-slate-800 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200">{{ g.count }} از {{ g.total }}</span>
+                                  </div>
+                                  <div *ngIf="getRoleGroupSummary(role).length === 0" class="text-slate-400 text-center py-2">
+                                    فاقد مجوز تعریف‌شده
+                                  </div>
+                                </div>
+                                <div *ngIf="canWriteRoles()" class="mt-2.5 pt-2 border-t border-slate-100 flex justify-end">
+                                  <button type="button" (click)="closeRolePopover(); openRoleModal(role.id)" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer">
+                                    ویرایش کامل نقش ←
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                            <ng-container *ngIf="canWriteRoles()">
+                            <button type="button" (click)="cloneRole(role)" class="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [attr.title]="isOffline ? offlineTitle : 'تکثیر نقش و دسترسی‌ها'" aria-label="تکثیر نقش و دسترسی‌ها" [disabled]="isOffline">
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="copy"></svg>
+                            </button>
+                            <button type="button" (click)="openRoleModal(role.id)" class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer" title="ویرایش نقش" aria-label="ویرایش نقش">
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="edit"></svg>
+                            </button>
+                            <button type="button" (click)="deleteRole(role.id)" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [attr.title]="isOffline ? offlineTitle : 'حذف نقش'" aria-label="حذف نقش" [disabled]="isOffline">
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" appIcon="trash"></svg>
+                            </button>
+                            </ng-container>
+                          </div>
+                        </td>
+                      </tr>
+                      <tr *ngIf="displayedRoles.length === 0">
+                        <td colspan="5" class="text-center py-8 text-slate-400 text-xs font-bold">
+                          هیچ نقشی با این مشخصات یافت نشد.
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+            </div>
+        </ng-container>
+
+        <!-- ID Cards Tab -->
+        <ng-container *ngIf="activeTab === 'id-cards'">
+            <div class="mt-4">
+                <app-id-cards #idCardsComp></app-id-cards>
+            </div>
+        </ng-container>
+    </div>
+</div>
+
+<!-- Modals -->
+
+<!-- Role Modal -->
+<div *ngIf="isRoleModalOpen" class="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4" dir="rtl">
+  <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" (click)="requestCloseRoleModal()"></div>
+  <div role="dialog" aria-modal="true" aria-labelledby="role-modal-title" class="bg-white rounded-3xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden relative modal-enter border border-slate-100">
+    
+    <!-- Modal Header (فشرده و تک‌خطی) -->
+    <div class="px-5 py-3 border-b border-slate-200 bg-slate-50/90 backdrop-blur-md flex justify-between items-center shrink-0">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-black shadow-sm shrink-0">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="shield"></svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h3 id="role-modal-title" class="text-sm font-black text-slate-800 tracking-tight">{{editingRole ? 'ویرایش نقش: ' + (roleForm.title || roleForm.name) : 'تعریف نقش سازمانی جدید'}}</h3>
+            <span *ngIf="!editingRole" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200">نقش جدید</span>
+            <span *ngIf="editingRole" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-50 text-amber-800 border border-amber-200">ویرایش ماتریس</span>
+          </div>
+          <p class="text-[10px] text-slate-500">هویت سازمانی نقش و ماتریس تفکیک دسترسی‌ها (RBAC)</p>
+        </div>
+      </div>
+      <button type="button" (click)="requestCloseRoleModal()" class="text-slate-400 hover:text-slate-600 transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg hover:bg-slate-200/60 cursor-pointer" title="بستن پنجره" aria-label="بستن پنجره">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="x"></svg>
+      </button>
+    </div>
+    
+    <!-- Modal Body (پدینگ بهینه و ارگونومیک) -->
+    <div class="p-4 overflow-y-auto flex-1 custom-scrollbar">
+      <form class="space-y-3 text-right" (submit)="$event.preventDefault()">
+        <fieldset [disabled]="isOffline" class="contents">
+        <!-- ۱. مشخصات اصلی نقش (چیدمان افقی و تک‌خطی فوق‌العاده فشرده) -->
+        <div class="bg-slate-50/90 rounded-xl border border-slate-200/80 p-3 shadow-sm">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
+            <!-- عنوان نقش -->
+            <div>
+              <label class="block text-[10.5px] font-black text-slate-700 mb-1">
+                عنوان نقش (فارسی)
+                <span class="text-rose-500 font-black">*</span>
+              </label>
+              <input type="text" [(ngModel)]="roleForm.title" name="title" [placeholder]="scopeLabels.roleTitlePlaceholder" class="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-200 focus:border-indigo-400 text-xs outline-none transition-all shadow-sm">
+            </div>
+
+            <!-- کد سیستمی -->
+            <div>
+              <label class="block text-[10.5px] font-black text-slate-700 mb-1">
+                کد سیستمی (انگلیسی)
+                <span class="text-rose-500 font-black">*</span>
+              </label>
+              <input type="text" [(ngModel)]="roleForm.name" name="name" placeholder="مثال: supervisor" class="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-200 focus:border-indigo-400 text-xs outline-none text-left font-mono transition-all shadow-sm" dir="ltr">
+            </div>
+
+
+            <!-- رنگ سازمانی (پالت فشرده اینلاین با انتخابگر) -->
+            <div>
+              <label class="block text-[10.5px] font-black text-slate-700 mb-1 flex items-center justify-between">
+                <span>رنگ سازمانی</span>
+                <span class="text-[10px] font-mono text-slate-400">{{roleForm.color}}</span>
+              </label>
+              <div class="flex items-center gap-1.5 h-[33px] px-2 bg-white border border-slate-200 rounded-lg shadow-sm">
+                <!-- پالت دایره‌های رنگی آماده -->
+                <div class="flex items-center gap-1 overflow-x-auto flex-1 py-0.5">
+                  <button *ngFor="let c of ROLE_COLORS.slice(0, 6)" type="button" (click)="setRoleColor(c)"
+                    class="w-4 h-4 rounded-full transition-all cursor-pointer shrink-0 relative flex items-center justify-center hover:scale-125"
+                    [style.background]="c"
+                    [class.ring-2]="roleForm.color?.toLowerCase() === c.toLowerCase()"
+                    [class.ring-indigo-600]="roleForm.color?.toLowerCase() === c.toLowerCase()"
+                    [title]="c">
+                    <svg *ngIf="roleForm.color?.toLowerCase() === c.toLowerCase()" appIcon="check" class="w-2.5 h-2.5 text-white" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                  </button>
+                </div>
+                <!-- انتخابگر رنگ سفارشی -->
+                <label class="relative cursor-pointer shrink-0 ml-0.5" title="انتخاب رنگ دلخواه">
+                  <input type="color" [(ngModel)]="roleForm.color" name="color" class="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent">
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ۲. نوار آکاردئونی قالب‌های آماده تخصیص سریع نقش (Role Presets) -->
+        <div class="bg-gradient-to-r from-indigo-50/70 via-purple-50/40 to-slate-50 rounded-xl border border-indigo-100/80 p-2.5 transition-all">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <svg appIcon="zap" class="w-3.5 h-3.5" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+              <span class="text-xs font-black text-indigo-950 whitespace-nowrap">قالب‌های آماده نقش:</span>
+              <span *ngIf="activeRolePresetId" class="text-[10px] font-bold bg-indigo-600 text-white px-2 py-0.5 rounded-full flex items-center gap-1 truncate">
+                <span>قالب فعال: {{ getActivePresetTitle() }}</span>
+                <svg appIcon="check" class="w-3.5 h-3.5" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+              </span>
+              <span *ngIf="!activeRolePresetId" class="text-[10.5px] text-slate-500 truncate hidden sm:inline">{{ scopeLabels.presetsHint }}</span>
+            </div>
+
+            <button type="button" (click)="isPresetsExpanded = !isPresetsExpanded" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 bg-white hover:bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200 transition-all shrink-0 flex items-center gap-1 cursor-pointer shadow-sm">
+              <span>{{ isPresetsExpanded ? 'بستن پنل قالب‌ها ▲' : ('انتخاب از ' + availableRolePresets.length + ' قالب آماده ▼') }}</span>
+            </button>
+          </div>
+
+          <!-- محتوای آکاردئونی قالب‌ها -->
+          <div *ngIf="isPresetsExpanded" class="mt-2.5 pt-2.5 border-t border-indigo-100/70 space-y-2 fade-in">
+            <!-- فیلتر دسته‌بندی قالب‌های آماده (منطبق بر ماژول‌های فعال) -->
+            <div class="flex items-center gap-1 bg-white/90 p-1 rounded-xl border border-indigo-100/80 shadow-sm overflow-x-auto">
+              <button type="button" (click)="activePresetCategory = 'all'"
+                class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer whitespace-nowrap min-h-[40px] sm:min-h-0 flex items-center justify-center tap-target"
+                [ngClass]="activePresetCategory === 'all' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-indigo-600 hover:bg-slate-100/70'">
+                همه ({{ availableRolePresets.length }})
+              </button>
+              <button *ngFor="let c of presetCategories; trackBy: trackByKey" type="button" (click)="activePresetCategory = c.key"
+                class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 min-h-[40px] sm:min-h-0 tap-target"
+                [ngClass]="activePresetCategory === c.key ? c.activeClass : c.hoverClass">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="c.icon"></svg>
+                <span>{{ c.labelFa }} ({{ c.countFa }})</span>
+              </button>
+              <button type="button" (click)="activePresetCategory = 'system'"
+                class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 min-h-[40px] sm:min-h-0 tap-target"
+                [ngClass]="activePresetCategory === 'system' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-indigo-600 hover:bg-slate-100/70'">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="zap"></svg>
+                <span>سیستم (۱)</span>
+              </button>
+            </div>
+
+            <!-- کارت‌های فشرده قالب‌ها -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5 max-h-48 overflow-y-auto custom-scrollbar p-0.5">
+              <button 
+                *ngFor="let preset of filteredRolePresets" 
+                type="button" 
+                (click)="applyRolePreset(preset)" 
+                class="p-2 rounded-xl border transition-all text-right shadow-sm active:scale-95 cursor-pointer flex items-center gap-2 group relative overflow-hidden"
+                [ngClass]="activeRolePresetId === preset.id ? 'bg-indigo-50/90 border-indigo-500 ring-2 ring-indigo-400/80 shadow-sm' : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-indigo-300'"
+                [title]="preset.description"
+              >
+                <span class="text-base shrink-0 group-hover:scale-110 transition-transform">{{preset.icon}}</span>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-1">
+                    <p class="text-[10.5px] font-black truncate" [ngClass]="activeRolePresetId === preset.id ? 'text-indigo-700' : 'text-slate-800 group-hover:text-indigo-600'">{{preset.title}}</p>
+                    <span *ngIf="activeRolePresetId === preset.id" class="text-[10px] bg-indigo-600 text-white font-bold px-1.5 py-0.5 rounded-full shrink-0 inline-flex items-center gap-0.5"><svg appIcon="check" class="w-2.5 h-2.5" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>فعال</span>
+                  </div>
+                  <div class="flex items-center gap-1 mt-0.5">
+                    <span class="text-[7.5px] font-bold px-1 py-0.5 rounded text-slate-500 bg-slate-100">{{preset.categoryTitle}}</span>
+                    <span class="text-[10px] text-slate-400 font-mono truncate" dir="ltr">{{preset.id}}</span>
+                  </div>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ۳. پرسنل و اعضای منتسب به این نقش (Direct Role Members Assignment) -->
+        <div class="bg-gradient-to-r from-emerald-50/70 via-teal-50/30 to-slate-50 rounded-xl border border-emerald-200/80 p-2.5 transition-all">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <svg appIcon="users" class="w-4 h-4 text-emerald-700" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+              <span class="text-xs font-black text-slate-800 whitespace-nowrap">اعضا و پرسنل این نقش:</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0 transition-all"
+                [ngClass]="(roleForm.user_ids?.length || 0) > 0 ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-200 text-slate-600'">
+                <span>{{ (roleForm.user_ids?.length || 0) }} کاربر منتخب</span>
+                <svg *ngIf="(roleForm.user_ids?.length || 0) > 0" appIcon="check" class="w-3 h-3 text-white inline-block" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+              </span>
+              <span class="text-[10px] text-slate-500 truncate hidden md:inline">انتساب مستقیم اعضا بدون نیاز به مراجعه جداگانه به تک‌تک پرونده‌ها</span>
+            </div>
+
+            <button type="button" (click)="isRoleMembersExpanded = !isRoleMembersExpanded" class="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 bg-white hover:bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 transition-all shrink-0 flex items-center gap-1 cursor-pointer shadow-sm">
+              <span>{{ isRoleMembersExpanded ? 'بستن پنل اعضا ▲' : 'انتخاب و انتساب پرسنل ▼' }}</span>
+            </button>
+          </div>
+
+          <!-- محتوای آکاردئونی انتخاب پرسنل -->
+          <div *ngIf="isRoleMembersExpanded" class="mt-2.5 pt-2.5 border-t border-emerald-100/80 space-y-2 fade-in">
+            <!-- نوار جستجو و دکمه‌های انتخاب سریع -->
+            <div class="flex items-center justify-between gap-2">
+              <div class="relative flex-1">
+                <input type="text" [(ngModel)]="roleMemberSearchQuery" name="roleMemberSearchQuery" placeholder="جستجوی پرسنل بر اساس نام، نام کاربری یا کدملی..." class="w-full pr-8 pl-3 py-1.5 rounded-lg text-xs bg-white border border-slate-200 focus:border-emerald-500 outline-none transition-all text-slate-800 shadow-sm">
+                <div class="absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.5" appIcon="search"></svg>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" (click)="selectAllFilteredRoleMembers()" class="text-[10px] bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-1 rounded-lg font-bold transition-all cursor-pointer shadow-sm active:scale-95">
+                  انتخاب همه نتایج ({{ getFilteredPersonnelForRole().length }})
+                </button>
+                <button type="button" (click)="deselectAllRoleMembers()" class="text-[10px] bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 px-2 py-1 rounded-lg font-bold transition-all cursor-pointer shadow-sm active:scale-95">
+                  لغو همه
+                </button>
+              </div>
+            </div>
+
+            <!-- چیپ‌های پرسنل انتخاب‌شده (پیش‌نمایش افقی با دکمه حذف) -->
+            <div *ngIf="(roleForm.user_ids?.length || 0) > 0" class="flex items-center gap-1.5 overflow-x-auto py-1 custom-scrollbar">
+              <span class="text-[10px] font-bold text-slate-400 shrink-0">منتخبین:</span>
+              <div *ngFor="let member of getSelectedRoleMembers()" class="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-emerald-300 text-[10.5px] font-bold text-emerald-900 shadow-sm shrink-0 animate-fadeIn">
+                <span class="w-3.5 h-3.5 rounded-full flex items-center justify-center text-[10px] text-white font-black" [style.background]="getPrimaryRole(member).color">
+                  {{ getUserAvatarLetter(member) }}
+                </span>
+                <span>{{ member.first_name }} {{ member.last_name }}</span>
+                <button type="button" (click)="toggleRoleMember(member.id)" class="text-slate-400 hover:text-rose-600 transition-colors p-0.5 cursor-pointer text-[12px] leading-none" title="حذف این کاربر">&times;</button>
+              </div>
+            </div>
+
+            <!-- لیست کارت‌های پرسنل جهت تیک زدن -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-1.5 max-h-48 overflow-y-auto custom-scrollbar p-0.5">
+              <div *ngFor="let u of getFilteredPersonnelForRole()"
+                (click)="toggleRoleMember(u.id)"
+                class="p-2 rounded-xl border transition-all text-right shadow-sm cursor-pointer flex items-center justify-between gap-2 select-none group"
+                [ngClass]="isRoleMemberSelected(u.id) ? 'bg-emerald-50/90 border-emerald-500 ring-2 ring-emerald-400/80 shadow-sm' : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-emerald-300'">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <div class="w-6 h-6 rounded-lg flex items-center justify-center font-black text-[10px] text-white shadow-sm shrink-0 overflow-hidden" [style.background]="getPrimaryRole(u).color">
+                    <img *ngIf="u.avatar" [ngSrc]="u.avatar" width="24" height="24" class="w-full h-full object-cover" alt="" />
+                    <span *ngIf="!u.avatar">{{ getUserAvatarLetter(u) }}</span>
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p class="text-[11px] font-black truncate" [ngClass]="isRoleMemberSelected(u.id) ? 'text-emerald-950' : 'text-slate-800 group-hover:text-emerald-700'">
+                      {{ u.first_name }} {{ u.last_name }}
+                    </p>
+                    <p class="text-[10px] font-mono text-slate-400 truncate" dir="ltr">@{{ u.username }}</p>
+                  </div>
+                </div>
+
+                <!-- تیک انتخاب -->
+                <div class="w-4 h-4 rounded-md flex items-center justify-center text-[10px] transition-all shrink-0"
+                  [ngClass]="isRoleMemberSelected(u.id) ? 'bg-emerald-600 text-white' : 'border border-slate-300 bg-white text-transparent group-hover:border-emerald-400'">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" appIcon="check"></svg>
+                </div>
+              </div>
+
+              <!-- حالت نبود نتیجه -->
+              <div *ngIf="getFilteredPersonnelForRole().length === 0" class="col-span-full py-4 text-center text-xs text-slate-400">
+                هیچ کاربری با عبارت «{{ roleMemberSearchQuery }}» یافت نشد.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ۴. ماتریس تفکیکی دسترسی‌ها و مجوزها (Hero Element) -->
+        <div class="space-y-2.5">
+          <!-- نوار ابزار جستجو و انتخاب همه (تک‌خطی فشرده) -->
+          <div class="flex items-center justify-between gap-2.5">
+            <!-- فیلد جستجو -->
+            <div class="relative flex-1">
+              <input type="text" [(ngModel)]="permSearchQuery" (ngModelChange)="onPermSearchChange($event)" name="permSearchQuery" placeholder="جستجوی عنوان دسترسی یا کد فنی سیستمی..." class="w-full pr-8 pl-3 py-1.5 rounded-xl text-xs bg-slate-50 border border-slate-200 focus:border-indigo-400 focus:bg-white outline-none transition-all text-slate-800 shadow-sm">
+              <div class="absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.5" appIcon="search"></svg>
+              </div>
+            </div>
+
+            <!-- شمارنده مجوزهای فعال + دکمه انتخاب همه -->
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-[11px] font-black text-slate-700 whitespace-nowrap">
+                مجوزها: <span class="text-indigo-600 font-mono font-bold">{{ roleForm.permissions.length }}</span>
+              </span>
+              <button type="button" (click)="toggleAllPermissions()" class="text-[10px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2.5 py-1.5 rounded-xl font-bold transition-all active:scale-95 flex items-center gap-1 cursor-pointer shadow-sm">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check-square-2"></svg>
+                <span>انتخاب/لغو همه</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- تب‌های ۴ گانه تفکیک‌شده (انبارگردانی، حسابداری، سیستم، حساس) -->
+          <div class="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200">
+            <button *ngFor="let group of visiblePermissionGroups" type="button" (click)="switchPermTab(group.key)"
+              class="flex-1 py-1.5 px-2 text-[11px] font-bold rounded-lg transition-all whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer"
+              [ngClass]="activePermTab === group.key ? (group.is_sensitive_group ? 'bg-rose-600 text-white shadow-sm' : 'bg-white text-indigo-700 shadow-sm') : (group.is_sensitive_group ? 'text-rose-600 hover:bg-rose-50' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60')">
+              <span>{{group.title}}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded-full font-mono font-bold transition-all"
+                [ngClass]="activePermTab === group.key ? (group.is_sensitive_group ? 'bg-rose-700/80 text-white' : 'bg-indigo-50 text-indigo-700 border border-indigo-200') : (getGroupPermissionCount(group.key).selected > 0 ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-200 text-slate-500')">
+                {{ getGroupPermissionCount(group.key).selected }} / {{ getGroupPermissionCount(group.key).total }}
+              </span>
+            </button>
+          </div>
+
+          <!-- فهرست کارت‌های دسترسی با چیدمان ۳ ستونه و بسیار فشرده -->
+          <div class="space-y-2.5 pt-0.5">
+             <ng-container *ngFor="let group of filteredPermissionGroups">
+               <div *ngIf="activePermTab === group.key" class="bg-slate-50/70 p-3 rounded-xl border border-slate-200/90 fade-in space-y-2.5" [ngClass]="group.is_sensitive_group ? 'border-rose-200 bg-rose-50/20' : ''">
+                  <div class="flex items-center justify-between border-b border-slate-200/80 pb-2">
+                      <h5 class="text-xs font-black flex items-center gap-2" [ngClass]="group.is_sensitive_group ? 'text-rose-700' : 'text-indigo-700'">
+                        <span>{{group.title}} ({{group.items.length}} مورد)</span>
+                        <span *ngIf="group.is_sensitive_group" class="text-[10px] bg-rose-100 text-rose-800 px-2 py-0.5 rounded-full font-bold">بسیار حساس و پرریسک</span>
+                      </h5>
+                      <button *ngIf="!group.is_sensitive_group" type="button" (click)="toggleGroupPermissions(group.key)" class="text-[10px] bg-white hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 px-2 py-1 rounded-lg border border-slate-200 transition-all font-bold cursor-pointer shadow-sm">
+                        انتخاب / لغو این بخش
+                      </button>
+                      <span *ngIf="group.is_sensitive_group && isSuperuser()" class="text-[10px] text-amber-700 font-bold bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200 flex items-center gap-1">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="shield"></svg>
+                        تخصیص با تاییدیه امنیتی
+                      </span>
+                      <span *ngIf="group.is_sensitive_group && !isSuperuser()" class="text-[10px] text-rose-700 font-bold bg-rose-50 px-2 py-0.5 rounded-lg border border-rose-200 flex items-center gap-1">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="lock"></svg>
+                        منحصراً مدیر ارشد (Superuser)
+                      </span>
+                  </div>
+
+                  <!-- هشدار دسترسی‌های حساس -->
+                  <div *ngIf="group.is_sensitive_group && !isSuperuser()" class="p-2 bg-amber-50 border border-amber-200 rounded-lg text-[10.5px] text-amber-800 flex items-center gap-2">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="shrink-0" appIcon="alert-circle"></svg>
+                    <span>این دسترسی‌ها قفل هستند و صرفاً مدیر ارشد سیستم می‌تواند آنها را به نقش‌ها تخصیص دهد.</span>
+                  </div>
+
+                  <!-- چیپ‌های دسترسی تفکیکی در چیدمان ۳ ستونه با ارتفاع کم -->
+                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                      <label *ngFor="let perm of group.items"
+                        class="relative flex items-center justify-between p-2.5 rounded-xl border transition-all select-none group"
+                        [ngClass]="[
+                          roleForm.permissions.includes(perm.id)
+                            ? (perm.is_sensitive ? 'bg-rose-50/90 border-rose-400 ring-1 ring-rose-300 shadow-sm' : 'bg-indigo-50/70 border-indigo-400 ring-1 ring-indigo-300 shadow-sm')
+                            : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/80',
+                          (perm.is_sensitive && !isSuperuser()) ? 'opacity-50 cursor-not-allowed bg-slate-100' : 'cursor-pointer active:scale-[0.99]'
+                        ]"
+                        [title]="getPermissionTooltip(perm)">
+                        <div class="flex items-center gap-2 min-w-0 flex-1 pl-1">
+                          <div class="w-4 h-4 rounded-md flex items-center justify-center text-[10px] transition-all shrink-0"
+                            [ngClass]="roleForm.permissions.includes(perm.id) ? (perm.is_sensitive ? 'bg-rose-600 text-white' : 'bg-indigo-600 text-white') : 'border border-slate-300 bg-white text-transparent group-hover:border-indigo-400'">
+                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" appIcon="check"></svg>
+                          </div>
+                          <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1 flex-wrap">
+                              <svg *ngIf="perm.is_sensitive" appIcon="shield" class="w-3 h-3 text-rose-600 inline-block" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                              <span class="text-[11px] font-black truncate" [ngClass]="perm.is_sensitive ? 'text-rose-900' : (roleForm.permissions.includes(perm.id) ? 'text-indigo-950' : 'text-slate-800')">{{getShortPermissionName(perm)}}</span>
+                            </div>
+                            <span class="text-[10px] font-mono block truncate" [ngClass]="perm.is_sensitive ? 'text-rose-600' : 'text-slate-400'">{{perm.codename}}</span>
+                          </div>
+                        </div>
+                        <input type="checkbox" [checked]="roleForm.permissions.includes(perm.id)" [disabled]="perm.is_sensitive && !isSuperuser()" (change)="toggleRolePermission(perm, $event)" class="sr-only">
+                      </label>
+                  </div>
+               </div>
+             </ng-container>
+             <div *ngIf="filteredPermissionGroups.length === 0" class="p-6 text-center bg-slate-50/60 rounded-xl border border-dashed border-slate-200 text-xs text-slate-400 font-bold">
+               هیچ مجوزی مطابق با عبارت «{{ permSearchQuery }}» یافت نشد.
+             </div>
+          </div>
+        </div>
+        </fieldset>
+      </form>
+    </div>
+
+    <!-- Modal Footer (فشرده با ارتفاع کم) -->
+    <div class="px-5 py-2.5 bg-slate-50/90 backdrop-blur-md border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
+      <div class="text-[10.5px] text-slate-500 font-bold hidden sm:flex items-center gap-2">
+        <span>مجموع مجوزها: <span class="font-mono text-indigo-600 font-black">{{ roleForm.permissions.length }}</span></span>
+        <span>•</span>
+        <span>اعضای منتسب: <span class="font-mono text-emerald-600 font-black">{{ (roleForm.user_ids?.length || 0) }}</span> نفر</span>
+      </div>
+      <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+        <button type="button" (click)="requestCloseRoleModal()" class="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all cursor-pointer shadow-sm active:scale-95">انصراف</button>
+        <button (click)="saveRole()" class="px-5 py-2 rounded-xl text-xs font-black text-white shadow-md shadow-indigo-200 active:scale-95 transition-all flex items-center gap-2 cursor-pointer hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" style="background:linear-gradient(135deg,#4f46e5,#7c3aed)" [disabled]="isOffline" [attr.title]="isOffline ? offlineTitle : null">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
+            <span>{{editingRole ? 'بروزرسانی نقش' : 'ایجاد نقش با دسترسی‌ها'}}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Smart Delete Modal -->
+<app-smart-delete-modal
+  *ngIf="isDeleteModalOpen"
+  [title]="deleteType === 'user' ? 'حذف حساب کاربری' : 'حذف نقش سازمانی'"
+  [entityName]="deleteType === 'user' ? (entityToDelete?.first_name + ' ' + entityToDelete?.last_name) : (entityToDelete?.title || entityToDelete?.name)"
+  [deleteImpactUrl]="deleteImpactUrl"
+  [isSubmitting]="isDeleting"
+  [errorMessage]="deleteErrorMessage"
+  (hardDelete)="handleHardDelete()"
+  (cancel)="isDeleteModalOpen = false"
+></app-smart-delete-modal>
+
+<!-- User Modal -->
+<div *ngIf="isUserModalOpen" class="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 md:p-6" dir="rtl">
+  <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" (click)="requestCloseUserModal()"></div>
+  <div role="dialog" aria-modal="true" aria-labelledby="user-modal-title" class="bg-white rounded-3xl shadow-2xl w-full max-w-4xl overflow-hidden relative modal-enter flex flex-col max-h-[90vh] border border-slate-100 my-auto">
+    
+    <!-- Modal Header -->
+    <div class="px-6 py-4 border-b border-slate-200/80 bg-slate-50/90 backdrop-blur-md flex justify-between items-center shrink-0">
+      <div class="flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-700 text-white flex items-center justify-center font-black shadow-md shadow-indigo-200 shrink-0">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" appIcon="info"></svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 id="user-modal-title" class="text-base font-black text-slate-800 tracking-tight">
+              {{ editingUser ? 'ویرایش پرونده پرسنلی: ' + userForm.first_name + ' ' + userForm.last_name : 'ثبت مشخصات و دسترسی‌های کاربر جدید' }}
+            </h2>
+            <span *ngIf="!editingUser" class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200">حساب جدید</span>
+            <span *ngIf="editingUser" class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-50 text-amber-800 border border-amber-200">ویرایش پرونده</span>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-0.5">
+            {{ editingUser ? 'بروزرسانی مشخصات هویتی، سطوح دسترسی RBAC، کلمه عبور و پروژه‌ها' : 'تکمیل هویت فردی، شناسه ورود یکتا، نقش‌های سازمانی و پروژه‌های مجاز' }}
+          </p>
+        </div>
+      </div>
+      <button type="button" (click)="requestCloseUserModal()" class="text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-all min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl cursor-pointer" title="بستن پنجره" aria-label="بستن پنجره">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="x"></svg>
+      </button>
+    </div>
+    
+    <!-- فرم فقط‌خواندنی (۲.۹-ب): دلیلش درون پنجره دیده شود -->
+    <div *ngIf="userFormReadonly" role="status" data-user-readonly-note
+      class="px-6 py-2 bg-surface-muted border-b border-line text-[11px] font-bold text-fg-muted shrink-0">
+      {{ isOffline ? 'آفلاین هستید؛ تغییر و ذخیره پس از اتصال ممکن است.' : 'اجازهٔ ویرایش این کاربر را ندارید؛ فقط مشاهده.' }}
+    </div>
+
+    <!-- نوار تغییر کاربر باز (۲.۹): ویرایش ذخیره‌نشده بی‌صدا رونویسی نمی‌شود -->
+    <div *ngIf="editingUser && editingUserChanged" role="status" data-user-changed-banner
+      class="px-6 py-2 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <span class="text-[11px] font-bold text-amber-900">این کاربر تغییر کرده است</span>
+      <button type="button" (click)="reloadEditingUser()" [disabled]="isRefetchingEditingUser" data-user-reload
+        title="بارگذاری دوباره" aria-label="بارگذاری دوباره"
+        class="min-h-[40px] inline-flex items-center gap-1 px-3 text-[11px] font-black rounded-xl bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 disabled:opacity-60 cursor-pointer">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="refresh-cw" aria-hidden="true"></svg>
+        <span>بارگذاری دوباره</span>
+      </button>
+    </div>
+
+    <!-- Inner Tab Bar (نوار تب‌های چندگانه ارگونومیک) -->
+    <div class="px-6 py-2.5 bg-slate-50/90 border-b border-slate-200/90 flex items-center justify-between gap-2 overflow-x-auto custom-scrollbar shrink-0">
+      <app-tab-bar [tabs]="userModalTabs" [active]="userModalInnerTab" (activeChange)="setUserModalInnerTab($any($event))" mobile="icon" idPrefix="user-modal" class="w-full" />
+    </div>
+    
+    <!-- Modal Body -->
+    <div class="p-5 sm:p-6 flex-1 overflow-y-auto custom-scrollbar">
+      <form class="space-y-4 text-right" autocomplete="off" (submit)="$event.preventDefault()">
+        <!-- Fake fields to intercept aggressive browser credential autofill -->
+        <input type="text" name="fake_user_remembered" style="display:none" tabindex="-1" autocomplete="off">
+        <input type="password" name="fake_password_remembered" style="display:none" tabindex="-1" autocomplete="off">
+        <fieldset [disabled]="userFormReadonly" data-user-form-fieldset class="contents">
+        
+        <!-- تب ۱: اطلاعات هویتی، پرسنلی و تماس -->
+        <div *ngIf="userModalInnerTab === 'identity'" id="user-modal-panel-identity" role="tabpanel" aria-labelledby="user-modal-tab-identity" class="space-y-4 fade-in duration-200">
+          <!-- کارت الف: اطلاعات هویتی و پرسنلی -->
+          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-sm">
+                  <svg appIcon="user" class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                </span>
+                <div>
+                  <h3 class="text-xs font-black text-slate-800">اطلاعات هویتی و پرسنلی</h3>
+                  <p class="text-[10px] text-slate-400">مشخصات شناسنامه‌ای، تصویر رسمی و رده سازمانی</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <!-- آواتار و تصویر پرسنل -->
+              <div class="lg:col-span-3 flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 gap-2.5 text-center">
+                <div class="relative group">
+                  <div class="w-20 h-20 rounded-2xl overflow-hidden border-2 border-white shadow-md flex items-center justify-center text-3xl font-black text-white" [style.background]="'linear-gradient(135deg,#4f46e5,#7c3aed)'">
+                    <img *ngIf="userForm.avatar" [src]="userForm.avatar | serverUrl" class="w-full h-full object-cover" alt="avatar" />
+                    <span *ngIf="!userForm.avatar">{{getUserAvatarLetter(userForm)}}</span>
+                  </div>
+                  <button *ngIf="editingUser ? canEditUsers() : canAddUsers()" type="button" (click)="openAvatarModalForUser(editingUser || userForm)" class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-bold cursor-pointer gap-1 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [disabled]="isOffline" [attr.title]="isOffline ? offlineTitle : null">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="camera"></svg>
+                    تغییر
+                  </button>
+                </div>
+                <button *ngIf="editingUser ? canEditUsers() : canAddUsers()" type="button" (click)="openAvatarModalForUser(editingUser || userForm)" class="w-full py-1.5 px-2 text-[10px] font-bold text-indigo-700 bg-white hover:bg-indigo-50 border border-indigo-200 rounded-xl transition-all flex items-center justify-center gap-1 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [disabled]="isOffline" [attr.title]="isOffline ? offlineTitle : null">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" appIcon="camera"></svg>
+                  <span>مدیریت تصویر</span>
+                </button>
+                <span class="text-[10px] text-slate-400">فرمت PNG یا JPG</span>
+              </div>
+
+              <!-- فیلدهای نام، نام خانوادگی، کد ملی، شرکت و زون -->
+              <div class="lg:col-span-9 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <!-- شناسه ورود (منتقل‌شده از گام امنیت به بالای هویت) -->
+                <div class="md:col-span-2">
+                  <div class="flex items-center justify-between mb-1.5">
+                    <label for="user-username" class="block text-[11px] font-black text-slate-700">
+                      کد / نام کاربری (Personnel ID)
+                      <span class="text-rose-500 text-xs font-black">*</span>
+                    </label>
+                    <span *ngIf="isFieldValid('username')" class="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" appIcon="check"></svg>
+                      شناسه معتبر
+                    </span>
+                    <span *ngIf="editingUser" class="text-[10px] text-slate-400 font-medium">غیرقابل تغییر در ویرایش</span>
+                  </div>
+                  <div class="relative">
+                    <input type="text" [(ngModel)]="userForm.username" (input)="clearUserFormError('username')" name="personnel_username" id="user-username" autocomplete="new-password" placeholder="مثال: h.alishavandi یا 10054" class="w-full px-3.5 py-2.5 rounded-xl text-xs outline-none text-left font-mono font-bold text-indigo-800 transition-all" dir="ltr" [readonly]="editingUser != null" [class]="getFieldClass('username')" [attr.aria-invalid]="userFieldMessages['username'] ? 'true' : null" [attr.aria-describedby]="userFieldMessages['username'] ? 'user-field-error-username' : null">
+                    <div *ngIf="isFieldValid('username')" class="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-600 flex items-center">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
+                    </div>
+                    <div *ngIf="userFormErrors['username']" class="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-rose-500 flex items-center">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="alert-circle"></svg>
+                    </div>
+                  </div>
+                  <p *ngIf="userFieldMessages['username']" id="user-field-error-username" data-field-error="username" role="alert" class="text-[10px] font-bold text-rose-600 mt-1">{{ userFieldMessages['username'] }}</p>
+                  <p class="text-[10px] text-slate-400 mt-1 leading-normal">
+                    شناسه ورود یکتای پرسنل به سامانه (حداقل ۳ کاراکتر انگلیسی، اعداد، نقطه یا خط تیره).
+                  </p>
+                </div>
+
+                <!-- نام -->
+                <div>
+                  <div class="flex items-center justify-between mb-1.5">
+                    <label for="user-first-name" class="block text-[11px] font-black text-slate-700">
+                      نام (First Name)
+                      <span class="text-rose-500 text-xs font-black">*</span>
+                    </label>
+                    <span *ngIf="isFieldValid('first_name')" class="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" appIcon="check"></svg>
+                      معتبر
+                    </span>
+                  </div>
+                  <div class="relative">
+                    <input type="text" [(ngModel)]="userForm.first_name" (input)="clearUserFormError('first_name')" name="first_name" id="user-first-name" placeholder="مثال: حبیب" class="w-full px-3.5 py-2.5 rounded-xl text-xs outline-none transition-all" [class]="getFieldClass('first_name')" [attr.aria-invalid]="userFieldMessages['first_name'] ? 'true' : null" [attr.aria-describedby]="userFieldMessages['first_name'] ? 'user-field-error-first_name' : null">
+                    <div *ngIf="isFieldValid('first_name')" class="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-600 flex items-center">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
+                    </div>
+                    <div *ngIf="userFormErrors['first_name']" class="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-rose-500 flex items-center">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="alert-circle"></svg>
+                    </div>
+                  </div>
+                  <p *ngIf="userFieldMessages['first_name']" id="user-field-error-first_name" data-field-error="first_name" role="alert" class="text-[10px] font-bold text-rose-600 mt-1">{{ userFieldMessages['first_name'] }}</p>
+                </div>
+
+                <!-- نام خانوادگی -->
+                <div>
+                  <div class="flex items-center justify-between mb-1.5">
+                    <label for="user-last-name" class="block text-[11px] font-black text-slate-700">
+                      نام خانوادگی (Last Name)
+                      <span class="text-rose-500 text-xs font-black">*</span>
+                    </label>
+                    <span *ngIf="isFieldValid('last_name')" class="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" appIcon="check"></svg>
+                      معتبر
+                    </span>
+                  </div>
+                  <div class="relative">
+                    <input type="text" [(ngModel)]="userForm.last_name" (input)="clearUserFormError('last_name')" name="last_name" id="user-last-name" placeholder="مثال: عالیشوندی" class="w-full px-3.5 py-2.5 rounded-xl text-xs outline-none transition-all" [class]="getFieldClass('last_name')" [attr.aria-invalid]="userFieldMessages['last_name'] ? 'true' : null" [attr.aria-describedby]="userFieldMessages['last_name'] ? 'user-field-error-last_name' : null">
+                    <div *ngIf="isFieldValid('last_name')" class="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-600 flex items-center">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
+                    </div>
+                    <div *ngIf="userFormErrors['last_name']" class="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-rose-500 flex items-center">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="alert-circle"></svg>
+                    </div>
+                  </div>
+                  <p *ngIf="userFieldMessages['last_name']" id="user-field-error-last_name" data-field-error="last_name" role="alert" class="text-[10px] font-bold text-rose-600 mt-1">{{ userFieldMessages['last_name'] }}</p>
+                </div>
+
+                <!-- کد ملی -->
+                <div>
+                  <div class="flex items-center justify-between mb-1.5">
+                    <label for="user-national-code" class="block text-[11px] font-bold text-slate-600">کد ملی (National ID)</label>
+                    <span *ngIf="isFieldValid('national_code')" class="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" appIcon="check"></svg>
+                      تایید الگوریتم ۱۰ رقمی
+                    </span>
+                  </div>
+                  <div class="relative">
+                    <input type="text" [(ngModel)]="userForm.national_code" (input)="clearUserFormError('national_code')" name="national_code" id="user-national-code" placeholder="۱۰ رقم (مانند 2280000000)" class="w-full px-3.5 py-2.5 rounded-xl text-xs outline-none text-left font-mono transition-all" dir="ltr" [class]="getFieldClass('national_code')" [attr.aria-invalid]="userFieldMessages['national_code'] ? 'true' : null" [attr.aria-describedby]="userFieldMessages['national_code'] ? 'user-field-error-national_code' : null">
+                    <div *ngIf="isFieldValid('national_code')" class="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-600 flex items-center">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
+                    </div>
+                    <div *ngIf="userFormErrors['national_code']" class="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-rose-500 flex items-center">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="alert-circle"></svg>
+                    </div>
+                  </div>
+                  <p *ngIf="userFieldMessages['national_code']" id="user-field-error-national_code" data-field-error="national_code" role="alert" class="text-[10px] font-bold text-rose-600 mt-1">{{ userFieldMessages['national_code'] }}</p>
+                </div>
+
+                <!-- زون عملیاتی -->
+                <div>
+                  <label for="user-operational-zone" class="block text-[11px] font-bold text-slate-600 mb-1.5">منطقه / زون عملیاتی</label>
+                  <div class="relative">
+                    <input type="text" [(ngModel)]="userForm.operational_zone" (input)="clearUserFormError('operational_zone')" name="operational_zone" id="user-operational-zone" placeholder="مثال: منطقه ۱ - اهواز" class="w-full px-3.5 py-2.5 rounded-xl text-xs outline-none transition-all" [class]="getFieldClass('operational_zone')" [attr.aria-invalid]="userFieldMessages['operational_zone'] ? 'true' : null" [attr.aria-describedby]="userFieldMessages['operational_zone'] ? 'user-field-error-operational_zone' : null">
+                    <div *ngIf="isFieldValid('operational_zone')" class="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-600 flex items-center">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
+                    </div>
+                  </div>
+                  <p *ngIf="userFieldMessages['operational_zone']" id="user-field-error-operational_zone" data-field-error="operational_zone" role="alert" class="text-[10px] font-bold text-rose-600 mt-1">{{ userFieldMessages['operational_zone'] }}</p>
+                </div>
+
+                <!-- سرپرست مستقیم -->
+                <div>
+                  <label for="user-supervisor" class="block text-[11px] font-bold text-slate-600 mb-1.5">سرپرست مستقیم (Supervisor)</label>
+                  <select [(ngModel)]="userForm.supervisor" name="supervisor" id="user-supervisor" class="w-full px-3.5 py-2.5 rounded-xl text-xs outline-none cursor-pointer transition-all" [class]="getFieldClass('supervisor')" [attr.aria-invalid]="userFieldMessages['supervisor'] ? 'true' : null" [attr.aria-describedby]="userFieldMessages['supervisor'] ? 'user-field-error-supervisor' : null">
+                    <option [ngValue]="null">--- بدون سرپرست مستقیم ---</option>
+                    <option *ngFor="let s of getAvailableSupervisors()" [ngValue]="s.id">{{s.first_name}} {{s.last_name}} ({{s.username}})</option>
+                  </select>
+                  <p *ngIf="userFieldMessages['supervisor']" id="user-field-error-supervisor" data-field-error="supervisor" role="alert" class="text-[10px] font-bold text-rose-600 mt-1">{{ userFieldMessages['supervisor'] }}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- کارت ب: اطلاعات تماس و نشانی -->
+          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center font-bold text-sm">
+                  <svg appIcon="smartphone" class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                </span>
+                <div>
+                  <h3 class="text-xs font-black text-slate-800">اطلاعات تماس و نشانی</h3>
+                  <p class="text-[10px] text-slate-400">شماره‌های همراه، تماس اضطراری، گروه خونی و آدرس محل خدمت</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5">
+              <!-- تلفن همراه -->
+              <div class="md:col-span-1">
+                <div class="flex items-center justify-between mb-1.5">
+                  <label for="user-phone-number" class="block text-[11px] font-black text-slate-700">
+                    تلفن همراه
+                    <span class="text-rose-500 text-xs font-black">*</span>
+                  </label>
+                  <span *ngIf="isFieldValid('phone_number')" class="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" appIcon="check"></svg>
+                    معتبر
+                  </span>
+                </div>
+                <div class="relative">
+                  <input type="tel" [(ngModel)]="userForm.phone_number" (input)="clearUserFormError('phone_number')" name="phone_number" id="user-phone-number" placeholder="09123456789" class="w-full px-3.5 py-2.5 rounded-xl text-xs outline-none text-left font-mono transition-all" dir="ltr" [class]="getFieldClass('phone_number')" [attr.aria-invalid]="userFieldMessages['phone_number'] ? 'true' : null" [attr.aria-describedby]="userFieldMessages['phone_number'] ? 'user-field-error-phone_number' : null">
+                  <div *ngIf="isFieldValid('phone_number')" class="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-600 flex items-center">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
+                  </div>
+                  <div *ngIf="userFormErrors['phone_number']" class="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-rose-500 flex items-center">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="alert-circle"></svg>
+                  </div>
+                </div>
+                <p *ngIf="userFieldMessages['phone_number']" id="user-field-error-phone_number" data-field-error="phone_number" role="alert" class="text-[10px] font-bold text-rose-600 mt-1">{{ userFieldMessages['phone_number'] }}</p>
+              </div>
+
+              <!-- تماس اضطراری -->
+              <div class="md:col-span-1">
+                <label for="user-emergency-contact" class="block text-[11px] font-bold text-slate-600 mb-1.5">تماس اضطراری (Emergency)</label>
+                <div class="relative">
+                  <input type="tel" [(ngModel)]="userForm.emergency_contact" (input)="clearUserFormError('emergency_contact')" name="emergency_contact" id="user-emergency-contact" placeholder="09... / 021..." class="w-full px-3.5 py-2.5 rounded-xl text-xs outline-none text-left font-mono transition-all" dir="ltr" [class]="getFieldClass('emergency_contact')" [attr.aria-invalid]="userFieldMessages['emergency_contact'] ? 'true' : null" [attr.aria-describedby]="userFieldMessages['emergency_contact'] ? 'user-field-error-emergency_contact' : null">
+                  <div *ngIf="isFieldValid('emergency_contact')" class="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-600 flex items-center">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
+                  </div>
+                </div>
+                <p *ngIf="userFieldMessages['emergency_contact']" id="user-field-error-emergency_contact" data-field-error="emergency_contact" role="alert" class="text-[10px] font-bold text-rose-600 mt-1">{{ userFieldMessages['emergency_contact'] }}</p>
+              </div>
+
+              <!-- گروه خونی -->
+              <div class="md:col-span-1">
+                <label for="user-blood-type" class="block text-[11px] font-bold text-slate-600 mb-1.5">گروه خونی (Blood Type)</label>
+                <select [(ngModel)]="userForm.blood_type" name="blood_type" id="user-blood-type" class="w-full px-3.5 py-2.5 rounded-xl text-xs outline-none cursor-pointer transition-all" [class]="getFieldClass('blood_type')" [attr.aria-invalid]="userFieldMessages['blood_type'] ? 'true' : null" [attr.aria-describedby]="userFieldMessages['blood_type'] ? 'user-field-error-blood_type' : null">
+                  <option value="">--- نامشخص ---</option>
+                  <option value="O+">O+ (مثبت)</option>
+                  <option value="O-">O- (منفی)</option>
+                  <option value="A+">A+ (مثبت)</option>
+                  <option value="A-">A- (منفی)</option>
+                  <option value="B+">B+ (مثبت)</option>
+                  <option value="B-">B- (منفی)</option>
+                  <option value="AB+">AB+ (مثبت)</option>
+                  <option value="AB-">AB- (منفی)</option>
+                </select>
+                <p *ngIf="userFieldMessages['blood_type']" id="user-field-error-blood_type" data-field-error="blood_type" role="alert" class="text-[10px] font-bold text-rose-600 mt-1">{{ userFieldMessages['blood_type'] }}</p>
+              </div>
+
+              <!-- ایمیل -->
+              <div class="md:col-span-1">
+                <label for="user-email" class="block text-[11px] font-bold text-slate-600 mb-1.5">
+                  پست الکترونیک (Email)
+                  <span class="text-slate-400 font-normal text-[10px]">(اختیاری)</span>
+                </label>
+                <div class="relative">
+                  <input type="email" [(ngModel)]="userForm.email" (input)="clearUserFormError('email')" name="email" id="user-email" placeholder="user@company.com" class="w-full px-3.5 py-2.5 rounded-xl text-xs outline-none text-left font-mono transition-all" dir="ltr" [class]="getFieldClass('email')" [attr.aria-invalid]="userFieldMessages['email'] ? 'true' : null" [attr.aria-describedby]="userFieldMessages['email'] ? 'user-field-error-email' : null">
+                  <div *ngIf="isFieldValid('email')" class="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-600 flex items-center">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
+                  </div>
+                </div>
+                <p *ngIf="userFieldMessages['email']" id="user-field-error-email" data-field-error="email" role="alert" class="text-[10px] font-bold text-rose-600 mt-1">{{ userFieldMessages['email'] }}</p>
+              </div>
+
+              <!-- نشانی محل سکونت یا کارگاه -->
+              <div class="md:col-span-4">
+                <label for="user-address" class="block text-[11px] font-bold text-slate-600 mb-1.5">آدرس محل سکونت یا کارگاه / محل اسکان</label>
+                <div class="relative">
+                  <textarea [(ngModel)]="userForm.address" (input)="clearUserFormError('address')" name="address" id="user-address" rows="2" placeholder="آدرس دقیق و شماره پلاک محل خدمت یا سکونت پرسنل..." class="w-full px-3.5 py-2.5 rounded-xl text-xs outline-none transition-all" [class]="getFieldClass('address')" [attr.aria-invalid]="userFieldMessages['address'] ? 'true' : null" [attr.aria-describedby]="userFieldMessages['address'] ? 'user-field-error-address' : null"></textarea>
+                  <div *ngIf="isFieldValid('address')" class="absolute left-3 bottom-3 pointer-events-none text-emerald-600 flex items-center">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
+                  </div>
+                </div>
+                <p *ngIf="userFieldMessages['address']" id="user-field-error-address" data-field-error="address" role="alert" class="text-[10px] font-bold text-rose-600 mt-1">{{ userFieldMessages['address'] }}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- تب ۲: حساب کاربری و اطلاعات ورود -->
+        <div *ngIf="userModalInnerTab === 'security'" id="user-modal-panel-security" role="tabpanel" aria-labelledby="user-modal-tab-security" class="space-y-4 fade-in duration-200">
+          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center font-bold text-sm">
+                  <svg appIcon="key" class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                </span>
+                <div>
+                  <h3 class="text-xs font-black text-slate-800">حساب کاربری و اطلاعات ورود</h3>
+                  <p class="text-[10px] text-slate-400">شناسه ورود، کلمه عبور و کنترل دسترسی فعال</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <!-- ستون چپ: کلمه عبور -->
+              <div class="lg:col-span-7 space-y-3.5">
+                <!-- بازنشانی رمز کاربر دیگر (۲.۹): رمز کاربر دیگر با ویرایش فرستاده نمی‌شود -->
+                <div *ngIf="isEditingOtherUser" class="p-3.5 rounded-2xl bg-indigo-50/50 border border-indigo-100/90 space-y-2" data-reset-password-panel>
+                  <p class="text-[11px] font-black text-indigo-950">کلمه عبور</p>
+                  <p class="text-[10px] text-indigo-700/80 leading-normal">رمز این کاربر را فقط با بازنشانی می‌توانید عوض کنید؛ یک رمز یک‌بارمصرف ساخته می‌شود که کاربر در ورود اول باید عوض کند.</p>
+                  <button *ngIf="canEditUsers()" type="button" (click)="resetEditingUserPassword()" data-reset-password
+                    [attr.title]="isOffline ? offlineTitle : 'بازنشانی رمز'" aria-label="بازنشانی رمز"
+                    class="min-h-[40px] inline-flex items-center gap-1.5 px-3 text-[11px] font-black rounded-xl bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none" [disabled]="isOffline">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="key" aria-hidden="true"></svg>
+                    <span>بازنشانی رمز</span>
+                  </button>
+                </div>
+
+                <!-- کلمه عبور -->
+                <div *ngIf="!isEditingOtherUser" class="p-3.5 rounded-2xl bg-indigo-50/50 border border-indigo-100/90 space-y-2" data-password-field>
+                  <div class="flex items-center justify-between">
+                    <label for="user-password" class="block text-[11px] font-black text-indigo-950">
+                      {{ editingUser ? 'تغییر کلمه عبور (Password)' : 'کلمه عبور اولیه (Password)' }}
+                    </label>
+                    <button type="button" (click)="generateRandomPassword()" class="text-[10px] text-indigo-600 hover:text-indigo-800 font-black flex items-center gap-1 cursor-pointer bg-white px-2.5 py-1 rounded-lg border border-indigo-200/80 shadow-sm hover:shadow-sm transition-all" title="تولید رمز تصادفی و ایمن">
+                      <svg appIcon="zap" class="w-3.5 h-3.5" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                      <span>رمز تصادفی</span>
+                    </button>
+                  </div>
+                  <div class="relative">
+                    <input [type]="showPassword ? 'text' : 'password'" [(ngModel)]="userForm.password" (input)="clearUserFormError('password')" name="personnel_password" id="user-password" autocomplete="new-password" [placeholder]="editingUser ? 'در صورت عدم تغییر خالی بگذارید' : 'اختیاری'" class="w-full pr-10 pl-10 py-2 rounded-xl bg-white border border-indigo-200 text-xs font-mono outline-none text-left transition-all" dir="ltr" [class]="getFieldClass('password')" [attr.aria-invalid]="userFieldMessages['password'] ? 'true' : null" [attr.aria-describedby]="userFieldMessages['password'] ? 'user-field-error-password' : null">
+                    <button type="button" (click)="toggleShowPassword()" class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 p-1 rounded-md transition-colors cursor-pointer" [title]="showPassword ? 'مخفی‌سازی رمز' : 'نمایش رمز'">
+                      <svg *ngIf="!showPassword" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="eye-alt"></svg>
+                      <svg *ngIf="showPassword" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="eye-off"></svg>
+                    </button>
+                    <div *ngIf="isFieldValid('password')" class="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-600 flex items-center">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
+                    </div>
+                    <div *ngIf="userFormErrors['password']" class="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-rose-500 flex items-center">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="alert-circle"></svg>
+                    </div>
+                  </div>
+                  <p *ngIf="userFieldMessages['password']" id="user-field-error-password" data-field-error="password" role="alert" class="text-[10px] font-bold text-rose-600 mt-1">{{ userFieldMessages['password'] }}</p>
+                  <p class="text-[10px] text-indigo-700/80 font-medium leading-normal">
+                    {{ editingUser ? 'در صورت خالی ماندن، کلمه عبور قبلی حفظ می‌گردد.' : 'اگر خالی بماند، سرور یک رمز یک‌بارمصرف می‌سازد که پس از ذخیره نمایش داده می‌شود؛ در ورود اول باید عوض شود.' }}
+                  </p>
+                </div>
+              </div>
+
+              <!-- ستون راست: سوئیچ‌های وضعیت حساب و دسترسی مدیر ارشد -->
+              <div class="lg:col-span-5 flex flex-col gap-3">
+                <!-- وضعیت فعالیت -->
+                <div class="p-3.5 rounded-2xl border transition-all flex items-center justify-between" [ngClass]="userForm.is_active ? 'bg-emerald-50/40 border-emerald-200' : 'bg-slate-50 border-slate-200'">
+                  <div class="space-y-0.5">
+                    <div class="flex items-center gap-1.5">
+                      <span class="w-2 h-2 rounded-full" [ngClass]="userForm.is_active ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'"></span>
+                      <span class="text-xs font-black text-slate-800">وضعیت فعالیت (Active)</span>
+                    </div>
+                    <p class="text-[10px] text-slate-500">
+                      {{ userForm.is_active ? 'حساب فعال است و پرسنل امکان لاگین دارد' : 'حساب معلق است و ورود مسدود می‌باشد' }}
+                    </p>
+                  </div>
+                  <app-toggle-switch [checked]="userForm.is_active" (checkedChange)="userForm.is_active = $event" title="وضعیت حساب" />
+                </div>
+
+                <!-- دسترسی مدیر ارشد (برای سوپریوزرها) -->
+                <div *ngIf="auth.user()?.is_superuser" class="p-3.5 rounded-2xl border transition-all flex items-center justify-between" [ngClass]="userForm.is_superuser ? 'bg-purple-50/60 border-purple-200 shadow-sm' : 'bg-slate-50 border-slate-200'">
+                  <div class="space-y-0.5">
+                    <div class="flex items-center gap-1.5">
+                      <svg appIcon="shield" class="w-4 h-4 text-purple-700" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                      <span class="text-xs font-black text-purple-900">مدیر ارشد (Superuser)</span>
+                    </div>
+                    <p class="text-[10px] text-purple-700/80">
+                      {{ userForm.is_superuser ? 'دسترسی ۱۰۰٪ به تمام تنظیمات و ماژول‌ها' : 'دسترسی محدود به نقش‌ها و پروژه‌های تخصیصی' }}
+                    </p>
+                  </div>
+                  <app-toggle-switch [checked]="userForm.is_superuser" (checkedChange)="userForm.is_superuser = $event" title="مدیر ارشد" />
+                </div>
+
+                <app-user-chat-policy *ngIf="editingUser?.id && !editingUser.is_superuser && editingUser.id !== auth.user()?.id" [userId]="editingUser.id" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- تب ۳: تخصیص نقش‌های سازمانی -->
+        <div *ngIf="userModalInnerTab === 'roles'" id="user-modal-panel-roles" role="tabpanel" aria-labelledby="user-modal-tab-roles" class="space-y-4 fade-in duration-200">
+          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 space-y-3.5">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-sm">
+                  <svg appIcon="shield" class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                </span>
+                <div>
+                  <h3 class="text-xs font-black text-slate-800">تخصیص نقش‌های سازمانی (Roles)</h3>
+                  <p class="text-[10px] text-slate-400">سطوح دسترسی، گروه‌های RBAC و اختیارات کاری پرسنل</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-[10px] text-slate-500 font-medium">مجموع نقش‌های انتخابی:</span>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-black bg-indigo-50 text-indigo-700 border border-indigo-200">{{userForm.groups.length}}</span>
+              </div>
+            </div>
+
+            <!-- نشانگر خودکار و هوشمند سامانه‌های مجاز کاربر (Computed Scope Badge Indicator) -->
+            <div class="p-3 rounded-2xl bg-gradient-to-r from-slate-50 via-indigo-50/30 to-slate-50 border border-slate-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-all">
+              <div class="flex items-center gap-2.5">
+                <span class="w-7 h-7 rounded-xl bg-white border border-slate-200 text-indigo-600 flex items-center justify-center text-xs shadow-sm">
+                  <svg appIcon="info" class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                </span>
+                <div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-xs font-black text-slate-800">سامانه‌های مجاز کاربر:</span>
+                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-200/70 text-slate-600 font-mono">نشانگر خودکار</span>
+                  </div>
+                  <p class="text-[10px] text-slate-400">سامانه‌های فعال به طور هوشمند بر اساس نقش‌های انتخابی تعیین می‌شوند</p>
+                </div>
+              </div>
+
+              <!-- بج‌های سامانه‌های فعال -->
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <ng-container *ngIf="!currentFormAuthorizedSystems.isEmpty">
+                  <span *ngFor="let b of currentFormAuthorizedSystems.badges" 
+                        [class]="b.bgClass + ' ' + b.textClass + ' ' + b.borderClass"
+                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] border shadow-sm transition-all fade-in zoom-in-95">
+                    <span class="text-xs">{{ b.icon }}</span>
+                    <span>{{ b.label }}</span>
+                  </span>
+                </ng-container>
+
+                <span *ngIf="currentFormAuthorizedSystems.isEmpty" 
+                      class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                  <svg appIcon="alert-triangle" class="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                  <span>فاقد دسترسی به سامانه‌ها (هنوز نقشی انتخاب نشده)</span>
+                </span>
+              </div>
+            </div>
+
+            <!-- تب‌های تفکیک‌شده قلمرو نقش‌ها -->
+            <div class="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-xl border border-slate-200">
+              <button *ngFor="let sc of roleScopes" type="button" (click)="userRoleModalTab = sc.key"
+                [ngClass]="roleScopeTabClass(sc.tone, userRoleModalTab === sc.key)"
+                class="flex-1 py-1.5 px-2.5 rounded-lg text-[11px] flex items-center justify-center gap-1.5 transition-all cursor-pointer">
+                <span>{{ sc.tabLabelFa }}</span>
+                <span *ngIf="getSelectedRolesCountForScope(sc.key) > 0" [class]="roleScopeCountClass(sc.tone)">
+                  {{getSelectedRolesCountForScope(sc.key)}}
+                </span>
+              </button>
+
+              <button type="button" (click)="userRoleModalTab = 'global'"
+                [ngClass]="userRoleModalTab === 'global' ? 'bg-white text-purple-700 shadow-sm font-black' : 'text-slate-500 hover:text-slate-800'"
+                class="flex-1 py-1.5 px-2.5 rounded-lg text-[11px] flex items-center justify-center gap-1.5 transition-all cursor-pointer">
+                <span class="flex items-center gap-1">
+                  <svg appIcon="zap" class="w-3.5 h-3.5" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                  <span>سراسری / ادمین</span>
+                </span>
+                <span *ngIf="getSelectedRolesCountForScope('global') > 0" class="px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-black border border-purple-200">
+                  {{getSelectedRolesCountForScope('global')}}
+                </span>
+              </button>
+
+              <button type="button" (click)="userRoleModalTab = 'all'"
+                [ngClass]="userRoleModalTab === 'all' ? 'bg-white text-slate-800 shadow-sm font-black' : 'text-slate-500 hover:text-slate-800'"
+                class="py-1.5 px-3 rounded-lg text-[11px] flex items-center justify-center transition-all cursor-pointer">
+                <span>همه</span>
+              </button>
+            </div>
+
+            <!-- پیام خطای اعتبارسنجی سرور برای فیلد گروه‌ها / نقش‌ها (۲.۹-ج) -->
+            <p *ngIf="userFieldMessages['groups']" id="user-field-error-groups" data-field-error="groups" role="alert" class="text-[10px] font-bold text-rose-600 mt-2">{{ userFieldMessages['groups'] }}</p>
+
+            <!-- لیست نقش‌ها متناسب با تب فعال -->
+            <div role="group" aria-label="نقش‌های کاربر" [attr.aria-describedby]="userFieldMessages['groups'] ? 'user-field-error-groups' : null" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 bg-slate-50/70 p-3 rounded-2xl border border-slate-200 max-h-56 overflow-y-auto custom-scrollbar">
+              <label *ngFor="let r of getFilteredRolesForModal(userRoleModalTab)"
+                class="flex items-center justify-between p-2.5 rounded-xl transition-all border cursor-pointer select-none group"
+                [ngClass]="userForm.groups.includes(r.id) ? 'bg-indigo-50/90 border-indigo-400 shadow-sm' : 'bg-white border-slate-200 hover:border-indigo-200 hover:bg-slate-50/80'">
+                <div class="flex items-center gap-2.5 overflow-hidden">
+                  <input type="checkbox" [checked]="userForm.groups.includes(r.id)" (change)="toggleUserRoleCheckbox(r.id, $event)" class="rounded text-indigo-600 focus:ring-0 cursor-pointer">
+                  <span class="text-xs text-slate-800 font-bold truncate" [title]="r.title || r.name">{{getRoleTitleForForm(r)}}</span>
+                </div>
+                <span class="text-[10px] px-2 py-0.5 rounded-md shrink-0 font-bold"
+                  [ngClass]="roleScopeBadgeClass(getRoleAppScope(r))">
+                  {{ roleScopeFor(getRoleAppScope(r))?.tinyLabelFa ?? 'سراسری' }}
+                </span>
+              </label>
+
+              <div *ngIf="getFilteredRolesForModal(userRoleModalTab).length === 0" class="col-span-full py-6 text-center text-slate-400 text-xs font-bold">
+                نقشی در این قلمرو سازمانی تعریف نشده است.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- تب ۵: مجوزهای کاربر (طرح ۲.۲، ت۴ و ت۱۰) -->
+        <div *ngIf="userModalInnerTab === 'permissions' && editingUser?.id" id="user-modal-panel-permissions" role="tabpanel" aria-labelledby="user-modal-tab-permissions" class="fade-in duration-200">
+          <app-user-permissions-tab [userId]="editingUser.id" [companies]="availableCompanies" [canAssign]="canEditUsers()" (goToAssignments)="openUserAssignments($event)" />
+        </div>
+
+        <!-- تب ۶: جانشین موقت کاربر (طرح ۲.۳) -->
+        <div *ngIf="userModalInnerTab === 'substitute' && editingUser?.id" id="user-modal-panel-substitute" role="tabpanel" aria-labelledby="user-modal-tab-substitute" class="fade-in duration-200">
+          <app-workflow-substitutes [principalId]="editingUser.id" />
+        </div>
+
+        <!-- تب ۴: شرکت‌ها و انبارهای مجاز -->
+        <div *ngIf="userModalInnerTab === 'warehouses'" id="user-modal-panel-warehouses" role="tabpanel" aria-labelledby="user-modal-tab-warehouses" class="space-y-4 fade-in duration-200">
+          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 space-y-4">
+            <!-- سربرگ تب -->
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-sm">
+                  <svg appIcon="building" class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                </span>
+                <div>
+                  <h3 class="text-xs font-black text-slate-800">{{ scopeLabels.allowedTitle }}</h3>
+                  <p class="text-[10px] text-slate-400">ابتدا شرکت‌های کاری را انتخاب کرده و سپس {{ scopeLabels.pluralAttributive }} متناظر آنها را مشخص فرمایید</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  {{ userForm.company_ids?.length || 0 }} شرکت
+                </span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  {{ userForm.assigned_warehouses?.length || 0 }} {{ scopeLabels.singular }}
+                </span>
+              </div>
+            </div>
+
+            <!-- بخش ۱: انتخاب شرکت‌های مجاز کاربر (Multi-Company) -->
+            <div class="bg-slate-50/90 rounded-2xl p-3.5 border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="w-6 h-6 rounded-lg bg-indigo-100/80 text-indigo-800 flex items-center justify-center font-bold text-xs">۱</span>
+                  <label class="block text-xs font-black text-slate-800">انتخاب شرکت‌های کاری مجاز (شرکت اصلی / پیش‌فرض را نیز تعیین کنید)</label>
+                </div>
+                <span *ngIf="userForm.company_ids?.length > 0" class="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 inline-flex items-center gap-1">
+                  <svg appIcon="check" class="w-3 h-3 text-emerald-600" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                  <span>لیست {{ scopeLabels.plural }} بر این اساس فیلتر شده است</span>
+                </span>
+              </div>
+              <p class="text-[11px] text-slate-500 leading-relaxed">تیک شرکت فقط کاربر را با شرکت پیوند می‌دهد تا قابل انتساب شود؛ عضویت از انتساب {{ scopeLabels.singular }} یا بخش می‌آید و مجوز حوزه‌های اطلاعات شرکت در تب «دسترسی» استودیوی شرکت داده می‌شود.</p>
+
+              <!-- پیام خطای اعتبارسنجی سرور برای شرکت‌ها (۲.۹-ج) -->
+              <p *ngIf="userFieldMessages['company_ids']" id="user-field-error-company_ids" data-field-error="company_ids" role="alert" class="text-[10px] font-bold text-rose-600 mt-2">{{ userFieldMessages['company_ids'] }}</p>
+
+              <!-- گرید شرکت‌ها -->
+              <div *ngIf="availableCompanies && availableCompanies.length > 0" role="group" aria-label="شرکت‌های مجاز کاربر" [attr.aria-describedby]="userFieldMessages['company_ids'] ? 'user-field-error-company_ids' : null" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+                <div *ngFor="let comp of availableCompanies"
+                  (click)="toggleUserCompany(comp.id)"
+                  [ngClass]="userForm.company_ids?.includes(comp.id) ? 'bg-indigo-50/90 border-indigo-400 shadow-sm ring-1 ring-indigo-200' : 'bg-white border-slate-200 hover:bg-slate-50 hover:border-slate-300'"
+                  class="flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer select-none">
+                  
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <input type="checkbox"
+                      [checked]="userForm.company_ids?.includes(comp.id)"
+                      (click)="$event.stopPropagation()"
+                      (change)="toggleUserCompany(comp.id)"
+                      class="rounded text-indigo-600 focus:ring-0 cursor-pointer">
+                    <div class="truncate">
+                      <div class="flex items-center gap-1.5">
+                        <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
+                          {{ comp.code }}
+                        </span>
+                        <span class="text-xs font-black text-slate-800 truncate" [title]="comp.name">
+                          {{ comp.name }}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-1.5 shrink-0" (click)="$event.stopPropagation()">
+                    <!-- دکمه شرکت پیش‌فرض -->
+                    <button type="button"
+                      *ngIf="userForm.company_ids?.includes(comp.id)"
+                      (click)="setDefaultCompany(comp.id, $event)"
+                      [title]="userForm.default_company_id === comp.id ? 'شرکت پیش‌فرض فعال' : 'تنظیم به عنوان شرکت پیش‌فرض'"
+                      [ngClass]="userForm.default_company_id === comp.id ? 'bg-emerald-600 text-white shadow-sm font-black' : 'bg-slate-100 hover:bg-emerald-50 text-slate-500 hover:text-emerald-700 font-bold'"
+                      class="px-2 py-0.5 rounded-lg text-[10px] transition-all cursor-pointer flex items-center gap-1">
+                      <span *ngIf="userForm.default_company_id === comp.id" class="flex items-center gap-1">
+                        <svg appIcon="star" class="w-3 h-3 fill-current" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                        <span>اصلی</span>
+                      </span>
+                      <span *ngIf="userForm.default_company_id !== comp.id" class="flex items-center gap-1">
+                        <svg appIcon="star" class="w-3 h-3" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                        <span>پیش‌فرض</span>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div *ngIf="!availableCompanies || availableCompanies.length === 0" class="py-3 text-center text-xs text-slate-400 font-medium">
+                در حال بارگذاری لیست شرکت‌ها...
+              </div>
+            </div>
+
+            <!-- بخش ۲: انتخاب انبارهای متناظر با شرکت‌های انتخابی -->
+            <div class="space-y-2 pt-1" role="group" [attr.aria-label]="scopeLabels.assignTitle" [attr.aria-describedby]="userFieldMessages['assigned_warehouses'] ? 'user-field-error-assigned_warehouses' : null">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="w-6 h-6 rounded-lg bg-emerald-100/80 text-emerald-800 flex items-center justify-center font-bold text-xs">۲</span>
+                  <label class="block text-xs font-black text-slate-800">{{ scopeLabels.assignTitle }}</label>
+                </div>
+                <div class="flex items-center gap-2" *ngIf="userForm.company_ids?.length > 0 && modalWarehouses.length > 0">
+                  <button type="button" (click)="selectAllModalWarehouses()" class="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded-lg border border-indigo-200 transition-all cursor-pointer">
+                    انتخاب همه {{ scopeLabels.plural }}
+                  </button>
+                  <button type="button" (click)="clearAllModalWarehouses()" class="text-[10px] font-bold text-slate-500 hover:text-slate-700 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-lg border border-slate-200 transition-all cursor-pointer">
+                    لغو همه
+                  </button>
+                </div>
+              </div>
+
+              <!-- هشدار در صورت عدم انتخاب شرکت -->
+              <div *ngIf="!userForm.company_ids || userForm.company_ids.length === 0" 
+                   class="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-xs flex items-center gap-2.5">
+                <svg appIcon="alert-triangle" class="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                <span>برای مشاهده و تخصیص {{ scopeLabels.plural }}، لطفاً ابتدا حداقل یک شرکت را در کادر بالا علامت بزنید. {{ scopeLabels.plural }} بلافاصله نمایش داده خواهند شد.</span>
+              </div>
+
+              <!-- پیام خطای اعتبارسنجی سرور برای انبارها (۲.۹-ج) -->
+              <p *ngIf="userFieldMessages['assigned_warehouses']" id="user-field-error-assigned_warehouses" data-field-error="assigned_warehouses" role="alert" class="text-[10px] font-bold text-rose-600 mt-2">{{ userFieldMessages['assigned_warehouses'] }}</p>
+
+              <!-- لودینگ بارگذاری انبارها -->
+              <div *ngIf="isLoadingModalWarehouses" class="py-6 text-center text-xs text-indigo-700 font-bold flex items-center justify-center gap-2 bg-indigo-50/50 rounded-2xl border border-indigo-100">
+                <svg appIcon="refresh-cw" class="w-4 h-4 animate-spin text-indigo-600 shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none"></svg>
+                <span>در حال به‌روزرسانی آنی لیست {{ scopeLabels.plural }} متناسب با شرکت‌های انتخابی...</span>
+              </div>
+
+              <!-- گرید انبارها متناسب با شرکت‌های انتخابی -->
+              <div *ngIf="!isLoadingModalWarehouses && modalWarehouses && modalWarehouses.length > 0" 
+                   class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 bg-slate-50/70 p-3 rounded-2xl border border-slate-200 max-h-56 overflow-y-auto custom-scrollbar">
+                <label *ngFor="let p of modalWarehouses" 
+                  class="flex items-center gap-2.5 p-2 rounded-xl transition-all border cursor-pointer select-none"
+                  [ngClass]="isWarehouseAssigned(p.id) ? 'bg-indigo-50/90 border-indigo-400 shadow-sm' : 'bg-white border-slate-200 hover:border-indigo-200 hover:bg-slate-50'">
+                  <input type="checkbox" [checked]="isWarehouseAssigned(p.id)" (change)="toggleUserProjCheckbox(p.id, $event)" class="rounded text-indigo-600 focus:ring-0 cursor-pointer">
+                  <div class="min-w-0 flex-1 truncate">
+                    <span class="text-xs text-slate-800 font-bold truncate block" [title]="p.name">{{p.name}}</span>
+                    <span *ngIf="p.company_name" class="text-[10px] text-slate-400 font-semibold truncate block">
+                      {{ p.company_name }}
+                    </span>
+                  </div>
+                </label>
+              </div>
+
+              <div *ngIf="!isLoadingModalWarehouses && userForm.company_ids?.length > 0 && modalWarehouses.length === 0" 
+                   class="col-span-full py-6 text-center text-slate-400 text-xs font-bold bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                {{ scopeLabels.emptyText }}
+              </div>
+            </div>
+          </div>
+
+          <!-- بخش تاریخچه و فراداده سیستمی -->
+          <div *ngIf="userForm.date_joined || userForm.last_login" class="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-3.5 flex justify-between items-center text-xs">
+            <div class="flex items-center gap-2">
+              <span class="text-slate-400 font-bold">تاریخ ثبت در سامانه:</span>
+              <span class="font-mono font-bold text-slate-700">{{formatDate(userForm.date_joined)}}</span>
+            </div>
+            <div class="flex items-center gap-2 text-left" dir="ltr">
+              <span class="text-slate-400 font-bold">:آخرین لاگین</span>
+              <span class="font-mono font-bold text-slate-700">{{userForm.last_login ? formatDate(userForm.last_login) : '---'}}</span>
+            </div>
+          </div>
+        </div>
+
+        </fieldset>
+      </form>
+    </div>
+
+    <!-- Modal Sticky Footer -->
+    <div class="px-6 py-4 bg-slate-50/95 backdrop-blur-md border-t border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0 rounded-b-3xl">
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <span class="text-[11px] text-slate-500 font-medium">فیلدهای الزامی:</span>
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded-lg border transition-all" [ngClass]="isFieldValid('first_name') ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-slate-100 text-slate-600 border-slate-200'">نام</span>
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded-lg border transition-all" [ngClass]="isFieldValid('last_name') ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-slate-100 text-slate-600 border-slate-200'">نام خانوادگی</span>
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded-lg border transition-all" [ngClass]="isFieldValid('username') ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-slate-100 text-slate-600 border-slate-200'">نام کاربری</span>
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded-lg border transition-all" [ngClass]="isFieldValid('phone_number') ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-slate-100 text-slate-600 border-slate-200'">تلفن همراه</span>
+      </div>
+
+      <div class="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+        <button type="button" (click)="requestCloseUserModal()" [disabled]="isSavingUser" class="px-5 py-2.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition-all cursor-pointer shadow-sm active:scale-95 disabled:opacity-50">
+          انصراف
+        </button>
+        <button *ngIf="editingUser ? canEditUsers() : canAddUsers()" (click)="saveUser()" [disabled]="isSavingUser || isOffline" class="px-6 py-2.5 rounded-xl text-xs font-black text-white shadow-md shadow-indigo-200 active:scale-95 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-60 disabled:pointer-events-none" style="background:linear-gradient(135deg,#4f46e5,#7c3aed)" [attr.title]="isOffline ? offlineTitle : null">
+          <span *ngIf="isSavingUser" class="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full"></span>
+          <svg *ngIf="!isSavingUser" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
+          <span>{{ isSavingUser ? 'در حال ثبت...' : (editingUser ? 'ذخیره و بروزرسانی پرونده' : 'ایجاد حساب کاربری') }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Excel Import Modal -->
+<app-excel-import-modal
+  *ngIf="isExcelModalOpen"
+  [title]="excelModalTitle"
+  [templateDownloadFn]="excelTemplateFn"
+  [importFn]="excelImportFn"
+  (closed)="closeExcelModal()"
+  (imported)="onExcelImported($event)"
+></app-excel-import-modal>
+
+<!-- Avatar Cropper Modal for User Management -->
+<app-avatar-cropper-modal
+  *ngIf="isAvatarCropperOpen"
+  [title]="'مدیریت تصویر: ' + (targetUserForAvatar?.first_name ? (targetUserForAvatar.first_name + ' ' + targetUserForAvatar.last_name) : (userForm.first_name ? userForm.first_name + ' ' + userForm.last_name : 'کاربر'))"
+  [currentAvatarUrl]="targetUserForAvatar?.avatar || userForm.avatar || null"
+  [isSaving]="isSavingUserAvatar"
+  [initialAspectRatio]="'1:1'"
+  (closed)="isAvatarCropperOpen = false"
+  (saved)="onSaveUserAvatar($event)"
+  (removed)="onRemoveUserAvatar()"
+></app-avatar-cropper-modal>
+
+<!-- Sensitive Permission Security Warning Modal -->
+<div *ngIf="isSensitiveWarningModalOpen" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4 fade-in" dir="rtl">
+  <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-rose-200 overflow-hidden transform transition-all scale-100 fade-in zoom-in-95">
+    
+    <!-- Header with Shield Icon -->
+    <div class="p-6 bg-gradient-to-r from-rose-500 to-rose-700 text-white flex items-center gap-4">
+      <div class="p-3 bg-white/20 rounded-2xl backdrop-blur-md text-white shadow-inner flex items-center justify-center">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="shield-alert"></svg>
+      </div>
+      <div>
+        <h4 class="font-black text-base">هشدار امنیتی: اعطای دسترسی حساس و بحرانی</h4>
+        <p class="text-xs text-rose-100 mt-0.5">اقدام نیازمند تاییدیه صریح مدیر ارشد سامانه</p>
+      </div>
+    </div>
+
+    <!-- Body -->
+    <div class="p-6 space-y-4">
+      <div class="bg-rose-50 border border-rose-200 rounded-2xl p-4">
+        <div class="text-xs text-rose-900 font-bold mb-1">دسترسی انتخابی:</div>
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-black text-rose-700">{{pendingSensitivePerm?.name}}</span>
+          <span class="text-[10px] font-mono bg-rose-200/70 text-rose-900 px-2 py-0.5 rounded-md font-bold">({{pendingSensitivePerm?.codename}})</span>
+        </div>
+      </div>
+
+      <div class="text-xs text-slate-600 leading-relaxed space-y-2 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+        <div class="flex items-start gap-2">
+          <span class="text-rose-500 font-black text-sm leading-none">•</span>
+          <p class="font-medium text-[11px] text-slate-700">
+            این دسترسی دارای <strong class="text-rose-600 font-black">بالاترین سطح ریسک عملیاتی و سیستمی</strong> است (مانند بازگردانی اطلاعات، حذف و احیای رکوردهای {{ scopeLabels.sensitiveRecords }} یا دستکاری اطلاعات کلان).
+          </p>
+        </div>
+        <div class="flex items-start gap-2">
+          <span class="text-rose-500 font-black text-sm leading-none">•</span>
+          <p class="font-medium text-[11px] text-slate-700">
+            با اعطای این دسترسی، کلیه کاربران و پرسنلی که این نقش به آنها انتساب داده شود، امکان اجرای عملیات حساس مذکور را خواهند داشت.
+          </p>
+        </div>
+      </div>
+
+      <div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-3 font-bold flex items-center gap-2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle"></svg>
+        <span>آیا از اعطای این دسترسی حساس به این نقش سازمانی اطمینان کامل دارید؟</span>
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="p-5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-3">
+      <button (click)="cancelSensitivePermission()" type="button" class="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 transition-all cursor-pointer">
+        انصراف و لغو
+      </button>
+      <button (click)="confirmSensitivePermission()" type="button" class="px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-md hover:shadow-lg active:scale-95 transition-all flex items-center gap-2 cursor-pointer">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
+        بله، دسترسی حساس اعطا شود
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- رمز یک‌بارمصرف (۲.۹): فقط یک بار نمایش داده می‌شود -->
+@if (oneTimePasswords) {
+  <div class="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" data-otp-panel>
+    <div role="dialog" aria-modal="true" aria-labelledby="otp-title" class="w-full max-w-md bg-surface rounded-3xl border border-line shadow-2xl modal-enter p-4 space-y-3" dir="rtl">
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="otp-title" class="text-sm font-black text-fg flex items-center gap-1.5">
+          <svg appIcon="key" class="w-4 h-4 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+          <span>رمز یک‌بارمصرف</span>
+        </h3>
+        <button type="button" (click)="closeOneTimePasswords()" title="بستن" aria-label="بستن"
+          class="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-fg-muted hover:bg-surface-muted cursor-pointer">
+          <svg appIcon="x" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        </button>
+      </div>
+      <p class="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2">در ورود اول باید عوض شود. این رمز دوباره نمایش داده نمی‌شود؛ همین حالا آن را به کاربر برسانید.</p>
+      <ul class="space-y-1.5 max-h-72 overflow-y-auto">
+        @for (r of oneTimePasswords; track $index) {
+          <li class="flex items-center justify-between gap-2 p-2 rounded-xl border border-line bg-surface-muted" data-otp-row>
+            <div class="min-w-0 flex flex-col">
+              @if (r.username) { <span class="text-[10px] text-fg-muted truncate" dir="ltr">{{ r.username }}</span> }
+              <span class="text-sm font-black font-mono text-fg select-all" dir="ltr" data-otp-value>{{ r.password }}</span>
+            </div>
+            <button type="button" (click)="copyOneTimePasswords(r)" title="کپی رمز" aria-label="کپی رمز"
+              class="shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-indigo-700 hover:bg-indigo-50 cursor-pointer">
+              <svg appIcon="copy" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            </button>
+          </li>
+        }
+      </ul>
+      <div class="flex justify-end gap-2">
+        @if (oneTimePasswords.length > 1) {
+          <button type="button" (click)="copyOneTimePasswords()" data-otp-copy-all
+            class="min-h-[40px] inline-flex items-center gap-1 px-3 text-[11px] font-black rounded-xl border border-line text-fg hover:bg-surface-muted cursor-pointer">
+            <svg appIcon="copy" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            <span>کپی همه</span>
+          </button>
+        }
+        <button #otpClose type="button" (click)="closeOneTimePasswords()" class="min-h-[40px] px-4 text-[11px] font-black rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">متوجه شدم</button>
+      </div>
+    </div>
+  </div>
+}
+
+<app-export-dialog
+  [isOpen]="isExportDialogOpen"
+  [title]="exportDialogTitle"
+  [exportColumns]="exportColumns"
+  [visibleColumnKeys]="visibleExportColumnKeys"
+  [selectedCount]="selectedUserIds.size"
+  [hasFilters]="hasActiveUserFilter"
+  [isExporting]="isExportingExcel"
+  (closed)="isExportDialogOpen = false"
+  (exportRequested)="onExportRequested($event)">
+</app-export-dialog>

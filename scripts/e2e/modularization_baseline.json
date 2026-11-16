@@ -1,0 +1,28 @@
+{
+  "_readme": "snapshot مبنای نقض‌های مرزبندی ماژولی (نگهبان ۲۹، فاز ۰). هیچ شمارنده‌ای مجاز به افزایش نیست. برای ثبت پیشرفت: python scripts/e2e/guardian_modularization.py --update-baseline",
+  "counters": {
+    "unique_direct_violations": 0,
+    "production_violations": 0,
+    "non_production_violations": 0,
+    "composition_root_hardcoded_lines": 0,
+    "core_module_app_refs": 0,
+    "core_module_literals": 65,
+    "contract:c1-layering": 0,
+    "contract:c2-accounting-independent-of-warehouse": 0,
+    "contract:c2-warehouse-independent-of-accounting": 0,
+    "contract:c3-core-purity": 0
+  },
+  "lint_imports": {
+    "kept": 4,
+    "broken": 0
+  },
+  "composition_root": {
+    "config/settings.py": [],
+    "config/urls.py": [],
+    "config/asgi.py": []
+  },
+  "violations": {
+    "production": [],
+    "non_production": []
+  }
+}

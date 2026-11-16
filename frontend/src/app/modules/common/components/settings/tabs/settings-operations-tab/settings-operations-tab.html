@@ -1,0 +1,292 @@
+      <div  class="space-y-6 fade-in">
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="bg-slate-50 border-b border-slate-100 p-5">
+            <h4 class="font-black text-slate-800 text-[13px] flex items-center gap-2">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.5" appIcon="shield"></svg>
+              قوانین عملیاتی و انبارگردانی فیزیکی
+            </h4>
+          </div>
+          <div class="p-6 space-y-6">
+            
+            <div class="flex items-center justify-between p-5 bg-white rounded-2xl border border-slate-200 hover:border-indigo-300 transition-colors shadow-sm cursor-pointer" (click)="settings.require_supervisor_approval = !settings.require_supervisor_approval">
+              <div class="pl-4">
+                <h5 class="text-[13px] font-black text-slate-800">تایید اجباری سرپرست</h5>
+                <p class="text-[11px] text-slate-500 mt-2 leading-relaxed font-medium">آیا کارهای شمارش شده قبل از رسیدن به دست مدیر باید توسط سرپرست نیز تایید شوند؟</p>
+              </div>
+              <app-toggle-switch [(checked)]="settings.require_supervisor_approval" label="تایید اجباری سرپرست"></app-toggle-switch>
+            </div>
+
+            <div class="flex items-center justify-between p-5 bg-white rounded-2xl border border-slate-200 hover:border-indigo-300 transition-colors shadow-sm cursor-pointer" (click)="settings.require_doc_supervisor_approval = !settings.require_doc_supervisor_approval">
+              <div class="pl-4">
+                <h5 class="text-[13px] font-black text-slate-800">تایید سرپرست اسناد</h5>
+                <p class="text-[11px] text-slate-500 mt-2 leading-relaxed font-medium">عدم تایید اسناد نیاز به بررسی مدیر دارد یا سرپرست اسناد بررسی کند؟</p>
+              </div>
+              <app-toggle-switch [(checked)]="settings.require_doc_supervisor_approval" label="تایید سرپرست اسناد"></app-toggle-switch>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-2.5">حالت نمایش موجودی سیستمی (شمارش کور)</label>
+              <select [(ngModel)]="settings.blind_counting" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-[13px] font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10 appearance-none cursor-pointer transition-all">
+                <option value="blind">کور (شمارشگر موجودی سیستمی را نبیند)</option>
+                <option value="visible">قابل مشاهده برای شمارشگر</option>
+              </select>
+            </div>
+
+            <!-- امکان مشاهده تاریخچه توسط انبارگردان -->
+            <div class="flex items-center justify-between p-5 bg-white rounded-2xl border border-slate-200 hover:border-indigo-300 transition-colors shadow-sm cursor-pointer" (click)="settings.counter_can_view_history = !settings.counter_can_view_history">
+              <div class="pl-4">
+                <h5 class="text-[13px] font-black text-slate-800">امکان مشاهده تاریخچه توسط انبارگردان</h5>
+                <p class="text-[11px] text-slate-500 mt-2 leading-relaxed font-medium">آیا انبارگردان در پنجره ثبت شمارش می‌تواند تاریخچه و گردش اقدامات قبلی کالا را ببیند؟</p>
+              </div>
+              <app-toggle-switch [(checked)]="settings.counter_can_view_history" label="امکان مشاهده تاریخچه توسط انبارگردان"></app-toggle-switch>
+            </div>
+
+            <!-- امکان مشاهده یادداشت‌های قبلی در تاریخچه (انبارگردان) -->
+            <div *ngIf="settings.counter_can_view_history" class="flex items-center justify-between p-5 bg-indigo-50/40 rounded-2xl border border-indigo-100 hover:border-indigo-300 transition-colors shadow-sm cursor-pointer mr-4" (click)="settings.counter_can_view_previous_notes = !settings.counter_can_view_previous_notes">
+              <div class="pl-4">
+                <h5 class="text-[13px] font-black text-slate-800">امکان مشاهده یادداشت‌های قبلی در تاریخچه (انبارگردان)</h5>
+                <p class="text-[11px] text-slate-500 mt-2 leading-relaxed font-medium">در صورت فعال بودن تاریخچه، آیا انبارگردان تمام یادداشت‌های قبلی را ببیند یا فقط آخرین پیام/یادداشت ارجاع را؟</p>
+              </div>
+              <app-toggle-switch [(checked)]="settings.counter_can_view_previous_notes" label="امکان مشاهده یادداشت‌های قبلی در تاریخچه (انبارگردان)"></app-toggle-switch>
+            </div>
+
+            <!-- امکان مشاهده تاریخچه توسط کارشناس مالی -->
+            <div class="flex items-center justify-between p-5 bg-white rounded-2xl border border-slate-200 hover:border-indigo-300 transition-colors shadow-sm cursor-pointer" (click)="settings.financial_can_view_history = !settings.financial_can_view_history">
+              <div class="pl-4">
+                <h5 class="text-[13px] font-black text-slate-800">امکان مشاهده تاریخچه توسط کارشناس مالی</h5>
+                <p class="text-[11px] text-slate-500 mt-2 leading-relaxed font-medium">آیا کارشناس مالی در پنجره ثبت اسناد و مدارک می‌تواند تاریخچه و گردش اقدامات قبلی کالا را ببیند؟</p>
+              </div>
+              <app-toggle-switch [(checked)]="settings.financial_can_view_history" label="امکان مشاهده تاریخچه توسط کارشناس مالی"></app-toggle-switch>
+            </div>
+
+            <!-- امکان مشاهده یادداشت‌های قبلی در تاریخچه (کارشناس مالی) -->
+            <div *ngIf="settings.financial_can_view_history" class="flex items-center justify-between p-5 bg-indigo-50/40 rounded-2xl border border-indigo-100 hover:border-indigo-300 transition-colors shadow-sm cursor-pointer mr-4" (click)="settings.financial_can_view_previous_notes = !settings.financial_can_view_previous_notes">
+              <div class="pl-4">
+                <h5 class="text-[13px] font-black text-slate-800">امکان مشاهده یادداشت‌های قبلی در تاریخچه (کارشناس مالی)</h5>
+                <p class="text-[11px] text-slate-500 mt-2 leading-relaxed font-medium">در صورت فعال بودن تاریخچه، آیا کارشناس مالی تمام یادداشت‌های قبلی سرپرست و مدیر را ببیند یا فقط آخرین پیام/یادداشت ارجاع را؟</p>
+              </div>
+              <app-toggle-switch [(checked)]="settings.financial_can_view_previous_notes" label="امکان مشاهده یادداشت‌های قبلی در تاریخچه (کارشناس مالی)"></app-toggle-switch>
+            </div>
+
+            <div class="h-px bg-slate-200 w-full my-6"></div>
+            
+            <div>
+              <h5 class="font-black text-slate-800 text-[13px] flex items-center gap-2 mb-4">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.5" appIcon="database"></svg>
+                یکپارچگی داده‌ها (آپلود اکسل)
+              </h5>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-2.5">رفتار پیش‌فرض هنگام تداخل رکوردهای اکسل</label>
+              <select [(ngModel)]="settings.default_conflict_strategy" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-[13px] font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10 appearance-none cursor-pointer transition-all">
+                <option value="ignore">نادیده گرفتن رکورد تکراری (حفظ داده‌های فعلی سیستم)</option>
+                <option value="replace">جایگزینی اجباری (Over-write)</option>
+                <option value="update_empty">تکمیل مقادیر خالی بدون تغییر مقادیر موجود</option>
+                <option value="log">توقف پردازش آن سطر و ثبت در لاگ خطا</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-2.5">بازه همگام‌سازی خودکار داده‌های آفلاین</label>
+              <select [(ngModel)]="settings.offline_sync_interval_minutes" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-[13px] font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10 appearance-none cursor-pointer transition-all">
+                <option [ngValue]="1">هر ۱ دقیقه</option>
+                <option [ngValue]="5">هر ۵ دقیقه</option>
+                <option [ngValue]="15">هر ۱۵ دقیقه (پیش‌فرض)</option>
+                <option [ngValue]="30">هر ۳۰ دقیقه</option>
+                <option [ngValue]="60">هر ۱ ساعت</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-2.5">مدت اعتبار داده‌های ذخیره‌شده روی دستگاه (کش آفلاین)</label>
+              <select [(ngModel)]="settings.offline_cache_ttl_minutes" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-[13px] font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10 appearance-none cursor-pointer transition-all">
+                <option [ngValue]="30">۳۰ دقیقه</option>
+                <option [ngValue]="60">۱ ساعت (پیش‌فرض)</option>
+                <option [ngValue]="480">۸ ساعت (یک شیفت کاری)</option>
+                <option [ngValue]="1440">۱ روز</option>
+                <option [ngValue]="10080">۱ هفته</option>
+                <option [ngValue]="0">هیچ‌وقت (تا جایگزینی با داده جدید نگه‌داری شود)</option>
+              </select>
+            </div>
+
+            <!-- ── Barcode Scanner Camera Quality Section ── -->
+            <div class="pt-6 border-t border-slate-100 space-y-4">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-camera"></svg>
+                  </div>
+                  <div>
+                    <h5 class="text-xs font-bold text-slate-800">کیفیت پیش‌فرض دوربین و حساسیت اسکنر</h5>
+                    <p class="text-[11px] text-slate-400">تعیین پروفایل کیفیت استریم، رزولوشن پردازش و رفتار اسکنر برای کاربران</p>
+                  </div>
+                </div>
+                <span class="text-[10px] bg-emerald-50 text-emerald-700 font-bold px-2.5 py-1 rounded-lg border border-emerald-200 flex items-center gap-1 font-mono">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                  محافظ هوشمند همواره‌فعال
+                </span>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-2">پروفایل کیفیت پیش‌فرض (Quality Preset)</label>
+                <select [(ngModel)]="settings.scanner_camera_preset" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-[13px] font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10 appearance-none cursor-pointer transition-all">
+                  <option value="adaptive">⚡ هوشمند خودکار (Adaptive): شروع از 2K + کاهش خودکار کیفیت در صورت لگ گوشی (پیش‌فرض کارخانه)</option>
+                  <option value="ultra">🎯 فوق‌العاده / حداکثر دقت (Ultra 2K): بالاترین حساسیت 1440p/2K + کراپ متمرکز ۸۵۰px + TRY_HARDER (کدهای بسیار ریز)</option>
+                  <option value="high">💎 کیفیت بالا (High 1080p): رزولوشن 1080p + کراپ ۷۰۰px + فرکانس ۸۰ms برای گوشی‌های مدرن</option>
+                  <option value="balanced">⚖️ متعادل و روان (Balanced 720p): رزولوشن 720p + کراپ ۶۰۰px + فرکانس ۱۰۰ms (سریع و بهینه)</option>
+                  <option value="lite">🔋 سبک و اقتصادی (Lite 480p): رزولوشن 480p + کراپ ۴۰۰px + فرکانس ۱۵۰ms (مصرف کم باتری و سخت‌افزارهای ضعیف)</option>
+                  <option value="custom">🛠️ سفارشی و پیشرفته (تنظیم دستی پارامترها)</option>
+                </select>
+              </div>
+
+              <!-- Advanced Custom Quality Settings -->
+              <div *ngIf="settings.scanner_camera_preset === 'custom'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-200 fade-in duration-200">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1.5">رزولوشن سنسور دوربین</label>
+                  <select [(ngModel)]="settings.scanner_custom_resolution" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:border-indigo-400">
+                    <option value="2k_1440p">2K / 1440p (حداکثر سقف)</option>
+                    <option value="1080p">Full HD 1080p</option>
+                    <option value="720p">HD 720p</option>
+                    <option value="480p">SD 480p</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1.5">ابعاد کادر پردازش (ROI)</label>
+                  <select [(ngModel)]="settings.scanner_custom_roi_size" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:border-indigo-400">
+                    <option [ngValue]="1200">۱۲۰۰×۱۲۰۰ پیکسل (حداکثر چگالی 2K Extreme)</option>
+                    <option [ngValue]="1080">۱۰۸۰×۱۰۸۰ پیکسل (فوق متمرکز 2K Super Density)</option>
+                    <option [ngValue]="850">۸۵۰×۸۵۰ پیکسل (استاندارد پیش‌فرض 1080p Native)</option>
+                    <option [ngValue]="700">۷۰۰×۷۰۰ پیکسل (بالا)</option>
+                    <option [ngValue]="600">۶۰۰×۶۰۰ پیکسل (استاندارد)</option>
+                    <option [ngValue]="400">۴۰۰×۴۰۰ پیکسل (سبک)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1.5">فرکانس اسکن (میلی‌ثانیه)</label>
+                  <select [(ngModel)]="settings.scanner_custom_interval_ms" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:border-indigo-400">
+                    <option [ngValue]="60">هر ۶۰ms (~۱۶ فریم/ثانیه - فوق‌سریع)</option>
+                    <option [ngValue]="80">هر ۸۰ms (~۱۲ فریم/ثانیه)</option>
+                    <option [ngValue]="100">هر ۱۰۰ms (~۱۰ فریم/ثانیه - متعادل)</option>
+                    <option [ngValue]="150">هر ۱۵۰ms (~۶ فریم/ثانیه - سبک)</option>
+                  </select>
+                </div>
+                <div class="flex items-center justify-between pt-5 sm:pt-6">
+                  <span class="text-[11px] font-bold text-slate-700">موتور جستجوی عمیق (TRY_HARDER)</span>
+                  <app-toggle-switch [(checked)]="settings.scanner_custom_try_harder" label="موتور جستجوی عمیق (TRY_HARDER)"></app-toggle-switch>
+                </div>
+              </div>
+            </div>
+
+            <!-- ── Barcode Scanner Delimiters Section ── -->
+            <div class="pt-6 border-t border-slate-100 space-y-4">
+              <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-scan"></svg>
+                </div>
+                <div>
+                  <h5 class="text-xs font-bold text-slate-800">جداکننده‌های اسکنر بارکد و کدهای چندردیفه (۲D/QR)</h5>
+                  <p class="text-[11px] text-slate-400">تعیین کاراکترهای تفکیک سطرها و ستون‌ها در اسکن دسته‌ای و ورود داده</p>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-2">الگوی پیش‌فرض جداکننده‌ها (Presets)</label>
+                <select [ngModel]="scannerPreset" (ngModelChange)="onScannerPresetChange($event)" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-[13px] font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10 appearance-none cursor-pointer transition-all">
+                  <option value="default">🔹 استاندارد متنی: سمی‌کالن ( ; ) برای سطر | خط عمودی ( | ) برای ستون</option>
+                  <option value="control">🔹 کنترلی صنعتی (ASCII): کاراکتر Chr(30) سطر | کاراکتر Chr(31) ستون</option>
+                  <option value="hybrid">🔹 ترکیبی هوشمند: کاراکتر Chr(30) + سمی‌کالن | کاراکتر Chr(31) + پایپ</option>
+                  <option value="excel">🔹 فرمت اکسل (TSV): اینتر (\n) برای سطر | کلید Tab (\t) برای ستون</option>
+                  <option value="custom">✏️ حالت سفارشی (تعریف دستی کاراکترها)</option>
+                </select>
+              </div>
+
+              <!-- Custom Delimiters Inputs (Only if custom selected) -->
+              <div *ngIf="scannerPreset === 'custom'" class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-200 fade-in duration-200">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1.5">کاراکتر جداکننده ردیف‌ها (Row Separator)</label>
+                  <input type="text" [(ngModel)]="settings.scanner_row_delimiter" placeholder="مثال: ; یا Chr(30) یا \n" class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-800 outline-none focus:border-indigo-400">
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-1.5">کاراکتر جداکننده ستون‌ها (Cell Separator)</label>
+                  <input type="text" [(ngModel)]="settings.scanner_col_delimiter" placeholder="مثال: | یا Chr(31) یا \t" class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-800 outline-none focus:border-indigo-400">
+                </div>
+              </div>
+            </div>
+
+            <!-- ── Communication & Chat Settings Section ── -->
+            <div class="pt-6 border-t border-slate-100 space-y-4">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="message-square"></svg>
+                  </div>
+                  <div>
+                    <h5 class="text-xs font-bold text-slate-800">سیستم ارتباطات سازمانی و پیام‌رسان انبار</h5>
+                    <p class="text-[11px] text-slate-400">کنترل سراسری فعال‌سازی چت، اشتراک‌گذاری اسناد و سیاست‌های ذخیره‌سازی</p>
+                  </div>
+                </div>
+                <span class="text-[10px] bg-indigo-50 text-indigo-700 font-bold px-2.5 py-1 rounded-lg border border-indigo-200 flex items-center gap-1 font-mono">
+                  ماژولار و ایزوله
+                </span>
+              </div>
+
+              <div class="space-y-3">
+                <div class="flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-200 hover:border-indigo-300 transition-colors cursor-pointer" (click)="settings.chat_enabled = !settings.chat_enabled">
+                  <div>
+                    <h6 class="text-xs font-bold text-slate-800">فعال‌سازی سیستم پیام‌رسان و چت</h6>
+                    <p class="text-[11px] text-slate-500 mt-0.5">امکان ارسال پیام‌های مستقیم و گروه‌های کاری برای هماهنگی پرسنل</p>
+                  </div>
+                  <app-toggle-switch [(checked)]="settings.chat_enabled" label="فعال‌سازی سیستم پیام‌رسان و چت"></app-toggle-switch>
+                </div>
+
+                <div class="flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-200 hover:border-indigo-300 transition-colors cursor-pointer" (click)="settings.chat_file_sharing = !settings.chat_file_sharing">
+                  <div>
+                    <h6 class="text-xs font-bold text-slate-800">امکان ارسال تصویر و فایل در پیام‌ها</h6>
+                    <p class="text-[11px] text-slate-500 mt-0.5">ارسال عکس‌های ثبت‌شده از کالا، کارتن‌های آسیب‌دیده و اسناد بارنامه</p>
+                  </div>
+                  <app-toggle-switch [(checked)]="settings.chat_file_sharing" label="امکان ارسال تصویر و فایل در پیام‌ها"></app-toggle-switch>
+                </div>
+
+                <div class="flex items-center justify-between gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-200">
+                  <div>
+                    <label for="chat-max-upload-mb" class="block text-xs font-bold text-slate-800">حداکثر حجم هر فایل در پیام‌ها</label>
+                    <p id="chat-max-upload-mb-hint" class="text-[11px] text-slate-500 mt-0.5">فایل بزرگ‌تر از این سقف در چت پذیرفته نمی‌شود</p>
+                  </div>
+                  <select id="chat-max-upload-mb" aria-describedby="chat-max-upload-mb-hint" [(ngModel)]="settings.chat_max_upload_mb" class="px-3 py-2.5 min-h-[40px] bg-white border border-slate-200 rounded-xl text-[13px] font-semibold text-slate-700 outline-none focus:border-indigo-400 focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer">
+                    <option [ngValue]="5">۵ مگابایت</option>
+                    <option [ngValue]="10">۱۰ مگابایت</option>
+                    <option [ngValue]="20">۲۰ مگابایت</option>
+                    <option [ngValue]="50">۵۰ مگابایت</option>
+                    <option [ngValue]="100">۱۰۰ مگابایت (پیش‌فرض)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        @if (toggleSections().length > 0) {
+          <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden" data-testid="section-toggles">
+            <div class="bg-slate-50 border-b border-slate-100 p-5">
+              <h4 class="font-black text-slate-800 text-[13px] flex items-center gap-2">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.5" appIcon="layout"></svg>
+                روشن و خاموش کردن بخش‌ها
+              </h4>
+              <p class="text-[11px] text-slate-500 mt-1.5">بخش خاموش از منو و مسیرها برای همه پنهان می‌شود؛ داده‌های آن پاک نمی‌شود و با روشن کردن دوباره برمی‌گردد. پس از تغییر، دکمهٔ ذخیره را بزنید.</p>
+            </div>
+            <div class="p-6 space-y-3">
+              @for (section of toggleSections(); track section.code) {
+                <div class="flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-200">
+                  <div>
+                    <h6 class="text-xs font-bold text-slate-800">{{ section.title_fa }}</h6>
+                    <p class="text-[11px] text-slate-500 mt-0.5">{{ isSectionOn(section.code) ? 'روشن' : 'خاموش' }}</p>
+                  </div>
+                  <app-toggle-switch [checked]="isSectionOn(section.code)" (checkedChange)="setSectionOn(section.code, $event)" [label]="'بخش ' + section.title_fa"></app-toggle-switch>
+                </div>
+              }
+            </div>
+          </div>
+        }
+      </div>

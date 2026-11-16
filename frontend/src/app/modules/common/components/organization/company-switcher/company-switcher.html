@@ -1,0 +1,94 @@
+@if (variant === 'brand') {
+  <!-- نوار برند موبایل: «اتوماسیون <نام>»؛ لمس پنجرهٔ انتخاب شرکت را باز می‌کند -->
+  <button
+    type="button"
+    (click)="openFromBrand($event)"
+    [title]="companyService.activeCompany ? 'شرکت کاری: ' + companyService.activeCompany.name : 'انتخاب شرکت کاری'"
+    [attr.aria-label]="companyService.activeCompany ? 'شرکت کاری: ' + companyService.activeCompany.name : 'انتخاب شرکت کاری'"
+    class="flex items-center gap-0.5 min-w-0 min-h-[36px] text-[13px] font-black tracking-tight cursor-pointer select-none"
+    [ngClass]="companyService.activeCompany ? 'text-indigo-600' : 'text-amber-600'"
+    data-testid="brand-company">
+    <span class="truncate">{{ companyService.activeCompany ? shortCompanyName(companyService.activeCompany.name) : 'انتخاب کنید' }}</span>
+    <svg *ngIf="isMultiCompanyUser" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="shrink-0 opacity-70" appIcon="chevron-down" aria-hidden="true"></svg>
+  </button>
+} @else {
+<div class="relative shrink-0 select-none" dir="rtl">
+  <!-- Trigger Button -->
+  <button 
+    type="button" 
+    (click)="toggleDropdown($event)"
+    [title]="isMultiCompanyUser ? (companyService.activeCompany ? 'شرکت کاری فعال: ' + companyService.activeCompany.name + ' (کلیک برای تغییر)' : 'انتخاب شرکت کاری') : (companyService.activeCompany ? 'شرکت کاری: ' + companyService.activeCompany.name : 'شرکت کاری')"
+    [attr.aria-label]="companyService.activeCompany ? 'شرکت کاری: ' + companyService.activeCompany.name : 'انتخاب شرکت کاری'"
+    class="flex items-center justify-center gap-1.5 p-1.5 sm:px-2 min-w-[40px] min-h-[40px] rounded-xl border transition-all group cursor-pointer active:scale-95"
+    [ngClass]="companyService.activeCompany ? 'bg-indigo-50/70 hover:bg-indigo-100/70 border-indigo-200/90 text-indigo-950' : 'bg-amber-50 hover:bg-amber-100/80 border-amber-200 text-amber-900'">
+
+    <div class="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 relative"
+         [ngClass]="companyService.activeCompany ? 'bg-indigo-600 text-white' : 'bg-amber-200 text-amber-900'">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="building" aria-hidden="true"></svg>
+    </div>
+
+    <!-- نام شرکت در جعبهٔ هم‌عرض ثابت؛ نام بلند با «…» (نام کامل در title)؛ در lg فقط آیکون تا عنوان سربرگ وسط بماند -->
+    <span class="hidden sm:block lg:hidden xl:block w-[104px] text-right text-xs font-black truncate leading-tight group-hover:text-indigo-700 transition-colors">
+      {{ companyService.activeCompany ? shortCompanyName(companyService.activeCompany.name) : 'انتخاب شرکت' }}
+    </span>
+
+    <!-- Chevron arrow: Only shown on desktop & tablet for multi-company / superuser -->
+    <svg *ngIf="isMultiCompanyUser" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="hidden sm:inline transition-transform duration-200 shrink-0 text-slate-400 group-hover:text-indigo-600" [class.rotate-180]="isOpen" appIcon="chevron-down"></svg>
+  </button>
+
+  <!-- Dropdown Menu -->
+  <div 
+    *ngIf="isOpen && isMultiCompanyUser" 
+    class="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-24px)] bg-white rounded-2xl border border-slate-200 shadow-xl py-2 z-50 fade-in zoom-in-95 duration-150">
+    
+    <div class="px-3 py-1.5 border-b border-slate-100 text-[11px] font-bold text-slate-400 flex items-center justify-between">
+      <span>شرکت‌های مجاز شما</span>
+      <span class="text-[10px] bg-slate-100 px-1.5 py-0.5 rounded-md font-mono text-slate-600">
+        {{ (companyService.availableCompanies$ | async)?.length || 0 }}
+      </span>
+    </div>
+
+    <div class="max-h-60 overflow-y-auto py-1 space-y-0.5">
+      <button 
+        *ngFor="let company of companyService.availableCompanies$ | async"
+        type="button"
+        (click)="selectCompany(company)"
+        [title]="company.name"
+        [ngClass]="companyService.activeCompany?.id === company.id ? 'bg-indigo-50 text-indigo-700 font-bold' : 'text-slate-700 hover:bg-slate-50'"
+        class="w-full flex items-center justify-between px-3 py-2 min-h-[40px] text-xs transition-colors cursor-pointer text-right">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-6 h-6 rounded-md bg-slate-100 text-slate-700 font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
+            {{ company.code }}
+          </span>
+          <span class="truncate">{{ company.name }}</span>
+        </div>
+        <span *ngIf="companyService.activeCompany?.id === company.id" class="text-indigo-600 shrink-0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true" appIcon="action-confirm"></svg></span>
+      </button>
+
+      <button 
+        *ngIf="companyService.isSuperuser$ | async"
+        type="button"
+        (click)="selectCompany(null)"
+        [ngClass]="!companyService.activeCompany ? 'bg-indigo-50 text-indigo-700 font-bold' : 'text-slate-700 hover:bg-slate-50'"
+        class="w-full flex items-center justify-between px-3 py-2 min-h-[40px] text-xs transition-colors cursor-pointer text-right border-t border-slate-100">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-md bg-slate-100 text-slate-700 text-xs flex items-center justify-center shrink-0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" appIcon="status-all"></svg></span>
+          <span>همه شرکت‌ها (بدون فیلتر)</span>
+        </div>
+        <span *ngIf="!companyService.activeCompany" class="text-indigo-600 shrink-0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true" appIcon="action-confirm"></svg></span>
+      </button>
+    </div>
+
+    <div class="pt-1.5 mt-1 border-t border-slate-100 px-2">
+      <button 
+        type="button"
+        (click)="openModal()"
+        class="w-full py-2 px-2 min-h-[40px] rounded-xl text-center text-xs font-bold text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer flex items-center justify-center gap-1.5">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="edit"></svg>
+        <span>پنجره انتخاب فضای کاری...</span>
+      </button>
+    </div>
+
+  </div>
+</div>
+}

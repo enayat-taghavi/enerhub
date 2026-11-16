@@ -1,0 +1,1686 @@
+<div class="space-y-6 fade-in text-right pb-12 no-print" dir="rtl">
+
+  <!-- شبکه اصلی بخش‌ها (۳ ستون کاملاً هم‌عرض و هم‌ارتفاع با استانداردهای مدرن استودیو) -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+
+    <!-- ستون ۱: لیست و انتخاب پرسنل (Personnel Selector) -->
+    <div class="flex flex-col h-[780px] bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
+      
+      <!-- هدر سایدبار پرسنل -->
+      <div class="p-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-black text-slate-800">۱. انتخاب پرسنل و کاربران</span>
+          <span class="px-2 py-0.5 bg-indigo-100 text-indigo-700 rounded-full text-[10px] font-black">{{filteredUsers.length}}</span>
+        </div>
+        <button (click)="toggleSelectAll()" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 transition-colors flex items-center gap-1 cursor-pointer">
+          <input type="checkbox" [checked]="areAllSelected" class="rounded text-indigo-600 focus:ring-0 cursor-pointer pointer-events-none">
+          <span>انتخاب همه</span>
+        </button>
+      </div>
+
+      <!-- فیلتر و جستجو -->
+      <div class="p-3 border-b border-slate-100 space-y-2 bg-white shrink-0">
+        <div class="relative">
+          <input type="text" [(ngModel)]="searchQuery" placeholder="جستجوی نام، کد ملی..." class="w-full pl-3 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:bg-white focus:border-indigo-400 transition-all">
+          <svg class="absolute right-2.5 top-2.5 text-slate-400" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-search"></svg>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <select [(ngModel)]="filterRoleId" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold text-slate-600 outline-none cursor-pointer">
+            <option value="ALL">همه نقش‌ها</option>
+            <option *ngFor="let r of rolesList" [value]="r.id">{{r.title || r.name}}</option>
+          </select>
+
+          <select [(ngModel)]="filterWarehouseId" class="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold text-slate-600 outline-none cursor-pointer">
+            <option value="ALL">همه پروژه‌ها / کارگاه‌ها</option>
+            <option *ngFor="let w of warehousesList" [value]="w.id">{{w.name}}</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- فهرست اسکرول‌خور پرسنل -->
+      <div class="flex-1 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
+        <div *ngIf="isLoading" class="p-6 text-center text-xs text-slate-400 font-bold">
+          در حال بارگذاری لیست پرسنل...
+        </div>
+
+        <div *ngIf="!isLoading && filteredUsers.length === 0" class="p-6 text-center text-xs text-slate-400 font-bold">
+          هیچ کاربری با این مشخصات یافت نشد.
+        </div>
+
+        <div *ngFor="let u of filteredUsers" (click)="selectUser(u)" [ngClass]="selectedUserId === u.id ? 'border-indigo-500 bg-indigo-50/60 ring-1 ring-indigo-500/20' : 'border-slate-200 hover:border-indigo-200 hover:bg-slate-50/60'" class="group p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2.5">
+          
+          <div class="flex items-center gap-2.5 overflow-hidden">
+            <input type="checkbox" [checked]="isUserSelected(u.id)" (click)="toggleUserSelect(u.id, $event)" class="rounded text-indigo-600 focus:ring-0 cursor-pointer">
+            
+            <!-- تصویر آواتار با حفظ رنگ نقش سازمانی -->
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center font-black text-white text-xs overflow-hidden shrink-0 shadow-sm" [style.background]="getUserRole(u).color || '#4f46e5'">
+              <img *ngIf="u.avatar" [src]="u.avatar | serverUrl" class="w-full h-full object-cover" alt="avatar">
+              <span *ngIf="!u.avatar">{{getUserAvatarInitial(u)}}</span>
+            </div>
+
+            <div class="overflow-hidden">
+              <p class="text-xs font-black text-slate-800 truncate group-hover:text-indigo-600 transition-colors">{{u.first_name}} {{u.last_name}}</p>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded text-indigo-700 bg-indigo-100/60 truncate">{{getUserRole(u).title}}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="shrink-0 text-left">
+            <span class="text-[9px] font-mono text-slate-400 block">{{getUserPersonnelCode(u)}}</span>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- فوتر سایدبار پرسنل -->
+      <div class="p-3 bg-slate-50 border-t border-slate-200 text-center flex items-center justify-between shrink-0">
+        <span class="text-[11px] font-black text-slate-600">{{selectedCount}} پرسنل آماده چاپ</span>
+        <button *ngIf="selectedCount > 0" (click)="selectedUserIds.clear()" class="text-[10px] text-rose-600 font-bold hover:underline cursor-pointer">پاکسازی</button>
+      </div>
+
+    </div>
+
+    <!-- ستون ۲: پیش‌نمایش سه‌بعدی دورو و موتور چاپ (3D Live Flip Canvas) -->
+    <div class="flex flex-col h-[780px] bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
+      
+      <!-- بار کنترلی بالای بوم -->
+      <div class="p-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-1 bg-white rounded-lg border border-slate-200 text-[10px] font-black text-slate-700 shadow-sm flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full" [ngClass]="isCardFlipped ? 'bg-purple-500' : 'bg-emerald-500'"></span>
+            {{isCardFlipped ? 'نمای پشت کارت (Back)' : 'نمای روی کارت (Front)'}}
+          </span>
+        </div>
+
+        <!-- دکمه چرخش سه‌بعدی -->
+        <button (click)="toggleFlip()" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black shadow-md shadow-indigo-200 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer min-w-[40px] min-h-[40px]">
+          <svg class="transition-transform duration-500" [class.rotate-180]="isCardFlipped" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-refresh"></svg>
+          <span>چرخش ۳ بعدی</span>
+        </button>
+      </div>
+
+      <!-- بوم مرکزی کارت سه‌بعدی -->
+      <div class="flex-1 bg-gradient-to-b from-slate-100/90 to-slate-200/60 p-4 flex flex-col items-center justify-between relative overflow-hidden">
+        
+        <!-- کادر مرکزی کارت سه‌بعدی -->
+        <div class="flex-1 flex items-center justify-center w-full card-perspective-container my-auto py-2">
+          
+          <!-- کارت عمودی (PVC Vertical 54x85.6) -->
+          <div *ngIf="idCardSettings.cardType === 'pvc-vertical'" class="w-[245px] h-[390px] card-3d-wrapper cursor-pointer" [class.is-flipped]="isCardFlipped" (click)="toggleFlip()">
+            
+            <!-- رو (Front Face) -->
+            <div id="live-card-front-render" class="card-front-face bg-white border border-slate-200 flex flex-col relative text-right">
+              
+              <!-- افکت هولوگرام -->
+              <div *ngIf="idCardSettings.fields.hologram" class="hologram-sheen"></div>
+
+              <!-- هدر سربرگ -->
+              <div class="h-24 w-full flex flex-col items-center justify-start pt-3.5 text-white relative overflow-hidden" [style.background]="'linear-gradient(135deg, ' + effectiveCardColor + ', #0f172a)'">
+                <div class="absolute inset-0 pattern-dots opacity-20"></div>
+                <div class="relative z-10 flex flex-col items-center">
+                  <span class="text-lg font-black tracking-wider text-white drop-shadow">{{idCardSettings.customTexts.companyName}}</span>
+                  <span class="text-[7px] font-bold tracking-widest text-white/80 mt-0.5">{{idCardSettings.customTexts.companySub}}</span>
+                </div>
+              </div>
+
+              <!-- عکس پرسنلی (با کنترل موقعیت) -->
+              <div *ngIf="idCardSettings.fields.photo" class="flex -mt-9 relative z-20" [ngClass]="idCardSettings.photoPosition === 'right' ? 'justify-start px-4' : idCardSettings.photoPosition === 'left' ? 'justify-end px-4' : 'justify-center'">
+                <div class="w-20 h-24 bg-slate-100 rounded-xl border-4 border-white shadow-md flex items-center justify-center font-black text-slate-400 text-3xl overflow-hidden bg-cover bg-center">
+                  <img *ngIf="activeUser.avatar" [src]="activeUser.avatar | serverUrl" class="w-full h-full object-cover" alt="avatar">
+                  <span *ngIf="!activeUser.avatar">{{getUserAvatarInitial(activeUser)}}</span>
+                </div>
+              </div>
+
+              <!-- مشخصات پرسنلی -->
+              <div class="flex-1 flex flex-col px-4 pt-2 pb-3" [ngClass]="idCardSettings.photoPosition === 'right' ? 'text-right' : idCardSettings.photoPosition === 'left' ? 'text-left' : 'items-center text-center'">
+                <h2 class="font-black text-slate-900 text-base leading-tight w-full truncate">{{activeUser.first_name}} {{activeUser.last_name}}</h2>
+                
+                <div *ngIf="idCardSettings.fields.role" class="mt-1 w-full">
+                  <span class="text-[10px] font-black px-2.5 py-0.5 rounded-full inline-block truncate max-w-full" [style.background]="effectiveCardColor + '18'" [style.color]="effectiveCardColor" [style.border]="'1px solid ' + effectiveCardColor + '40'">{{activeRole.title}}</span>
+                </div>
+
+                <div class="w-full mt-auto space-y-1 border-t border-slate-100 pt-2 text-[10px] text-right">
+                  <div *ngIf="idCardSettings.fields.personnelCode" class="flex justify-between items-center">
+                    <span class="text-slate-400 font-bold">کد پرسنلی:</span>
+                    <span class="font-mono font-black text-slate-700">{{getUserPersonnelCode(activeUser)}}</span>
+                  </div>
+
+                  <div *ngIf="idCardSettings.fields.projects" class="flex justify-between items-center" [title]="getWarehouseFullText(activeUser)">
+                    <span class="text-slate-400 font-bold">مجوز تردد:</span>
+                    <span class="font-bold text-indigo-600 truncate max-w-[125px]">{{getWarehouseSummary(activeUser, 1)}}</span>
+                  </div>
+                </div>
+
+                <!-- بارکد روی کارت عمودی (در صورت انتخاب) -->
+                <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both')" class="w-full flex flex-col items-center mt-2">
+                  <div *ngIf="idCardSettings.barcodeType === '1d'" class="w-full px-2 py-0.5 flex flex-col items-center justify-center bg-white rounded border border-slate-200 h-8">
+                    <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(activeUser))"></div>
+                    <span class="font-mono text-[8px] font-black text-slate-700 mt-0.5">{{getUserPersonnelCode(activeUser)}}</span>
+                  </div>
+                  <div *ngIf="idCardSettings.barcodeType === '2d'" class="w-14 h-14 bg-white p-1 rounded-xl border border-slate-200 shadow-sm flex items-center justify-center">
+                    <div class="w-full h-full" [innerHTML]="getQrCodeSvg(getUserPersonnelCode(activeUser))"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- فوتر روی کارت عمودی -->
+              <div class="h-9 bg-slate-50 border-t border-slate-100 flex items-center justify-between px-3">
+                <div class="text-[8px] font-bold text-slate-400 text-right leading-tight">
+                  <span>کارت شناسایی پرسنلی</span>
+                  <span *ngIf="idCardSettings.fields.expiry" class="block text-slate-600 font-black mt-0.5">{{expiryText}}</span>
+                </div>
+                <div class="text-[8px] font-mono font-black text-slate-600">
+                  {{getUserPersonnelCode(activeUser)}}
+                </div>
+              </div>
+
+            </div>
+
+            <!-- پشت (Back Face) -->
+            <div id="live-card-back-render" class="card-back-face bg-slate-50 border border-slate-200 flex flex-col p-4 text-right security-waves">
+              
+              <!-- هدر پشت کارت -->
+              <div class="border-b border-slate-200 pb-2 mb-2 flex items-center justify-between">
+                <div>
+                  <span class="text-xs font-black text-slate-800 block">{{idCardSettings.customTexts.backHeaderTitle}}</span>
+                  <span class="text-[7px] text-slate-400 font-bold uppercase">{{idCardSettings.customTexts.backHeaderSub}}</span>
+                </div>
+                <div class="w-6 h-6 rounded-lg bg-slate-200/80 flex items-center justify-center text-xs">🔒</div>
+              </div>
+
+              <!-- مشخصات پشت کارت عمودی -->
+              <div class="space-y-2 text-[10px] text-slate-600 flex-1">
+                <div *ngIf="idCardSettings.fields.nationalCode" class="flex justify-between items-center py-0.5 border-b border-slate-100">
+                  <span class="font-bold text-slate-400">کد ملی:</span>
+                  <span class="font-mono font-black text-slate-800">{{activeUser.national_code || '---'}}</span>
+                </div>
+
+                <div *ngIf="idCardSettings.fields.bloodType" class="flex justify-between items-center py-0.5 border-b border-slate-100">
+                  <span class="font-bold text-slate-400">گروه خونی:</span>
+                  <span class="font-mono font-black text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">{{getBloodType(activeUser)}}</span>
+                </div>
+
+                <div *ngIf="idCardSettings.fields.emergencyContact" class="flex justify-between items-center py-0.5 border-b border-slate-100">
+                  <span class="font-bold text-slate-400">تماس اضطراری:</span>
+                  <span class="font-mono font-bold text-slate-700">{{getEmergencyContact(activeUser)}}</span>
+                </div>
+
+                <div *ngIf="idCardSettings.fields.regulations" class="text-[8px] text-slate-500 leading-relaxed text-justify bg-white/60 p-2 rounded-lg border border-slate-100 my-1">
+                  {{idCardSettings.customTexts.regulationsText}}
+                </div>
+              </div>
+
+              <!-- بارکد پشت کارت عمودی -->
+              <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'back' || idCardSettings.barcodePlacement === 'both')" class="w-full flex flex-col items-center my-1.5">
+                <div *ngIf="idCardSettings.barcodeType === '1d'" class="w-full px-2 py-0.5 flex flex-col items-center justify-center bg-white rounded border border-slate-200 h-9">
+                  <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(activeUser))"></div>
+                  <span class="font-mono text-[8px] font-black text-slate-700 mt-0.5">{{getUserPersonnelCode(activeUser)}}</span>
+                </div>
+                <div *ngIf="idCardSettings.barcodeType === '2d'" class="w-14 h-14 bg-white p-1 rounded-xl border border-slate-200 shadow-sm flex items-center justify-center">
+                  <div class="w-full h-full" [innerHTML]="getQrCodeSvg(getUserPersonnelCode(activeUser))"></div>
+                </div>
+              </div>
+
+              <!-- امضا / مهر حراست -->
+              <div *ngIf="idCardSettings.fields.signature" class="pt-2 border-t border-slate-200 flex justify-between items-end">
+                <div class="text-[8px] text-slate-400 font-bold">
+                  {{idCardSettings.customTexts.signatureTitle}}
+                </div>
+                <div class="w-10 h-6 border border-dashed border-slate-300 rounded flex items-center justify-center text-[7px] text-slate-400">
+                  مهر رسمی
+                </div>
+              </div>
+
+            </div>
+
+          </div>
+
+          <!-- کارت افقی (Badge Horizontal 85.6x54) -->
+          <div *ngIf="idCardSettings.cardType === 'badge-horizontal'" class="w-[360px] sm:w-[380px] max-w-full h-[240px] card-3d-wrapper cursor-pointer" [class.is-flipped]="isCardFlipped" (click)="toggleFlip()">
+            
+            <!-- رو (Front Face) افقی -->
+            <div id="live-card-front-render" class="card-front-face bg-white border border-slate-200 flex text-right overflow-hidden relative shadow-md">
+              
+              <!-- افکت هولوگرام در صورت فعال بودن -->
+              <div *ngIf="idCardSettings.fields.hologram" class="hologram-sheen"></div>
+
+              <!-- نوار عمودی سمت راست (GATE PASS · PERMIT) -->
+              <div class="w-7 h-full flex items-center justify-center rotate-180 text-white text-[8px] font-black tracking-widest shrink-0 select-none" [style.background]="effectiveCardColor" style="writing-mode: vertical-rl;">
+                GATE PASS · PERMIT
+              </div>
+
+              <div class="flex-1 flex flex-col p-3">
+                <!-- هدر شرکت و بارکد میله‌ای -->
+                <div class="flex justify-between items-start border-b border-slate-100 pb-1 mb-1.5">
+                  <div>
+                    <span class="text-sm font-black text-slate-900 block leading-tight">{{idCardSettings.customTexts.companyName}}</span>
+                    <span class="text-[8px] font-bold text-slate-400 block mt-0.5">{{idCardSettings.customTexts.companySub}}</span>
+                  </div>
+                  <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both') && idCardSettings.barcodeType === '1d'" class="h-6 w-28 bg-white rounded border border-slate-200 px-1" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(activeUser))"></div>
+                </div>
+
+                <!-- بدنه میانی: عکس پرسنلی، مشخصات، زون QR Code -->
+                <div class="flex-1 flex gap-2.5 items-center" [ngClass]="idCardSettings.photoPosition === 'left' ? 'flex-row-reverse' : 'flex-row'">
+                  <!-- تصویر پرسنلی -->
+                  <div *ngIf="idCardSettings.fields.photo" class="w-16 h-20 bg-slate-100 rounded-xl border border-slate-200 shadow-sm flex items-center justify-center font-black text-slate-400 text-xl overflow-hidden shrink-0">
+                    <img *ngIf="activeUser.avatar" [src]="activeUser.avatar | serverUrl" class="w-full h-full object-cover" alt="avatar">
+                    <span *ngIf="!activeUser.avatar">{{getUserAvatarInitial(activeUser)}}</span>
+                  </div>
+
+                  <!-- مشخصات پرسنلی -->
+                  <div class="flex-1 flex flex-col justify-between overflow-hidden py-0.5">
+                    <div>
+                      <p class="text-[8px] text-slate-400 font-bold">نام و نام خانوادگی:</p>
+                      <h2 class="font-black text-slate-900 text-sm truncate">{{activeUser.first_name}} {{activeUser.last_name}}</h2>
+                    </div>
+
+                    <div *ngIf="idCardSettings.fields.role" class="my-0.5">
+                      <span class="text-[9px] font-black px-2 py-0.5 rounded text-indigo-700 bg-indigo-50 border border-indigo-100 inline-block truncate max-w-full">{{activeRole.title}}</span>
+                    </div>
+
+                    <div *ngIf="idCardSettings.fields.projects" class="text-[8px] text-slate-600 font-semibold" [title]="getWarehouseFullText(activeUser)">
+                      <span>مجوز: </span>
+                      <span class="font-bold text-slate-800">{{getWarehouseSummary(activeUser, 2)}}</span>
+                    </div>
+                  </div>
+
+                  <!-- زون اختصاصی و بزرگ QR Code -->
+                  <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both') && idCardSettings.barcodeType === '2d'" class="flex flex-col items-center gap-0.5 shrink-0">
+                    <div class="w-16 h-16 bg-white p-1 rounded-xl border border-slate-200 shadow-sm flex items-center justify-center shrink-0 overflow-hidden">
+                      <div class="w-14 h-14 flex items-center justify-center" [innerHTML]="getQrCodeSvg(activeUser)"></div>
+                    </div>
+                    <span class="text-[7px] font-bold text-slate-500">استعلام اصالت</span>
+                  </div>
+                </div>
+
+                <!-- فوتر کارت -->
+                <div class="mt-auto pt-1.5 border-t border-slate-100 flex items-center justify-between text-[8px]">
+                  <span *ngIf="idCardSettings.fields.expiry" class="text-slate-500 font-bold">اعتبار: <strong class="text-slate-800">{{expiryText}}</strong></span>
+                  <span *ngIf="!idCardSettings.fields.expiry" class="text-slate-400">کارت شناسایی</span>
+                  <span *ngIf="idCardSettings.fields.personnelCode" class="font-mono font-black text-slate-700">{{getUserPersonnelCode(activeUser)}}</span>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- پشت (Back Face) افقی -->
+            <div id="live-card-back-render" class="card-back-face bg-slate-50 border border-slate-200 p-3 flex flex-col justify-between text-right relative overflow-hidden security-waves shadow-md">
+              <div class="flex justify-between items-center border-b border-slate-200 pb-1">
+                <div>
+                  <span class="text-xs font-black text-slate-800 block">{{idCardSettings.customTexts.backHeaderTitle}}</span>
+                  <span class="text-[8px] text-slate-400 font-bold uppercase">{{idCardSettings.customTexts.backHeaderSub}}</span>
+                </div>
+                <span *ngIf="idCardSettings.fields.nationalCode" class="font-mono text-[9px] font-bold text-slate-700 bg-white px-2 py-0.5 rounded border border-slate-200">کد ملی: {{activeUser.national_code || '---'}}</span>
+              </div>
+
+              <div class="flex-1 flex gap-2.5 items-center py-1.5">
+                <!-- زون اختصاصی QR Code در چپ -->
+                <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'back' || idCardSettings.barcodePlacement === 'both')" class="flex flex-col items-center gap-0.5 shrink-0">
+                  <div *ngIf="idCardSettings.barcodeType === '1d'" class="bg-white rounded border border-slate-200 px-1.5 h-7 w-24 flex items-center justify-center">
+                    <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(activeUser))"></div>
+                  </div>
+                  <div *ngIf="idCardSettings.barcodeType === '2d'" class="w-16 h-16 bg-white p-1 rounded-xl border border-slate-200 shadow-sm flex items-center justify-center shrink-0 overflow-hidden">
+                    <div class="w-14 h-14 flex items-center justify-center" [innerHTML]="getQrCodeSvg(activeUser)"></div>
+                  </div>
+                  <span class="text-[7px] font-bold text-slate-500">استعلام اصالت</span>
+                </div>
+
+                <!-- مشخصات و ضوابط در راست -->
+                <div class="flex-1 space-y-1 text-[8px] text-slate-600 font-semibold leading-relaxed overflow-hidden">
+                  <p *ngIf="idCardSettings.fields.regulations" class="line-clamp-2 bg-white/70 p-1.5 rounded border border-slate-100">• {{idCardSettings.customTexts.regulationsText}}</p>
+                  <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+                    <p *ngIf="idCardSettings.fields.bloodType && activeUser.blood_type">• گروه خونی: <strong class="text-rose-700">{{getBloodType(activeUser)}}</strong></p>
+                    <p *ngIf="idCardSettings.fields.emergencyContact">• تماس: <strong class="font-mono text-slate-800">{{getEmergencyContact(activeUser)}}</strong></p>
+                  </div>
+                  <p *ngIf="idCardSettings.fields.globalNote">• پروژه: <strong class="text-slate-800 truncate block">{{idCardSettings.globalProjectNote}}</strong></p>
+                </div>
+              </div>
+
+              <!-- امضا و مهر رسمی -->
+              <div *ngIf="idCardSettings.fields.signature" class="flex items-center justify-between border-t border-slate-200 pt-1 mt-auto text-[8px] text-slate-500 font-bold">
+                <div>
+                  <span>{{idCardSettings.customTexts.signatureTitle}}</span>
+                  <span class="block text-[6px] text-slate-400 uppercase">{{idCardSettings.customTexts.signatureSub}}</span>
+                </div>
+                <div class="w-12 h-6 border border-dashed border-slate-400 rounded flex items-center justify-center text-[7px] text-slate-400">
+                  مهر رسمی
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+
+        <!-- راهنمای تعاملی زیر بوم -->
+        <div class="w-full text-center z-20 shrink-0 pt-2">
+          <p class="text-[10px] font-bold text-slate-500 flex items-center justify-center gap-1.5">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="info"></svg>
+            <span>برای مشاهده پشت و روی کارت، روی کارت یا دکمه چرخش کلیک کنید</span>
+          </p>
+        </div>
+
+      </div>
+
+      <!-- فوتر ستون وسط: دکمه بزرگ پرینت -->
+      <div class="p-3 bg-white border-t border-slate-200 shrink-0">
+        <button
+          type="button"
+          appAction="print"
+          size="lg"
+          display="label"
+          tone="primary"
+          [label]="'ارسال به پرینتر (شیت استاندارد A4)'"
+          (click)="executeCardPrint()"
+          class="w-full justify-center shadow-lg shadow-indigo-200"
+        ></button>
+      </div>
+
+    </div>
+
+    <!-- ستون ۳: تنظیمات، پریست‌ها و گزینه‌های چاپی (Control Panel) -->
+    <div class="flex flex-col h-[780px] bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
+      
+      <!-- هدر ستون تنظیمات: سگمنت تب‌های مدرن استودیو -->
+      <div class="p-2.5 bg-slate-50 border-b border-slate-200 shrink-0">
+        <app-tab-bar
+          [tabs]="settingsTabs"
+          [active]="settingsActiveTab"
+          (activeChange)="onSettingsTabChange($event)"
+        ></app-tab-bar>
+      </div>
+
+      <!-- بدنه اسکرول‌خور تنظیمات -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
+
+        <!-- تب ۱: چیدمان، بارکد، رنگ و شیت چاپ -->
+        <div *ngIf="settingsActiveTab === 'presets-layout'" class="space-y-4 fade-in">
+          
+          <!-- ۱. چیدمان‌های آماده پیش‌فرض (Presets) -->
+          <div class="bg-slate-50/70 rounded-2xl border border-slate-200/80 p-3 space-y-2">
+            <div class="flex items-center gap-2 mb-1">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.5" appIcon="grid"></svg>
+              <h3 class="font-black text-slate-800 text-xs">۱. چیدمان‌های پیش‌فرض آماده</h3>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button (click)="applyPreset('classic-vertical')" [ngClass]="idCardSettings.presetLayout === 'classic-vertical' ? 'border-2 border-indigo-600 bg-indigo-50/80 text-indigo-900 font-black' : 'border border-slate-200 hover:bg-white text-slate-700 font-bold'" class="p-2 rounded-xl text-[11px] flex flex-col items-center gap-1 transition-all bg-white cursor-pointer">
+                <span class="text-base">🪪</span>
+                <span>کلاسیک عمودی</span>
+              </button>
+
+              <button (click)="applyPreset('badge-horizontal')" [ngClass]="idCardSettings.presetLayout === 'badge-horizontal' ? 'border-2 border-indigo-600 bg-indigo-50/80 text-indigo-900 font-black' : 'border border-slate-200 hover:bg-white text-slate-700 font-bold'" class="p-2 rounded-xl text-[11px] flex flex-col items-center gap-1 transition-all bg-white cursor-pointer">
+                <span class="text-base">🏷️</span>
+                <span>گیت‌پاس افقی</span>
+              </button>
+
+              <button (click)="applyPreset('industrial-security')" [ngClass]="idCardSettings.presetLayout === 'industrial-security' ? 'border-2 border-indigo-600 bg-indigo-50/80 text-indigo-900 font-black' : 'border border-slate-200 hover:bg-white text-slate-700 font-bold'" class="p-2 rounded-xl text-[11px] flex flex-col items-center gap-1 transition-all bg-white cursor-pointer">
+                <span class="text-base">⚠️</span>
+                <span>صنعتی و کارگاهی</span>
+              </button>
+
+              <button (click)="applyPreset('compact-minimal')" [ngClass]="idCardSettings.presetLayout === 'compact-minimal' ? 'border-2 border-indigo-600 bg-indigo-50/80 text-indigo-900 font-black' : 'border border-slate-200 hover:bg-white text-slate-700 font-bold'" class="p-2 rounded-xl text-[11px] flex flex-col items-center gap-1 transition-all bg-white cursor-pointer">
+                <span class="text-base">📋</span>
+                <span>مینیمال / مهمان</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- ۲. تنظیمات بارکد امنیتی -->
+          <div class="bg-slate-50/70 rounded-2xl border border-slate-200/80 p-3 space-y-2.5">
+            <div class="flex items-center gap-2">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.5" appIcon="action-edit"></svg>
+              <h3 class="font-black text-slate-800 text-xs">۲. نوع بارکد و جانمایی المان‌ها</h3>
+            </div>
+
+            <!-- نوع بارکد (1D یا 2D) -->
+            <div class="bg-indigo-50/60 p-2 rounded-xl border border-indigo-100">
+              <label class="block text-[10px] font-black text-indigo-900 mb-1.5">نوع بارکد امنیتی</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button (click)="setBarcodeType('1d')" [ngClass]="idCardSettings.barcodeType === '1d' ? 'bg-indigo-600 text-white font-black shadow-sm' : 'bg-white text-slate-700 border border-slate-200 font-bold'" class="py-1.5 px-2 rounded-lg text-[11px] transition-all flex items-center justify-center gap-1 cursor-pointer">
+                  <span>||||||</span>
+                  <span>تک‌بعدی (Code 39)</span>
+                </button>
+
+                <button (click)="setBarcodeType('2d')" [ngClass]="idCardSettings.barcodeType === '2d' ? 'bg-indigo-600 text-white font-black shadow-sm' : 'bg-white text-slate-700 border border-slate-200 font-bold'" class="py-1.5 px-2 rounded-lg text-[11px] transition-all flex items-center justify-center gap-1 cursor-pointer">
+                  <span>▣</span>
+                  <span>دوبعدی (QR Code)</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- موقعیت عکس و بارکد -->
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-1">موقعیت عکس</label>
+                <select [(ngModel)]="idCardSettings.photoPosition" (change)="setPhotoPosition(idCardSettings.photoPosition)" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-800 outline-none">
+                  <option value="center">وسط (پیش‌فرض)</option>
+                  <option value="right">سمت راست</option>
+                  <option value="left">سمت چپ</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-1">محل بارکد</label>
+                <select [(ngModel)]="idCardSettings.barcodePlacement" (change)="setBarcodePlacement(idCardSettings.barcodePlacement)" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-800 outline-none">
+                  <option value="back">پشت کارت</option>
+                  <option value="front">روی کارت</option>
+                  <option value="both">هر دو طرف</option>
+                  <option value="none">بدون بارکد</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- ۳. رنگ سربرگ و هویت سازمانی -->
+          <div class="bg-slate-50/70 rounded-2xl border border-slate-200/80 p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold text-slate-600">۳. رنگ سربرگ و هویت سازمانی</span>
+              <span class="text-[10px] font-mono font-bold text-slate-400 uppercase">{{effectiveCardColor}}</span>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap pt-1">
+              <button *ngFor="let p of PRESET_COLORS" (click)="setCustomColor(p.color)" [style.background]="p.color" [title]="p.name" class="w-7 h-7 rounded-lg border-2 color-swatch-btn relative cursor-pointer" [ngClass]="effectiveCardColor === p.color ? 'border-white ring-2 ring-indigo-500 shadow-md scale-110' : 'border-transparent'"></button>
+              
+              <label class="w-7 h-7 rounded-lg border border-slate-300 flex items-center justify-center cursor-pointer bg-white hover:bg-slate-100 transition-all text-xs font-bold text-slate-600 relative overflow-hidden" title="رنگ دلخواه">
+                <span>🎨</span>
+                <input type="color" [(ngModel)]="idCardSettings.customColor" (change)="setCustomColor(idCardSettings.customColor)" class="absolute opacity-0 inset-0 cursor-pointer">
+              </label>
+            </div>
+          </div>
+
+          <!-- ۴. فرمت شیت چاپ و لمینت -->
+          <div class="bg-slate-50/70 rounded-2xl border border-slate-200/80 p-3 space-y-2">
+            <span class="text-[10px] font-bold text-slate-600 block">۴. تنظیمات چاپ شیت</span>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[9px] font-bold text-slate-400 mb-1">فرمت شیت پرینتر</label>
+                <select [(ngModel)]="idCardSettings.printLayout" (change)="saveSettings()" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-800 outline-none">
+                  <option value="laminate-side-by-side">شیت ردیفی رو و پشت (زوج کنار هم - لمینت تاشو)</option>
+                  <option value="a4-grid">شیت تفکیکی دوطرفه (دوطرفه اتوماتیک / Duplex)</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-[9px] font-bold text-slate-400 mb-1">طرف چاپ کارت</label>
+                <select [(ngModel)]="idCardSettings.printSide" (change)="saveSettings()" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-800 outline-none">
+                  <option value="both">چاپ دورو (رو و پشت)</option>
+                  <option value="front">فقط روی کارت</option>
+                  <option value="back">فقط پشت کارت</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- تب ۲: متون اختصاصی، پروژه و اعتبار -->
+        <div *ngIf="settingsActiveTab === 'texts-info'" class="space-y-4 fade-in">
+          
+          <!-- متون ثابت سازمان -->
+          <div class="bg-slate-50/70 rounded-2xl border border-slate-200/80 p-3 space-y-2.5">
+            <div class="flex items-center gap-2">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.5" appIcon="action-edit"></svg>
+              <h3 class="font-black text-slate-800 text-xs">۱. متون ثابت و عناوین سازمان</h3>
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">نام سازمان / شرکت</label>
+              <input type="text" [(ngModel)]="idCardSettings.customTexts.companyName" (change)="saveSettings()" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold outline-none">
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">زیرعنوان لاتین شرکت</label>
+              <input type="text" [(ngModel)]="idCardSettings.customTexts.companySub" (change)="saveSettings()" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold outline-none text-left" dir="ltr">
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">تیتر پشت کارت</label>
+              <input type="text" [(ngModel)]="idCardSettings.customTexts.backHeaderTitle" (change)="saveSettings()" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold outline-none">
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">متن ضوابط و تعهدنامه حراست</label>
+              <textarea rows="2" [(ngModel)]="idCardSettings.customTexts.regulationsText" (change)="saveSettings()" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold outline-none"></textarea>
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">عنوان مهر / امضای حراست</label>
+              <input type="text" [(ngModel)]="idCardSettings.customTexts.signatureTitle" (change)="saveSettings()" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold outline-none">
+            </div>
+
+            <button
+              type="button"
+              appAction="restore"
+              size="md"
+              display="label"
+              tone="amber"
+              [label]="'بازنشانی متن‌ها به حالت پیش‌فرض'"
+              (click)="resetToDefaultTexts()"
+              class="w-full justify-center shadow-sm"
+            ></button>
+          </div>
+
+          <!-- فیلد پروژه سراسری و اعتبار -->
+          <div class="bg-slate-50/70 rounded-2xl border border-slate-200/80 p-3 space-y-2.5">
+            <div class="flex items-center gap-2">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.5" appIcon="globe-alt"></svg>
+              <h3 class="font-black text-slate-800 text-xs">۲. فیلد سراسری پروژه و اعتبار</h3>
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">عنوان پروژه / پیمانکار مجری</label>
+              <input type="text" [(ngModel)]="idCardSettings.globalProjectNote" (change)="saveSettings()" placeholder="مثال: فاز ۲ توسعه پالایشگاه" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold outline-none">
+            </div>
+
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">اعتبار گیت‌پاس (تعداد روز از امروز)</label>
+              <input type="number" [(ngModel)]="idCardSettings.expiryDays" (change)="saveSettings()" min="0" placeholder="0 = نامحدود" class="w-full text-center px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold outline-none">
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="block text-[10px] font-bold text-slate-500">دامنه سفارشی QR Code</label>
+                <span class="text-[9px] text-emerald-600 font-bold">پیش‌فرض: خودکار</span>
+              </div>
+              <input type="text" [(ngModel)]="idCardSettings.customDomain" (change)="saveSettings()" placeholder="مثال: https://app.farsalish.ir" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold outline-none text-left" dir="ltr">
+            </div>
+          </div>
+
+        </div>
+
+        <!-- تب ۳: مدیریت فیلدهای روی و پشت کارت -->
+        <div *ngIf="settingsActiveTab === 'fields-visibility'" class="space-y-3 fade-in">
+          
+          <!-- المان‌های روی کارت -->
+          <div class="bg-slate-50/70 rounded-2xl border border-slate-200/80 p-3 space-y-1 text-xs">
+            <div class="text-[11px] font-black text-indigo-700 border-b border-slate-200 pb-1.5 mb-1.5 flex items-center gap-1.5">
+              <span>🖼️</span>
+              <span>المان‌های روی کارت (Front)</span>
+            </div>
+
+            <label class="flex items-center justify-between py-1.5 px-1 rounded-lg hover:bg-white cursor-pointer transition-colors">
+              <span class="font-bold text-slate-700">تصویر پرسنلی (عکس)</span>
+              <input type="checkbox" [(ngModel)]="idCardSettings.fields.photo" (change)="saveSettings()" class="rounded text-indigo-600 focus:ring-0 cursor-pointer">
+            </label>
+
+            <label class="flex items-center justify-between py-1.5 px-1 rounded-lg hover:bg-white cursor-pointer transition-colors">
+              <span class="font-bold text-slate-700">سمت / نقش سازمانی</span>
+              <input type="checkbox" [(ngModel)]="idCardSettings.fields.role" (change)="saveSettings()" class="rounded text-indigo-600 focus:ring-0 cursor-pointer">
+            </label>
+
+            <label class="flex items-center justify-between py-1.5 px-1 rounded-lg hover:bg-white cursor-pointer transition-colors">
+              <span class="font-bold text-slate-700">کد کارت (امضاشده)</span>
+              <input type="checkbox" [(ngModel)]="idCardSettings.fields.personnelCode" (change)="saveSettings()" class="rounded text-indigo-600 focus:ring-0 cursor-pointer">
+            </label>
+
+            <label class="flex items-center justify-between py-1.5 px-1 rounded-lg hover:bg-white cursor-pointer transition-colors">
+              <span class="font-bold text-slate-700">زون‌های مجاز تردد</span>
+              <input type="checkbox" [(ngModel)]="idCardSettings.fields.projects" (change)="saveSettings()" class="rounded text-indigo-600 focus:ring-0 cursor-pointer">
+            </label>
+
+            <label class="flex items-center justify-between py-1.5 px-1 rounded-lg hover:bg-white cursor-pointer transition-colors">
+              <span class="font-bold text-slate-700">افکت هولوگرام امنیتی</span>
+              <input type="checkbox" [(ngModel)]="idCardSettings.fields.hologram" (change)="saveSettings()" class="rounded text-indigo-600 focus:ring-0 cursor-pointer">
+            </label>
+          </div>
+
+          <!-- المان‌های پشت کارت -->
+          <div class="bg-slate-50/70 rounded-2xl border border-slate-200/80 p-3 space-y-1 text-xs">
+            <div class="text-[11px] font-black text-indigo-700 border-b border-slate-200 pb-1.5 mb-1.5 flex items-center gap-1.5">
+              <span>📑</span>
+              <span>المان‌های پشت کارت (Back)</span>
+            </div>
+
+            <label class="flex items-center justify-between py-1.5 px-1 rounded-lg hover:bg-white cursor-pointer transition-colors">
+              <span class="font-bold text-slate-700">کد ملی دارنده کارت</span>
+              <input type="checkbox" [(ngModel)]="idCardSettings.fields.nationalCode" (change)="saveSettings()" class="rounded text-indigo-600 focus:ring-0 cursor-pointer">
+            </label>
+
+            <label class="flex items-center justify-between py-1.5 px-1 rounded-lg hover:bg-white cursor-pointer transition-colors">
+              <span class="font-bold text-slate-700">گروه خونی</span>
+              <input type="checkbox" [(ngModel)]="idCardSettings.fields.bloodType" (change)="saveSettings()" class="rounded text-indigo-600 focus:ring-0 cursor-pointer">
+            </label>
+
+            <label class="flex items-center justify-between py-1.5 px-1 rounded-lg hover:bg-white cursor-pointer transition-colors">
+              <span class="font-bold text-slate-700">شماره تماس اضطراری</span>
+              <input type="checkbox" [(ngModel)]="idCardSettings.fields.emergencyContact" (change)="saveSettings()" class="rounded text-indigo-600 focus:ring-0 cursor-pointer">
+            </label>
+
+            <label class="flex items-center justify-between py-1.5 px-1 rounded-lg hover:bg-white cursor-pointer transition-colors">
+              <span class="font-bold text-slate-700">متن ضوابط حراست</span>
+              <input type="checkbox" [(ngModel)]="idCardSettings.fields.regulations" (change)="saveSettings()" class="rounded text-indigo-600 focus:ring-0 cursor-pointer">
+            </label>
+
+            <label class="flex items-center justify-between py-1.5 px-1 rounded-lg hover:bg-white cursor-pointer transition-colors">
+              <span class="font-bold text-slate-700">مهر و امضای حراست</span>
+              <input type="checkbox" [(ngModel)]="idCardSettings.fields.signature" (change)="saveSettings()" class="rounded text-indigo-600 focus:ring-0 cursor-pointer">
+            </label>
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- فوتر ستون تنظیمات -->
+      <div class="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-500 font-bold shrink-0">
+        <span class="flex items-center gap-1.5 text-emerald-600">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-confirm"></svg>
+          <span>ذخیره خودکار تغییرات در لحظه</span>
+        </span>
+        <span class="font-mono text-slate-400 uppercase">{{effectiveCardColor}}</span>
+      </div>
+
+    </div>
+
+  </div>
+
+</div>
+
+<!-- ==========================================================================
+     مودال حرفه‌ای پیش‌نمایش و دانلود تصویر دیجیتال (Digital Export Modal)
+     ========================================================================== -->
+<div *ngIf="isExportModalOpen" class="fixed inset-0 z-[100] flex items-center justify-center p-4" dir="rtl">
+  <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" (click)="closeExportModal()"></div>
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-xl overflow-hidden relative modal-enter z-10">
+    
+    <!-- هدر مودال -->
+    <div class="p-5 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center font-bold">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-download"></svg>
+        </div>
+        <div>
+          <h2 class="text-base font-bold text-slate-800">خروجی و دانلود تصویر دیجیتال (PNG)</h2>
+          <p class="text-xs text-slate-500">پرسنل انتخابی: {{activeUser.first_name}} {{activeUser.last_name}} ({{getUserPersonnelCode(activeUser)}})</p>
+        </div>
+      </div>
+      <button
+        type="button"
+        appAction="close"
+        display="icon"
+        tone="slate"
+        [label]="'بستن'"
+        (click)="closeExportModal()"
+        class="min-w-[40px] min-h-[40px]"
+      ></button>
+    </div>
+
+    <!-- بدنه مودال -->
+    <div class="p-6 space-y-4">
+      
+      <!-- ۱. انتخاب سطح کارت برای خروجی -->
+      <div>
+        <label class="block text-xs font-black text-slate-700 mb-2">۱. سطح کارت برای دانلود</label>
+        <app-tab-bar
+          [tabs]="exportSideTabs"
+          [active]="exportSide"
+          (activeChange)="onExportSideChange($event)"
+        ></app-tab-bar>
+      </div>
+
+      <!-- ۲. انتخاب کیفیت و وضوح -->
+      <div>
+        <label class="block text-xs font-black text-slate-700 mb-2">۲. وضوح و رزولوشن تصویر خروجی</label>
+        <app-tab-bar
+          [tabs]="exportScaleTabs"
+          [active]="'' + exportScale"
+          (activeChange)="onExportScaleChange($event)"
+        ></app-tab-bar>
+      </div>
+
+    </div>
+
+    <!-- فوتر مودال -->
+    <div class="p-5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-3 rounded-b-3xl">
+      <button
+        type="button"
+        appAction="close"
+        size="md"
+        display="label"
+        tone="slate"
+        [label]="'انصراف'"
+        (click)="closeExportModal()"
+      ></button>
+      <button
+        type="button"
+        appAction="download"
+        size="md"
+        display="label"
+        tone="primary"
+        [label]="isExportingImage ? 'در حال رندر و دانلود...' : 'تولید و دانلود فوری فایل تصویر'"
+        [disabled]="isExportingImage"
+        (click)="exportDigitalCard(exportSide, exportScale)"
+      ></button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ==========================================================================
+     مودال پیش‌نمایش زنده شیت چاپ A4 (Interactive Print Sheet Preview Modal)
+     ========================================================================== -->
+<div *ngIf="isPreviewSheetModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-md fade-in no-print" (click)="closeSheetPreviewModal()">
+  <div class="bg-slate-100 rounded-3xl max-w-5xl w-full max-h-[92vh] shadow-2xl flex flex-col overflow-hidden border border-slate-300" (click)="$event.stopPropagation()">
+    
+    <!-- هدر مودال -->
+    <div class="p-4 bg-white border-b border-slate-200 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center font-bold">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-view"></svg>
+        </div>
+        <div>
+          <h3 class="font-black text-slate-800 text-sm md:text-base">پیش‌نمایش زنده شیت چاپ A4 (شبیه‌ساز دقیق پرینتر)</h3>
+          <p class="text-[11px] text-slate-500 font-semibold mt-0.5">مشاهده صفحات رو و پشت، چیدمان آینه‌ای دو‌رو و خطوط راهنمای برش قبل از چاپ</p>
+        </div>
+      </div>
+
+      <!-- کنترل تب‌های رو و پشت در شیت -->
+      <div class="flex items-center gap-2">
+        <app-tab-bar
+          *ngIf="idCardSettings.printLayout === 'a4-grid' && (idCardSettings.printSide === 'both')"
+          [tabs]="previewSheetTabs"
+          [active]="previewSheetActiveTab"
+          (activeChange)="onPreviewSheetTabChange($event)"
+        ></app-tab-bar>
+
+        <button
+          type="button"
+          appAction="close"
+          display="icon"
+          tone="slate"
+          [label]="'بستن'"
+          (click)="closeSheetPreviewModal()"
+          class="min-w-[40px] min-h-[40px]"
+        ></button>
+      </div>
+    </div>
+
+    <!-- بدنه شبیه‌ساز برگه A4 -->
+    <div class="flex-1 overflow-y-auto p-6 flex flex-col items-center justify-start bg-slate-200/70 custom-scrollbar">
+      
+      <!-- قاب برگه A4 شبیه‌سازی‌شده -->
+      <div class="bg-white shadow-2xl rounded-sm p-6 max-w-[800px] w-full min-h-[600px] border border-slate-300 relative flex flex-col items-center justify-start scale-95 origin-top transition-transform">
+        
+        <div class="w-full flex justify-between items-center text-[10px] text-slate-400 font-bold border-b border-slate-100 pb-2 mb-4">
+          <span>شیت استاندارد A4 (ابعاد ۲۱۰ × ۲۹۷ میلی‌متر)</span>
+          <span *ngIf="idCardSettings.printLayout === 'laminate-side-by-side'">شیت لمینت تاشو · {{printableUsers.length}} کارت</span>
+          <span *ngIf="idCardSettings.printLayout === 'a4-grid' && previewSheetActiveTab === 'front'">صفحه روی کارت‌ها · {{printableUsers.length}} کارت آماده</span>
+          <span *ngIf="idCardSettings.printLayout === 'a4-grid' && previewSheetActiveTab === 'back'">صفحه پشت کارت‌ها (تراز آینه‌ای برای چاپ دورو)</span>
+        </div>
+
+        <!-- محتوای شیت در پیش‌نمایش مودال -->
+        <ng-container *ngIf="idCardSettings.printLayout === 'a4-grid'">
+          <!-- پیش‌نمایش روی کارت‌ها -->
+          <div *ngIf="previewSheetActiveTab === 'front'" class="print-sheet-grid" [ngClass]="idCardSettings.cardType === 'pvc-vertical' ? 'print-sheet-vertical' : 'print-sheet-horizontal'">
+            <ng-container *ngFor="let u of printableUsers">
+              
+              <!-- کارت عمودی در پیش‌نمایش شیت -->
+              <div *ngIf="idCardSettings.cardType === 'pvc-vertical'" class="print-card-unit print-card-vertical bg-white flex flex-col relative text-right overflow-hidden shadow-sm">
+                <div class="h-20 w-full flex flex-col items-center justify-start pt-2 text-white relative overflow-hidden shrink-0" [style.background]="'linear-gradient(135deg, ' + effectiveCardColor + ', #0f172a)'">
+                  <div class="absolute inset-0 pattern-dots opacity-25"></div>
+                  <span class="text-[11px] font-black tracking-wider text-white drop-shadow relative z-10">{{idCardSettings.customTexts.companyName}}</span>
+                  <span class="text-[6px] font-bold tracking-widest text-white/90 mt-0.5 relative z-10">{{idCardSettings.customTexts.companySub}}</span>
+                </div>
+
+                <div *ngIf="idCardSettings.fields.photo" class="flex -mt-7 relative z-20 shrink-0" [ngClass]="idCardSettings.photoPosition === 'right' ? 'justify-start px-3' : idCardSettings.photoPosition === 'left' ? 'justify-end px-3' : 'justify-center'">
+                  <div class="w-14 h-16 bg-slate-100 rounded-lg border-2 border-white shadow-sm flex items-center justify-center font-black text-slate-400 text-lg overflow-hidden bg-cover bg-center">
+                    <img *ngIf="u.avatar" [src]="u.avatar | serverUrl" class="w-full h-full object-cover" alt="avatar">
+                    <span *ngIf="!u.avatar">{{getUserAvatarInitial(u)}}</span>
+                  </div>
+                </div>
+
+                <div class="flex-1 flex flex-col px-3 pt-1 pb-1" [ngClass]="idCardSettings.photoPosition === 'right' ? 'text-right' : idCardSettings.photoPosition === 'left' ? 'text-left' : 'items-center text-center'">
+                  <h2 class="font-black text-slate-900 text-xs leading-tight w-full truncate">{{u.first_name}} {{u.last_name}}</h2>
+                  <div *ngIf="idCardSettings.fields.role" class="mt-0.5 w-full">
+                    <span class="text-[8px] font-black px-1.5 py-0.5 rounded-full inline-block truncate max-w-full" [style.background]="effectiveCardColor + '18'" [style.color]="effectiveCardColor" [style.border]="'0.5pt solid ' + effectiveCardColor + '50'">{{getUserRole(u).title}}</span>
+                  </div>
+
+                  <div class="w-full mt-auto space-y-0.5 border-t border-slate-100 pt-1 text-[8px] text-right">
+                    <div *ngIf="idCardSettings.fields.personnelCode" class="flex justify-between items-center">
+                      <span class="text-slate-400 font-bold">کد پرسنلی:</span>
+                      <span class="font-mono font-black text-slate-700">{{getUserPersonnelCode(u)}}</span>
+                    </div>
+                    <div *ngIf="idCardSettings.fields.projects" class="flex justify-between items-center" [title]="getWarehouseFullText(u)">
+                      <span class="text-slate-400 font-bold">مجوز تردد:</span>
+                      <span class="font-bold text-indigo-700 truncate max-w-[95px]">{{getWarehouseSummary(u, 1)}}</span>
+                    </div>
+                  </div>
+
+                  <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both')" class="w-full flex flex-col items-center mt-1">
+                    <div *ngIf="idCardSettings.barcodeType === '1d'" class="w-full px-1 flex flex-col items-center justify-center bg-white rounded border border-slate-200 h-6">
+                      <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+                      <span class="font-mono text-[6px] font-black text-slate-700 mt-0.2">{{getUserPersonnelCode(u)}}</span>
+                    </div>
+                    <div *ngIf="idCardSettings.barcodeType === '2d'" class="w-12 h-12 bg-white p-0.5 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center">
+                      <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="h-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between px-2 text-[7px] shrink-0">
+                  <span *ngIf="idCardSettings.fields.expiry" class="text-slate-600 font-bold">اعتبار: {{expiryText}}</span>
+                  <span *ngIf="!idCardSettings.fields.expiry" class="text-slate-400">کارت پرسنلی</span>
+                  <span class="font-mono font-bold text-slate-500">{{getUserPersonnelCode(u)}}</span>
+                </div>
+              </div>
+
+              <!-- کارت افقی در پیش‌نمایش شیت -->
+              <div *ngIf="idCardSettings.cardType === 'badge-horizontal'" class="print-card-unit bg-white flex text-right overflow-hidden relative shadow-sm">
+                <div class="w-6 h-full flex items-center justify-center rotate-180 text-white text-[7px] font-black tracking-widest shrink-0" [style.background]="effectiveCardColor" style="writing-mode: vertical-rl;">
+                  GATE PASS · PERMIT
+                </div>
+
+                <div class="flex-1 flex flex-col p-2.5">
+                  <div class="flex justify-between items-start border-b border-slate-100 pb-1 mb-1">
+                    <div>
+                      <span class="text-xs font-black text-slate-900 block leading-tight">{{idCardSettings.customTexts.companyName}}</span>
+                      <span class="text-[6px] font-bold text-slate-400 block mt-0.2">{{idCardSettings.customTexts.companySub}}</span>
+                    </div>
+                    <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both') && idCardSettings.barcodeType === '1d'" class="h-5 w-24 bg-white rounded border border-slate-200 px-0.5" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+                  </div>
+
+                  <div class="flex-1 flex gap-2 items-center" [ngClass]="idCardSettings.photoPosition === 'left' ? 'flex-row-reverse' : 'flex-row'">
+                    <div *ngIf="idCardSettings.fields.photo" class="w-12 h-14 bg-slate-100 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center font-black text-slate-400 text-lg overflow-hidden shrink-0">
+                      <img *ngIf="u.avatar" [src]="u.avatar | serverUrl" class="w-full h-full object-cover" alt="avatar">
+                      <span *ngIf="!u.avatar">{{getUserAvatarInitial(u)}}</span>
+                    </div>
+
+                    <div class="flex-1 flex flex-col justify-between overflow-hidden py-0.5">
+                      <div>
+                        <p class="text-[7px] text-slate-400 font-bold">نام و نام خانوادگی:</p>
+                        <h2 class="font-black text-slate-900 text-xs truncate">{{u.first_name}} {{u.last_name}}</h2>
+                      </div>
+
+                      <div *ngIf="idCardSettings.fields.role">
+                        <span class="text-[8px] font-black px-1.5 py-0.5 rounded text-indigo-700 bg-indigo-50 border border-indigo-100 inline-block truncate max-w-full">{{getUserRole(u).title}}</span>
+                      </div>
+
+                      <div *ngIf="idCardSettings.fields.projects" class="text-[7px] text-slate-600 font-semibold" [title]="getWarehouseFullText(u)">
+                        <span>مجوز: </span>
+                        <span class="font-bold text-slate-800">{{getWarehouseSummary(u, 2)}}</span>
+                      </div>
+                    </div>
+
+                    <!-- زون اختصاصی و بزرگ QR Code -->
+                    <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both') && idCardSettings.barcodeType === '2d'" class="flex flex-col items-center gap-0.5 shrink-0">
+                      <div class="w-16 h-16 bg-white p-0.5 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center">
+                        <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+                      </div>
+                      <span class="text-[5px] font-bold text-slate-500">استعلام اصالت</span>
+                    </div>
+                  </div>
+
+                  <div class="mt-auto pt-1 border-t border-slate-100 flex items-center justify-between text-[7px]">
+                    <span *ngIf="idCardSettings.fields.expiry" class="text-slate-500 font-bold">اعتبار: <strong class="text-slate-800">{{expiryText}}</strong></span>
+                    <span *ngIf="!idCardSettings.fields.expiry" class="text-slate-400">کارت شناسایی</span>
+                    <span *ngIf="idCardSettings.fields.personnelCode" class="font-mono font-black text-slate-700">{{getUserPersonnelCode(u)}}</span>
+                  </div>
+                </div>
+              </div>
+
+            </ng-container>
+          </div>
+
+          <!-- پیش‌نمایش پشت کارت‌ها (آینه‌ای) -->
+          <div *ngIf="previewSheetActiveTab === 'back'" class="print-sheet-grid" [ngClass]="idCardSettings.cardType === 'pvc-vertical' ? 'print-sheet-vertical' : 'print-sheet-horizontal'">
+            <ng-container *ngFor="let u of getMirroredPrintableUsers(idCardSettings.cardType === 'pvc-vertical' ? 3 : 2)">
+              
+              <!-- خانه خالی برای حفظ تراز ستون‌ها -->
+              <div *ngIf="!u" class="print-card-unit print-card-placeholder opacity-0 pointer-events-none" [class.print-card-vertical]="idCardSettings.cardType === 'pvc-vertical'"></div>
+
+              <!-- پشت کارت عمودی -->
+              <div *ngIf="u && idCardSettings.cardType === 'pvc-vertical'" class="print-card-unit print-card-vertical bg-slate-50 flex flex-col p-2.5 text-right relative overflow-hidden security-waves shadow-sm">
+                <div class="border-b border-slate-200 pb-1 mb-1 flex items-center justify-between">
+                  <div>
+                    <span class="text-[9px] font-black text-slate-800 block">{{idCardSettings.customTexts.backHeaderTitle}}</span>
+                    <span class="text-[6px] text-slate-400 font-bold uppercase">{{idCardSettings.customTexts.backHeaderSub}}</span>
+                  </div>
+                  <div class="w-2 h-2 rounded-full" [style.background]="effectiveCardColor"></div>
+                </div>
+
+                <div class="space-y-1 text-[7px] text-slate-600 font-semibold leading-relaxed my-auto">
+                  <p *ngIf="idCardSettings.fields.regulations" class="line-clamp-2">• {{idCardSettings.customTexts.regulationsText}}</p>
+                  <p *ngIf="idCardSettings.fields.nationalCode">• کد ملی: <strong class="font-mono text-slate-800">{{u.national_code || '---'}}</strong></p>
+                  <p *ngIf="idCardSettings.fields.bloodType && u.blood_type">• گروه خونی: <strong class="text-rose-700">{{u.blood_type}}</strong></p>
+                  <p *ngIf="idCardSettings.fields.emergencyContact">• تماس اضطراری: <strong class="font-mono text-slate-800">{{getUserEmergencyContact(u)}}</strong></p>
+                  <p *ngIf="idCardSettings.fields.globalNote">• پروژه: <strong class="text-slate-800">{{idCardSettings.globalProjectNote}}</strong></p>
+                </div>
+
+                <!-- زون بزرگ QR Code در پیش‌نمایش پشت کارت عمودی -->
+                <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'back' || idCardSettings.barcodePlacement === 'both')" class="my-auto py-1 flex flex-col items-center justify-center">
+                  <div *ngIf="idCardSettings.barcodeType === '1d'" class="w-full px-1 py-0.5 flex flex-col items-center justify-center bg-white rounded border border-slate-200 h-6">
+                    <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+                    <span class="font-mono text-[6px] font-black text-slate-700 mt-0.2">{{getUserPersonnelCode(u)}}</span>
+                  </div>
+                  <div *ngIf="idCardSettings.barcodeType === '2d'" class="flex flex-col items-center gap-0.5">
+                    <div class="w-20 h-20 bg-white p-1 rounded-xl border border-slate-200 shadow-sm flex items-center justify-center">
+                      <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+                    </div>
+                    <span class="text-[5px] font-bold text-slate-500">استعلام اصالت دیجیتال</span>
+                  </div>
+                </div>
+
+                <div *ngIf="idCardSettings.fields.signature" class="mt-auto pt-1 border-t border-slate-200 flex items-center justify-between text-[6px] text-slate-500 font-bold">
+                  <div>
+                    <span>{{idCardSettings.customTexts.signatureTitle}}</span>
+                    <span class="block text-[5px] text-slate-400 uppercase">{{idCardSettings.customTexts.signatureSub}}</span>
+                  </div>
+                  <div class="w-8 h-4 border border-dashed border-slate-400 rounded flex items-center justify-center text-[5px] text-slate-400">
+                    مهر رسمی
+                  </div>
+                </div>
+              </div>
+
+              <!-- پشت کارت افقی -->
+              <div *ngIf="u && idCardSettings.cardType === 'badge-horizontal'" class="print-card-unit bg-slate-50 p-2.5 flex flex-col justify-between text-right relative overflow-hidden security-waves shadow-sm">
+                <div class="flex justify-between items-center border-b border-slate-200 pb-1">
+                  <div>
+                    <span class="text-[9px] font-black text-slate-800 block">{{idCardSettings.customTexts.backHeaderTitle}}</span>
+                    <span class="text-[6px] text-slate-400 font-bold uppercase">{{idCardSettings.customTexts.backHeaderSub}}</span>
+                  </div>
+                  <span *ngIf="idCardSettings.fields.nationalCode" class="font-mono text-[8px] font-bold text-slate-700 bg-white px-1.5 py-0.5 rounded border border-slate-200">کد ملی: {{u.national_code || '---'}}</span>
+                </div>
+
+                <div class="flex-1 flex gap-2 items-center py-1">
+                  <!-- زون بزرگ QR Code در چپ -->
+                  <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'back' || idCardSettings.barcodePlacement === 'both')" class="flex flex-col items-center gap-0.5 shrink-0">
+                    <div *ngIf="idCardSettings.barcodeType === '1d'" class="bg-white rounded border border-slate-200 px-1 h-6 w-20 flex items-center justify-center">
+                      <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+                    </div>
+                    <div *ngIf="idCardSettings.barcodeType === '2d'" class="w-16 h-16 bg-white p-0.5 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center">
+                      <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+                    </div>
+                    <span class="text-[5px] font-bold text-slate-500">استعلام اصالت</span>
+                  </div>
+
+                  <!-- مشخصات در راست -->
+                  <div class="flex-1 space-y-0.5 text-[6px] text-slate-600 font-semibold leading-relaxed overflow-hidden">
+                    <p *ngIf="idCardSettings.fields.regulations" class="line-clamp-2">• {{idCardSettings.customTexts.regulationsText}}</p>
+                    <div class="grid grid-cols-2 gap-1 pt-0.5">
+                      <p *ngIf="idCardSettings.fields.bloodType && u.blood_type">• گروه خونی: <strong class="text-rose-700">{{u.blood_type}}</strong></p>
+                      <p *ngIf="idCardSettings.fields.emergencyContact">• تماس: <strong class="font-mono text-slate-800">{{getUserEmergencyContact(u)}}</strong></p>
+                    </div>
+                    <p *ngIf="idCardSettings.fields.globalNote">• پروژه: <strong class="text-slate-800 truncate block">{{idCardSettings.globalProjectNote}}</strong></p>
+                  </div>
+                </div>
+
+                <div *ngIf="idCardSettings.fields.signature" class="flex items-center justify-between border-t border-slate-200 pt-1 mt-auto text-[6px] text-slate-500 font-bold">
+                  <div>
+                    <span>{{idCardSettings.customTexts.signatureTitle}}</span>
+                    <span class="block text-[5px] text-slate-400 uppercase">{{idCardSettings.customTexts.signatureSub}}</span>
+                  </div>
+                  <div class="w-8 h-4 border border-dashed border-slate-400 rounded flex items-center justify-center text-[5px] text-slate-400">
+                    مهر رسمی
+                  </div>
+                </div>
+              </div>
+
+            </ng-container>
+          </div>
+        </ng-container>
+
+        <!-- پیش‌نمایش شیت لمینت تاشو (زوج رو و پشت در یک سطر) -->
+        <div *ngIf="idCardSettings.printLayout === 'laminate-side-by-side'" class="print-sheet-laminate">
+          <ng-container *ngFor="let u of printableUsers">
+            
+            <div class="print-laminate-pair" [ngClass]="idCardSettings.cardType === 'pvc-vertical' ? 'print-laminate-vertical' : 'print-laminate-horizontal'">
+              
+              <!-- ۱. روی کارت (Front Card) -->
+              <ng-container *ngIf="idCardSettings.printSide === 'both' || idCardSettings.printSide === 'front'">
+                
+                <!-- کارت عمودی - روی کارت -->
+                <div *ngIf="idCardSettings.cardType === 'pvc-vertical'" class="print-card-unit print-card-vertical bg-white flex flex-col relative text-right overflow-hidden shadow-sm">
+                  <div class="h-20 w-full flex flex-col items-center justify-start pt-2 text-white relative overflow-hidden shrink-0" [style.background]="'linear-gradient(135deg, ' + effectiveCardColor + ', #0f172a)'">
+                    <div class="absolute inset-0 pattern-dots opacity-25"></div>
+                    <span class="text-[11px] font-black tracking-wider text-white drop-shadow relative z-10">{{idCardSettings.customTexts.companyName}}</span>
+                    <span class="text-[6px] font-bold tracking-widest text-white/90 mt-0.5 relative z-10">{{idCardSettings.customTexts.companySub}}</span>
+                  </div>
+
+                  <div *ngIf="idCardSettings.fields.photo" class="flex -mt-7 relative z-20 shrink-0" [ngClass]="idCardSettings.photoPosition === 'right' ? 'justify-start px-3' : idCardSettings.photoPosition === 'left' ? 'justify-end px-3' : 'justify-center'">
+                    <div class="w-14 h-16 bg-slate-100 rounded-lg border-2 border-white shadow-sm flex items-center justify-center font-black text-slate-400 text-lg overflow-hidden bg-cover bg-center">
+                      <img *ngIf="u.avatar" [src]="u.avatar | serverUrl" class="w-full h-full object-cover" alt="avatar">
+                      <span *ngIf="!u.avatar">{{getUserAvatarInitial(u)}}</span>
+                    </div>
+                  </div>
+
+                  <div class="flex-1 flex flex-col px-3 pt-1 pb-1" [ngClass]="idCardSettings.photoPosition === 'right' ? 'text-right' : idCardSettings.photoPosition === 'left' ? 'text-left' : 'items-center text-center'">
+                    <h2 class="font-black text-slate-900 text-xs leading-tight w-full truncate">{{u.first_name}} {{u.last_name}}</h2>
+                    <div *ngIf="idCardSettings.fields.role" class="mt-0.5 w-full">
+                      <span class="text-[8px] font-black px-1.5 py-0.5 rounded-full inline-block truncate max-w-full" [style.background]="effectiveCardColor + '18'" [style.color]="effectiveCardColor" [style.border]="'0.5pt solid ' + effectiveCardColor + '50'">{{getUserRole(u).title}}</span>
+                    </div>
+
+                    <div class="w-full mt-auto space-y-0.5 border-t border-slate-100 pt-1 text-[8px] text-right">
+                      <div *ngIf="idCardSettings.fields.personnelCode" class="flex justify-between items-center">
+                        <span class="text-slate-400 font-bold">کد پرسنلی:</span>
+                        <span class="font-mono font-black text-slate-700">{{getUserPersonnelCode(u)}}</span>
+                      </div>
+                      <div *ngIf="idCardSettings.fields.projects" class="flex justify-between items-center" [title]="getWarehouseFullText(u)">
+                        <span class="text-slate-400 font-bold">مجوز تردد:</span>
+                        <span class="font-bold text-indigo-700 truncate max-w-[95px]">{{getWarehouseSummary(u, 1)}}</span>
+                      </div>
+                    </div>
+
+                    <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both')" class="w-full flex flex-col items-center mt-1">
+                      <div *ngIf="idCardSettings.barcodeType === '1d'" class="w-full px-1 flex flex-col items-center justify-center bg-white rounded border border-slate-200 h-6">
+                        <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+                        <span class="font-mono text-[6px] font-black text-slate-700 mt-0.2">{{getUserPersonnelCode(u)}}</span>
+                      </div>
+                      <div *ngIf="idCardSettings.barcodeType === '2d'" class="w-12 h-12 bg-white p-0.5 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center">
+                        <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="h-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between px-2 text-[7px] shrink-0">
+                    <span *ngIf="idCardSettings.fields.expiry" class="text-slate-600 font-bold">اعتبار: {{expiryText}}</span>
+                    <span *ngIf="!idCardSettings.fields.expiry" class="text-slate-400">کارت پرسنلی</span>
+                    <span class="font-mono font-bold text-slate-500">{{getUserPersonnelCode(u)}}</span>
+                  </div>
+                </div>
+
+                <!-- کارت افقی - روی کارت -->
+                <div *ngIf="idCardSettings.cardType === 'badge-horizontal'" class="print-card-unit bg-white flex text-right overflow-hidden relative shadow-sm">
+                  <div class="w-6 h-full flex items-center justify-center rotate-180 text-white text-[7px] font-black tracking-widest shrink-0" [style.background]="effectiveCardColor" style="writing-mode: vertical-rl;">
+                    GATE PASS · PERMIT
+                  </div>
+
+                  <div class="flex-1 flex flex-col p-2.5">
+                    <div class="flex justify-between items-start border-b border-slate-100 pb-1 mb-1">
+                      <div>
+                        <span class="text-xs font-black text-slate-900 block leading-tight">{{idCardSettings.customTexts.companyName}}</span>
+                        <span class="text-[6px] font-bold text-slate-400 block mt-0.2">{{idCardSettings.customTexts.companySub}}</span>
+                      </div>
+                      <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both') && idCardSettings.barcodeType === '1d'" class="h-5 w-24 bg-white rounded border border-slate-200 px-0.5" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+                    </div>
+
+                    <div class="flex-1 flex gap-2 items-center" [ngClass]="idCardSettings.photoPosition === 'left' ? 'flex-row-reverse' : 'flex-row'">
+                      <div *ngIf="idCardSettings.fields.photo" class="w-12 h-14 bg-slate-100 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center font-black text-slate-400 text-lg overflow-hidden shrink-0">
+                        <img *ngIf="u.avatar" [src]="u.avatar | serverUrl" class="w-full h-full object-cover" alt="avatar">
+                        <span *ngIf="!u.avatar">{{getUserAvatarInitial(u)}}</span>
+                      </div>
+
+                      <div class="flex-1 flex flex-col justify-between overflow-hidden py-0.5">
+                        <div>
+                          <p class="text-[7px] text-slate-400 font-bold">نام و نام خانوادگی:</p>
+                          <h2 class="font-black text-slate-900 text-xs truncate">{{u.first_name}} {{u.last_name}}</h2>
+                        </div>
+
+                        <div *ngIf="idCardSettings.fields.role">
+                          <span class="text-[8px] font-black px-1.5 py-0.5 rounded text-indigo-700 bg-indigo-50 border border-indigo-100 inline-block truncate max-w-full">{{getUserRole(u).title}}</span>
+                        </div>
+
+                        <div *ngIf="idCardSettings.fields.projects" class="text-[7px] text-slate-600 font-semibold" [title]="getWarehouseFullText(u)">
+                          <span>مجوز: </span>
+                          <span class="font-bold text-slate-800">{{getWarehouseSummary(u, 2)}}</span>
+                        </div>
+                      </div>
+
+                      <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both') && idCardSettings.barcodeType === '2d'" class="flex flex-col items-center gap-0.5 shrink-0">
+                        <div class="w-16 h-16 bg-white p-0.5 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center">
+                          <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+                        </div>
+                        <span class="text-[5px] font-bold text-slate-500">استعلام اصالت</span>
+                      </div>
+                    </div>
+
+                    <div class="mt-auto pt-1 border-t border-slate-100 flex items-center justify-between text-[7px]">
+                      <span *ngIf="idCardSettings.fields.expiry" class="text-slate-500 font-bold">اعتبار: <strong class="text-slate-800">{{expiryText}}</strong></span>
+                      <span *ngIf="!idCardSettings.fields.expiry" class="text-slate-400">کارت شناسایی</span>
+                      <span *ngIf="idCardSettings.fields.personnelCode" class="font-mono font-black text-slate-700">{{getUserPersonnelCode(u)}}</span>
+                    </div>
+                  </div>
+                </div>
+              </ng-container>
+
+              <!-- ۲. پشت کارت (Back Card) -->
+              <ng-container *ngIf="idCardSettings.printSide === 'both' || idCardSettings.printSide === 'back'">
+                
+                <!-- عمودی پشت کارت -->
+                <div *ngIf="idCardSettings.cardType === 'pvc-vertical'" class="print-card-unit print-card-vertical bg-slate-50 flex flex-col p-2.5 text-right relative overflow-hidden security-waves shadow-sm">
+                  <div class="border-b border-slate-200 pb-1 mb-1 flex items-center justify-between">
+                    <div>
+                      <span class="text-[9px] font-black text-slate-800 block">{{idCardSettings.customTexts.backHeaderTitle}}</span>
+                      <span class="text-[6px] text-slate-400 font-bold uppercase">{{idCardSettings.customTexts.backHeaderSub}}</span>
+                    </div>
+                    <div class="w-2 h-2 rounded-full" [style.background]="effectiveCardColor"></div>
+                  </div>
+
+                  <div class="space-y-1 text-[7px] text-slate-600 font-semibold leading-relaxed my-auto">
+                    <p *ngIf="idCardSettings.fields.regulations" class="line-clamp-2">• {{idCardSettings.customTexts.regulationsText}}</p>
+                    <p *ngIf="idCardSettings.fields.nationalCode">• کد ملی: <strong class="font-mono text-slate-800">{{u.national_code || '---'}}</strong></p>
+                    <p *ngIf="idCardSettings.fields.bloodType && u.blood_type">• گروه خونی: <strong class="text-rose-700">{{u.blood_type}}</strong></p>
+                    <p *ngIf="idCardSettings.fields.emergencyContact">• تماس اضطراری: <strong class="font-mono text-slate-800">{{getUserEmergencyContact(u)}}</strong></p>
+                    <p *ngIf="idCardSettings.fields.globalNote">• پروژه: <strong class="text-slate-800">{{idCardSettings.globalProjectNote}}</strong></p>
+                  </div>
+
+                  <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'back' || idCardSettings.barcodePlacement === 'both')" class="my-auto py-1 flex flex-col items-center justify-center">
+                    <div *ngIf="idCardSettings.barcodeType === '1d'" class="w-full px-1 py-0.5 flex flex-col items-center justify-center bg-white rounded border border-slate-200 h-6">
+                      <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+                      <span class="font-mono text-[6px] font-black text-slate-700 mt-0.2">{{getUserPersonnelCode(u)}}</span>
+                    </div>
+                    <div *ngIf="idCardSettings.barcodeType === '2d'" class="flex flex-col items-center gap-0.5">
+                      <div class="w-20 h-20 bg-white p-1 rounded-xl border border-slate-200 shadow-sm flex items-center justify-center">
+                        <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+                      </div>
+                      <span class="text-[5px] font-bold text-slate-500">استعلام اصالت دیجیتال</span>
+                    </div>
+                  </div>
+
+                  <div *ngIf="idCardSettings.fields.signature" class="mt-auto pt-1 border-t border-slate-200 flex items-center justify-between text-[6px] text-slate-500 font-bold">
+                    <div>
+                      <span>{{idCardSettings.customTexts.signatureTitle}}</span>
+                      <span class="block text-[5px] text-slate-400 uppercase">{{idCardSettings.customTexts.signatureSub}}</span>
+                    </div>
+                    <div class="w-8 h-4 border border-dashed border-slate-400 rounded flex items-center justify-center text-[5px] text-slate-400">
+                      مهر رسمی
+                    </div>
+                  </div>
+                </div>
+
+                <!-- افقی پشت کارت -->
+                <div *ngIf="idCardSettings.cardType === 'badge-horizontal'" class="print-card-unit bg-slate-50 p-2.5 flex flex-col justify-between text-right relative overflow-hidden security-waves shadow-sm">
+                  <div class="flex justify-between items-center border-b border-slate-200 pb-1">
+                    <div>
+                      <span class="text-[9px] font-black text-slate-800 block">{{idCardSettings.customTexts.backHeaderTitle}}</span>
+                      <span class="text-[6px] text-slate-400 font-bold uppercase">{{idCardSettings.customTexts.backHeaderSub}}</span>
+                    </div>
+                    <span *ngIf="idCardSettings.fields.nationalCode" class="font-mono text-[8px] font-bold text-slate-700 bg-white px-1.5 py-0.5 rounded border border-slate-200">کد ملی: {{u.national_code || '---'}}</span>
+                  </div>
+
+                  <div class="flex-1 flex gap-2 items-center py-1">
+                    <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'back' || idCardSettings.barcodePlacement === 'both')" class="flex flex-col items-center gap-0.5 shrink-0">
+                      <div *ngIf="idCardSettings.barcodeType === '1d'" class="bg-white rounded border border-slate-200 px-1 h-6 w-20 flex items-center justify-center">
+                        <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+                      </div>
+                      <div *ngIf="idCardSettings.barcodeType === '2d'" class="w-16 h-16 bg-white p-0.5 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center">
+                        <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+                      </div>
+                      <span class="text-[5px] font-bold text-slate-500">استعلام اصالت</span>
+                    </div>
+
+                    <div class="flex-1 space-y-0.5 text-[6px] text-slate-600 font-semibold leading-relaxed overflow-hidden">
+                      <p *ngIf="idCardSettings.fields.regulations" class="line-clamp-2">• {{idCardSettings.customTexts.regulationsText}}</p>
+                      <div class="grid grid-cols-2 gap-1 pt-0.5">
+                        <p *ngIf="idCardSettings.fields.bloodType && u.blood_type">• گروه خونی: <strong class="text-rose-700">{{u.blood_type}}</strong></p>
+                        <p *ngIf="idCardSettings.fields.emergencyContact">• تماس: <strong class="font-mono text-slate-800">{{getUserEmergencyContact(u)}}</strong></p>
+                      </div>
+                      <p *ngIf="idCardSettings.fields.globalNote">• پروژه: <strong class="text-slate-800 truncate block">{{idCardSettings.globalProjectNote}}</strong></p>
+                    </div>
+                  </div>
+
+                  <div *ngIf="idCardSettings.fields.signature" class="flex items-center justify-between border-t border-slate-200 pt-1 mt-auto text-[6px] text-slate-500 font-bold">
+                    <div>
+                      <span>{{idCardSettings.customTexts.signatureTitle}}</span>
+                      <span class="block text-[5px] text-slate-400 uppercase">{{idCardSettings.customTexts.signatureSub}}</span>
+                    </div>
+                    <div class="w-8 h-4 border border-dashed border-slate-400 rounded flex items-center justify-center text-[5px] text-slate-400">
+                      مهر رسمی
+                    </div>
+                  </div>
+                </div>
+              </ng-container>
+
+            </div>
+
+          </ng-container>
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- فوتر مودال -->
+    <div class="p-4 bg-white border-t border-slate-200 flex items-center justify-between">
+      <span class="text-xs text-slate-500 font-bold">جهت تغییر هر یک از مشخصات کارت، از کنترل‌پنل سمت چپ استفاده کنید.</span>
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          appAction="close"
+          size="md"
+          display="label"
+          tone="slate"
+          [label]="'بستن'"
+          (click)="closeSheetPreviewModal()"
+        ></button>
+        <button
+          type="button"
+          appAction="print"
+          size="md"
+          display="label"
+          tone="primary"
+          [label]="'تایید و ارسال به پرینتر'"
+          (click)="executeCardPrint(); closeSheetPreviewModal()"
+        ></button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ==========================================================================
+     بخش مخصوص چاپ شیت A4 (@media print - کاملاً ایزوله)
+     ========================================================================== -->
+<div id="id-cards-print-sheet" class="print-only-container" dir="rtl">
+  
+  <!-- حالت ۱: شیت معمولی (A4 Grid) -->
+  <div *ngIf="idCardSettings.printLayout === 'a4-grid'">
+    
+    <!-- شیت روی کارت‌ها (Front Sheet) -->
+    <div *ngIf="idCardSettings.printSide === 'both' || idCardSettings.printSide === 'front'" class="print-sheet-grid" [ngClass]="idCardSettings.cardType === 'pvc-vertical' ? 'print-sheet-vertical' : 'print-sheet-horizontal'">
+      <ng-container *ngFor="let u of printableUsers">
+        
+        <!-- کارت عمودی در شیت چاپ -->
+        <div *ngIf="idCardSettings.cardType === 'pvc-vertical'" class="print-card-unit print-card-vertical bg-white flex flex-col relative text-right overflow-hidden">
+          <div class="h-20 w-full flex flex-col items-center justify-start pt-2 text-white relative overflow-hidden shrink-0" [style.background]="'linear-gradient(135deg, ' + effectiveCardColor + ', #0f172a)'">
+            <div class="absolute inset-0 pattern-dots opacity-25"></div>
+            <span class="text-[11px] font-black tracking-wider text-white drop-shadow relative z-10">{{idCardSettings.customTexts.companyName}}</span>
+            <span class="text-[6px] font-bold tracking-widest text-white/90 mt-0.5 relative z-10">{{idCardSettings.customTexts.companySub}}</span>
+          </div>
+
+          <div *ngIf="idCardSettings.fields.photo" class="flex -mt-7 relative z-20 shrink-0" [ngClass]="idCardSettings.photoPosition === 'right' ? 'justify-start px-3' : idCardSettings.photoPosition === 'left' ? 'justify-end px-3' : 'justify-center'">
+            <div class="w-14 h-16 bg-slate-100 rounded-lg border-2 border-white shadow-sm flex items-center justify-center font-black text-slate-400 text-lg overflow-hidden bg-cover bg-center">
+              <img *ngIf="u.avatar" [src]="u.avatar | serverUrl" class="w-full h-full object-cover" alt="avatar">
+              <span *ngIf="!u.avatar">{{getUserAvatarInitial(u)}}</span>
+            </div>
+          </div>
+
+          <div class="flex-1 flex flex-col px-3 pt-1 pb-1" [ngClass]="idCardSettings.photoPosition === 'right' ? 'text-right' : idCardSettings.photoPosition === 'left' ? 'text-left' : 'items-center text-center'">
+            <h2 class="font-black text-slate-900 text-xs leading-tight w-full truncate">{{u.first_name}} {{u.last_name}}</h2>
+            <div *ngIf="idCardSettings.fields.role" class="mt-0.5 w-full">
+              <span class="text-[8px] font-black px-1.5 py-0.5 rounded-full inline-block truncate max-w-full" [style.background]="effectiveCardColor + '18'" [style.color]="effectiveCardColor" [style.border]="'0.5pt solid ' + effectiveCardColor + '50'">{{getUserRole(u).title}}</span>
+            </div>
+
+            <div class="w-full mt-auto space-y-0.5 border-t border-slate-100 pt-1 text-[8px] text-right">
+              <div *ngIf="idCardSettings.fields.personnelCode" class="flex justify-between items-center">
+                <span class="text-slate-400 font-bold">کد پرسنلی:</span>
+                <span class="font-mono font-black text-slate-700">{{getUserPersonnelCode(u)}}</span>
+              </div>
+              <div *ngIf="idCardSettings.fields.projects" class="flex justify-between items-center" [title]="getWarehouseFullText(u)">
+                <span class="text-slate-400 font-bold">مجوز تردد:</span>
+                <span class="font-bold text-indigo-700 truncate max-w-[95px]">{{getWarehouseSummary(u, 1)}}</span>
+              </div>
+            </div>
+
+            <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both')" class="w-full flex flex-col items-center mt-1">
+              <div *ngIf="idCardSettings.barcodeType === '1d'" class="w-full px-1 flex flex-col items-center justify-center bg-white rounded border border-slate-200 h-6">
+                <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+                <span class="font-mono text-[6px] font-black text-slate-700 mt-0.2">{{getUserPersonnelCode(u)}}</span>
+              </div>
+              <div *ngIf="idCardSettings.barcodeType === '2d'" class="w-12 h-12 bg-white p-0.5 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center">
+                <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="h-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between px-2 text-[7px] shrink-0">
+            <span *ngIf="idCardSettings.fields.expiry" class="text-slate-600 font-bold">اعتبار: {{expiryText}}</span>
+            <span *ngIf="!idCardSettings.fields.expiry" class="text-slate-400">کارت پرسنلی</span>
+            <span class="font-mono font-bold text-slate-500">{{getUserPersonnelCode(u)}}</span>
+          </div>
+        </div>
+
+        <!-- کارت افقی در شیت چاپ -->
+        <div *ngIf="idCardSettings.cardType === 'badge-horizontal'" class="print-card-unit bg-white flex text-right overflow-hidden relative">
+          <div class="w-6 h-full flex items-center justify-center rotate-180 text-white text-[7px] font-black tracking-widest shrink-0" [style.background]="effectiveCardColor" style="writing-mode: vertical-rl;">
+            GATE PASS · PERMIT
+          </div>
+
+          <div class="flex-1 flex flex-col p-2.5">
+            <div class="flex justify-between items-start border-b border-slate-100 pb-1 mb-1">
+              <div>
+                <span class="text-xs font-black text-slate-900 block leading-tight">{{idCardSettings.customTexts.companyName}}</span>
+                <span class="text-[6px] font-bold text-slate-400 block mt-0.2">{{idCardSettings.customTexts.companySub}}</span>
+              </div>
+              <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both') && idCardSettings.barcodeType === '1d'" class="h-5 w-24 bg-white rounded border border-slate-200 px-0.5" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+            </div>
+
+            <div class="flex-1 flex gap-2 items-center" [ngClass]="idCardSettings.photoPosition === 'left' ? 'flex-row-reverse' : 'flex-row'">
+              <div *ngIf="idCardSettings.fields.photo" class="w-12 h-14 bg-slate-100 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center font-black text-slate-400 text-lg overflow-hidden shrink-0">
+                <img *ngIf="u.avatar" [src]="u.avatar | serverUrl" class="w-full h-full object-cover" alt="avatar">
+                <span *ngIf="!u.avatar">{{getUserAvatarInitial(u)}}</span>
+              </div>
+
+              <div class="flex-1 flex flex-col justify-between overflow-hidden py-0.5">
+                <div>
+                  <p class="text-[7px] text-slate-400 font-bold">نام و نام خانوادگی:</p>
+                  <h2 class="font-black text-slate-900 text-xs truncate">{{u.first_name}} {{u.last_name}}</h2>
+                </div>
+
+                <div *ngIf="idCardSettings.fields.role">
+                  <span class="text-[8px] font-black px-1.5 py-0.5 rounded text-indigo-700 bg-indigo-50 border border-indigo-100 inline-block truncate max-w-full">{{getUserRole(u).title}}</span>
+                </div>
+
+                <div *ngIf="idCardSettings.fields.projects" class="text-[7px] text-slate-600 font-semibold" [title]="getWarehouseFullText(u)">
+                  <span>مجوز: </span>
+                  <span class="font-bold text-slate-800">{{getWarehouseSummary(u, 2)}}</span>
+                </div>
+              </div>
+
+              <!-- زون اختصاصی و بزرگ QR Code -->
+              <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both') && idCardSettings.barcodeType === '2d'" class="flex flex-col items-center gap-0.5 shrink-0">
+                <div class="w-16 h-16 bg-white p-0.5 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center">
+                  <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+                </div>
+                <span class="text-[5px] font-bold text-slate-500">استعلام اصالت</span>
+              </div>
+            </div>
+
+            <div class="mt-auto pt-1 border-t border-slate-100 flex items-center justify-between text-[7px]">
+              <span *ngIf="idCardSettings.fields.expiry" class="text-slate-500 font-bold">اعتبار: <strong class="text-slate-800">{{expiryText}}</strong></span>
+              <span *ngIf="!idCardSettings.fields.expiry" class="text-slate-400">کارت شناسایی</span>
+              <span *ngIf="idCardSettings.fields.personnelCode" class="font-mono font-black text-slate-700">{{getUserPersonnelCode(u)}}</span>
+            </div>
+          </div>
+        </div>
+
+      </ng-container>
+    </div>
+
+    <!-- شیت پشت کارت‌ها (Back Sheet - تراز آینه‌ای برای چاپ دورو) -->
+    <div *ngIf="idCardSettings.printSide === 'both' || idCardSettings.printSide === 'back'" class="print-sheet-grid print-page-break" [ngClass]="idCardSettings.cardType === 'pvc-vertical' ? 'print-sheet-vertical' : 'print-sheet-horizontal'">
+      <ng-container *ngFor="let u of getMirroredPrintableUsers(idCardSettings.cardType === 'pvc-vertical' ? 3 : 2)">
+        
+        <!-- خانه خالی برای حفظ تراز ستون‌ها در صورت ناکامل بودن سطر آخر -->
+        <div *ngIf="!u" class="print-card-unit print-card-placeholder opacity-0 pointer-events-none" [class.print-card-vertical]="idCardSettings.cardType === 'pvc-vertical'"></div>
+
+        <!-- پشت کارت عمودی -->
+        <div *ngIf="u && idCardSettings.cardType === 'pvc-vertical'" class="print-card-unit print-card-vertical bg-slate-50 flex flex-col p-2.5 text-right relative overflow-hidden security-waves">
+          <div class="border-b border-slate-200 pb-1 mb-1 flex items-center justify-between">
+            <div>
+              <span class="text-[9px] font-black text-slate-800 block">{{idCardSettings.customTexts.backHeaderTitle}}</span>
+              <span class="text-[6px] text-slate-400 font-bold uppercase">{{idCardSettings.customTexts.backHeaderSub}}</span>
+            </div>
+            <div class="w-2 h-2 rounded-full" [style.background]="effectiveCardColor"></div>
+          </div>
+
+          <div class="space-y-1 text-[7px] text-slate-600 font-semibold leading-relaxed my-auto">
+            <p *ngIf="idCardSettings.fields.regulations" class="line-clamp-2">• {{idCardSettings.customTexts.regulationsText}}</p>
+            <p *ngIf="idCardSettings.fields.nationalCode">• کد ملی: <strong class="font-mono text-slate-800">{{u.national_code || '---'}}</strong></p>
+            <p *ngIf="idCardSettings.fields.bloodType && u.blood_type">• گروه خونی: <strong class="text-rose-700">{{u.blood_type}}</strong></p>
+            <p *ngIf="idCardSettings.fields.emergencyContact">• تماس اضطراری: <strong class="font-mono text-slate-800">{{getUserEmergencyContact(u)}}</strong></p>
+            <p *ngIf="idCardSettings.fields.globalNote">• پروژه: <strong class="text-slate-800">{{idCardSettings.globalProjectNote}}</strong></p>
+          </div>
+
+          <!-- زون بزرگ QR Code در چاپ پشت کارت عمودی -->
+          <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'back' || idCardSettings.barcodePlacement === 'both')" class="my-auto py-1 flex flex-col items-center justify-center">
+            <div *ngIf="idCardSettings.barcodeType === '1d'" class="w-full px-1 py-0.5 flex flex-col items-center justify-center bg-white rounded border border-slate-200 h-6">
+              <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+              <span class="font-mono text-[6px] font-black text-slate-700 mt-0.2">{{getUserPersonnelCode(u)}}</span>
+            </div>
+            <div *ngIf="idCardSettings.barcodeType === '2d'" class="flex flex-col items-center gap-0.5">
+              <div class="w-20 h-20 bg-white p-1 rounded-xl border border-slate-200 shadow-sm flex items-center justify-center">
+                <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+              </div>
+              <span class="text-[5px] font-bold text-slate-500">استعلام اصالت دیجیتال</span>
+            </div>
+          </div>
+
+          <div *ngIf="idCardSettings.fields.signature" class="mt-auto pt-1 border-t border-slate-200 flex items-center justify-between text-[6px] text-slate-500 font-bold">
+            <div>
+              <span>{{idCardSettings.customTexts.signatureTitle}}</span>
+              <span class="block text-[5px] text-slate-400 uppercase">{{idCardSettings.customTexts.signatureSub}}</span>
+            </div>
+            <div class="w-8 h-4 border border-dashed border-slate-400 rounded flex items-center justify-center text-[5px] text-slate-400">
+              مهر رسمی
+            </div>
+          </div>
+        </div>
+
+        <!-- پشت کارت افقی -->
+        <div *ngIf="u && idCardSettings.cardType === 'badge-horizontal'" class="print-card-unit bg-slate-50 p-2.5 flex flex-col justify-between text-right relative overflow-hidden security-waves">
+          <div class="flex justify-between items-center border-b border-slate-200 pb-1">
+            <div>
+              <span class="text-[9px] font-black text-slate-800 block">{{idCardSettings.customTexts.backHeaderTitle}}</span>
+              <span class="text-[6px] text-slate-400 font-bold uppercase">{{idCardSettings.customTexts.backHeaderSub}}</span>
+            </div>
+            <span *ngIf="idCardSettings.fields.nationalCode" class="font-mono text-[8px] font-bold text-slate-700 bg-white px-1.5 py-0.5 rounded border border-slate-200">کد ملی: {{u.national_code || '---'}}</span>
+          </div>
+
+          <div class="flex-1 flex gap-2 items-center py-1">
+            <!-- زون بزرگ QR Code در چپ -->
+            <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'back' || idCardSettings.barcodePlacement === 'both')" class="flex flex-col items-center gap-0.5 shrink-0">
+              <div *ngIf="idCardSettings.barcodeType === '1d'" class="bg-white rounded border border-slate-200 px-1 h-6 w-20 flex items-center justify-center">
+                <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+              </div>
+              <div *ngIf="idCardSettings.barcodeType === '2d'" class="w-16 h-16 bg-white p-0.5 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center">
+                <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+              </div>
+              <span class="text-[5px] font-bold text-slate-500">استعلام اصالت</span>
+            </div>
+
+            <!-- مشخصات در راست -->
+            <div class="flex-1 space-y-0.5 text-[6px] text-slate-600 font-semibold leading-relaxed overflow-hidden">
+              <p *ngIf="idCardSettings.fields.regulations" class="line-clamp-2">• {{idCardSettings.customTexts.regulationsText}}</p>
+              <div class="grid grid-cols-2 gap-1 pt-0.5">
+                <p *ngIf="idCardSettings.fields.bloodType && u.blood_type">• گروه خونی: <strong class="text-rose-700">{{u.blood_type}}</strong></p>
+                <p *ngIf="idCardSettings.fields.emergencyContact">• تماس: <strong class="font-mono text-slate-800">{{getUserEmergencyContact(u)}}</strong></p>
+              </div>
+              <p *ngIf="idCardSettings.fields.globalNote">• پروژه: <strong class="text-slate-800 truncate block">{{idCardSettings.globalProjectNote}}</strong></p>
+            </div>
+          </div>
+
+          <div *ngIf="idCardSettings.fields.signature" class="flex items-center justify-between border-t border-slate-200 pt-1 mt-auto text-[6px] text-slate-500 font-bold">
+            <div>
+              <span>{{idCardSettings.customTexts.signatureTitle}}</span>
+              <span class="block text-[5px] text-slate-400 uppercase">{{idCardSettings.customTexts.signatureSub}}</span>
+            </div>
+            <div class="w-8 h-4 border border-dashed border-slate-400 rounded flex items-center justify-center text-[5px] text-slate-400">
+              مهر رسمی
+            </div>
+          </div>
+        </div>
+
+      </ng-container>
+    </div>
+
+  </div>
+
+  <!-- حالت ۲: شیت لمینت تاشو (Laminate Side-by-Side - زوج رو و پشت در یک ردیف) -->
+  <div *ngIf="idCardSettings.printLayout === 'laminate-side-by-side'" class="print-sheet-laminate">
+    <ng-container *ngFor="let u of printableUsers">
+      
+      <div class="print-laminate-pair" [ngClass]="idCardSettings.cardType === 'pvc-vertical' ? 'print-laminate-vertical' : 'print-laminate-horizontal'">
+        
+        <!-- ۱. روی کارت (Front Card) -->
+        <ng-container *ngIf="idCardSettings.printSide === 'both' || idCardSettings.printSide === 'front'">
+          
+          <!-- کارت عمودی - روی کارت -->
+          <div *ngIf="idCardSettings.cardType === 'pvc-vertical'" class="print-card-unit print-card-vertical bg-white flex flex-col relative text-right overflow-hidden">
+            <div class="h-20 w-full flex flex-col items-center justify-start pt-2 text-white relative overflow-hidden shrink-0" [style.background]="'linear-gradient(135deg, ' + effectiveCardColor + ', #0f172a)'">
+              <div class="absolute inset-0 pattern-dots opacity-25"></div>
+              <span class="text-[11px] font-black tracking-wider text-white drop-shadow relative z-10">{{idCardSettings.customTexts.companyName}}</span>
+              <span class="text-[6px] font-bold tracking-widest text-white/90 mt-0.5 relative z-10">{{idCardSettings.customTexts.companySub}}</span>
+            </div>
+
+            <div *ngIf="idCardSettings.fields.photo" class="flex -mt-7 relative z-20 shrink-0" [ngClass]="idCardSettings.photoPosition === 'right' ? 'justify-start px-3' : idCardSettings.photoPosition === 'left' ? 'justify-end px-3' : 'justify-center'">
+              <div class="w-14 h-16 bg-slate-100 rounded-lg border-2 border-white shadow-sm flex items-center justify-center font-black text-slate-400 text-lg overflow-hidden bg-cover bg-center">
+                <img *ngIf="u.avatar" [src]="u.avatar | serverUrl" class="w-full h-full object-cover" alt="avatar">
+                <span *ngIf="!u.avatar">{{getUserAvatarInitial(u)}}</span>
+              </div>
+            </div>
+
+            <div class="flex-1 flex flex-col px-3 pt-1 pb-1" [ngClass]="idCardSettings.photoPosition === 'right' ? 'text-right' : idCardSettings.photoPosition === 'left' ? 'text-left' : 'items-center text-center'">
+              <h2 class="font-black text-slate-900 text-xs leading-tight w-full truncate">{{u.first_name}} {{u.last_name}}</h2>
+              <div *ngIf="idCardSettings.fields.role" class="mt-0.5 w-full">
+                <span class="text-[8px] font-black px-1.5 py-0.5 rounded-full inline-block truncate max-w-full" [style.background]="effectiveCardColor + '18'" [style.color]="effectiveCardColor" [style.border]="'0.5pt solid ' + effectiveCardColor + '50'">{{getUserRole(u).title}}</span>
+              </div>
+
+              <div class="w-full mt-auto space-y-0.5 border-t border-slate-100 pt-1 text-[8px] text-right">
+                <div *ngIf="idCardSettings.fields.personnelCode" class="flex justify-between items-center">
+                  <span class="text-slate-400 font-bold">کد پرسنلی:</span>
+                  <span class="font-mono font-black text-slate-700">{{getUserPersonnelCode(u)}}</span>
+                </div>
+                <div *ngIf="idCardSettings.fields.projects" class="flex justify-between items-center" [title]="getWarehouseFullText(u)">
+                  <span class="text-slate-400 font-bold">مجوز تردد:</span>
+                  <span class="font-bold text-indigo-700 truncate max-w-[95px]">{{getWarehouseSummary(u, 1)}}</span>
+                </div>
+              </div>
+
+              <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both')" class="w-full flex flex-col items-center mt-1">
+                <div *ngIf="idCardSettings.barcodeType === '1d'" class="w-full px-1 flex flex-col items-center justify-center bg-white rounded border border-slate-200 h-6">
+                  <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+                  <span class="font-mono text-[6px] font-black text-slate-700 mt-0.2">{{getUserPersonnelCode(u)}}</span>
+                </div>
+                <div *ngIf="idCardSettings.barcodeType === '2d'" class="w-12 h-12 bg-white p-0.5 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center">
+                  <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="h-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between px-2 text-[7px] shrink-0">
+              <span *ngIf="idCardSettings.fields.expiry" class="text-slate-600 font-bold">اعتبار: {{expiryText}}</span>
+              <span *ngIf="!idCardSettings.fields.expiry" class="text-slate-400">کارت پرسنلی</span>
+              <span class="font-mono font-bold text-slate-500">{{getUserPersonnelCode(u)}}</span>
+            </div>
+          </div>
+
+          <!-- کارت افقی - روی کارت -->
+          <div *ngIf="idCardSettings.cardType === 'badge-horizontal'" class="print-card-unit bg-white flex text-right overflow-hidden relative">
+            <div class="w-6 h-full flex items-center justify-center rotate-180 text-white text-[7px] font-black tracking-widest shrink-0" [style.background]="effectiveCardColor" style="writing-mode: vertical-rl;">
+              GATE PASS · PERMIT
+            </div>
+
+            <div class="flex-1 flex flex-col p-2.5">
+              <div class="flex justify-between items-start border-b border-slate-100 pb-1 mb-1">
+                <div>
+                  <span class="text-xs font-black text-slate-900 block leading-tight">{{idCardSettings.customTexts.companyName}}</span>
+                  <span class="text-[6px] font-bold text-slate-400 block mt-0.2">{{idCardSettings.customTexts.companySub}}</span>
+                </div>
+                <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both') && idCardSettings.barcodeType === '1d'" class="h-5 w-24 bg-white rounded border border-slate-200 px-0.5" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+              </div>
+
+              <div class="flex-1 flex gap-2 items-center" [ngClass]="idCardSettings.photoPosition === 'left' ? 'flex-row-reverse' : 'flex-row'">
+                <div *ngIf="idCardSettings.fields.photo" class="w-12 h-14 bg-slate-100 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center font-black text-slate-400 text-lg overflow-hidden shrink-0">
+                  <img *ngIf="u.avatar" [src]="u.avatar | serverUrl" class="w-full h-full object-cover" alt="avatar">
+                  <span *ngIf="!u.avatar">{{getUserAvatarInitial(u)}}</span>
+                </div>
+
+                <div class="flex-1 flex flex-col justify-between overflow-hidden py-0.5">
+                  <div>
+                    <p class="text-[7px] text-slate-400 font-bold">نام و نام خانوادگی:</p>
+                    <h2 class="font-black text-slate-900 text-xs truncate">{{u.first_name}} {{u.last_name}}</h2>
+                  </div>
+
+                  <div *ngIf="idCardSettings.fields.role">
+                    <span class="text-[8px] font-black px-1.5 py-0.5 rounded text-indigo-700 bg-indigo-50 border border-indigo-100 inline-block truncate max-w-full">{{getUserRole(u).title}}</span>
+                  </div>
+
+                  <div *ngIf="idCardSettings.fields.projects" class="text-[7px] text-slate-600 font-semibold" [title]="getWarehouseFullText(u)">
+                    <span>مجوز: </span>
+                    <span class="font-bold text-slate-800">{{getWarehouseSummary(u, 2)}}</span>
+                  </div>
+                </div>
+
+                <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'front' || idCardSettings.barcodePlacement === 'both') && idCardSettings.barcodeType === '2d'" class="flex flex-col items-center gap-0.5 shrink-0">
+                  <div class="w-16 h-16 bg-white p-0.5 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center">
+                    <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+                  </div>
+                  <span class="text-[5px] font-bold text-slate-500">استعلام اصالت</span>
+                </div>
+              </div>
+
+              <div class="mt-auto pt-1 border-t border-slate-100 flex items-center justify-between text-[7px]">
+                <span *ngIf="idCardSettings.fields.expiry" class="text-slate-500 font-bold">اعتبار: <strong class="text-slate-800">{{expiryText}}</strong></span>
+                <span *ngIf="!idCardSettings.fields.expiry" class="text-slate-400">کارت شناسایی</span>
+                <span *ngIf="idCardSettings.fields.personnelCode" class="font-mono font-black text-slate-700">{{getUserPersonnelCode(u)}}</span>
+              </div>
+            </div>
+          </div>
+        </ng-container>
+
+        <!-- ۲. پشت کارت (Back Card) -->
+        <ng-container *ngIf="idCardSettings.printSide === 'both' || idCardSettings.printSide === 'back'">
+          
+          <!-- عمودی پشت کارت -->
+          <div *ngIf="idCardSettings.cardType === 'pvc-vertical'" class="print-card-unit print-card-vertical bg-slate-50 flex flex-col p-2.5 text-right relative overflow-hidden security-waves">
+            <div class="border-b border-slate-200 pb-1 mb-1 flex items-center justify-between">
+              <div>
+                <span class="text-[9px] font-black text-slate-800 block">{{idCardSettings.customTexts.backHeaderTitle}}</span>
+                <span class="text-[6px] text-slate-400 font-bold uppercase">{{idCardSettings.customTexts.backHeaderSub}}</span>
+              </div>
+              <div class="w-2 h-2 rounded-full" [style.background]="effectiveCardColor"></div>
+            </div>
+
+            <div class="space-y-1 text-[7px] text-slate-600 font-semibold leading-relaxed my-auto">
+              <p *ngIf="idCardSettings.fields.regulations" class="line-clamp-2">• {{idCardSettings.customTexts.regulationsText}}</p>
+              <p *ngIf="idCardSettings.fields.nationalCode">• کد ملی: <strong class="font-mono text-slate-800">{{u.national_code || '---'}}</strong></p>
+              <p *ngIf="idCardSettings.fields.bloodType && u.blood_type">• گروه خونی: <strong class="text-rose-700">{{u.blood_type}}</strong></p>
+              <p *ngIf="idCardSettings.fields.emergencyContact">• تماس اضطراری: <strong class="font-mono text-slate-800">{{getUserEmergencyContact(u)}}</strong></p>
+              <p *ngIf="idCardSettings.fields.globalNote">• پروژه: <strong class="text-slate-800">{{idCardSettings.globalProjectNote}}</strong></p>
+            </div>
+
+            <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'back' || idCardSettings.barcodePlacement === 'both')" class="my-auto py-1 flex flex-col items-center justify-center">
+              <div *ngIf="idCardSettings.barcodeType === '1d'" class="w-full px-1 py-0.5 flex flex-col items-center justify-center bg-white rounded border border-slate-200 h-6">
+                <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+                <span class="font-mono text-[6px] font-black text-slate-700 mt-0.2">{{getUserPersonnelCode(u)}}</span>
+              </div>
+              <div *ngIf="idCardSettings.barcodeType === '2d'" class="flex flex-col items-center gap-0.5">
+                <div class="w-20 h-20 bg-white p-1 rounded-xl border border-slate-200 shadow-sm flex items-center justify-center">
+                  <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+                </div>
+                <span class="text-[5px] font-bold text-slate-500">استعلام اصالت دیجیتال</span>
+              </div>
+            </div>
+
+            <div *ngIf="idCardSettings.fields.signature" class="mt-auto pt-1 border-t border-slate-200 flex items-center justify-between text-[6px] text-slate-500 font-bold">
+              <div>
+                <span>{{idCardSettings.customTexts.signatureTitle}}</span>
+                <span class="block text-[5px] text-slate-400 uppercase">{{idCardSettings.customTexts.signatureSub}}</span>
+              </div>
+              <div class="w-8 h-4 border border-dashed border-slate-400 rounded flex items-center justify-center text-[5px] text-slate-400">
+                مهر رسمی
+              </div>
+            </div>
+          </div>
+
+          <!-- افقی پشت کارت -->
+          <div *ngIf="idCardSettings.cardType === 'badge-horizontal'" class="print-card-unit bg-slate-50 p-2.5 flex flex-col justify-between text-right relative overflow-hidden security-waves">
+            <div class="flex justify-between items-center border-b border-slate-200 pb-1">
+              <div>
+                <span class="text-[9px] font-black text-slate-800 block">{{idCardSettings.customTexts.backHeaderTitle}}</span>
+                <span class="text-[6px] text-slate-400 font-bold uppercase">{{idCardSettings.customTexts.backHeaderSub}}</span>
+              </div>
+              <span *ngIf="idCardSettings.fields.nationalCode" class="font-mono text-[8px] font-bold text-slate-700 bg-white px-1.5 py-0.5 rounded border border-slate-200">کد ملی: {{u.national_code || '---'}}</span>
+            </div>
+
+            <div class="flex-1 flex gap-2 items-center py-1">
+              <div *ngIf="idCardSettings.fields.barcode && (idCardSettings.barcodePlacement === 'back' || idCardSettings.barcodePlacement === 'both')" class="flex flex-col items-center gap-0.5 shrink-0">
+                <div *ngIf="idCardSettings.barcodeType === '1d'" class="bg-white rounded border border-slate-200 px-1 h-6 w-20 flex items-center justify-center">
+                  <div class="w-full h-full" [innerHTML]="getBarcodeSvg(getUserPersonnelCode(u))"></div>
+                </div>
+                <div *ngIf="idCardSettings.barcodeType === '2d'" class="w-16 h-16 bg-white p-0.5 rounded-lg border border-slate-200 shadow-sm flex items-center justify-center">
+                  <div class="w-full h-full" [innerHTML]="getQrCodeSvg(u)"></div>
+                </div>
+                <span class="text-[5px] font-bold text-slate-500">استعلام اصالت</span>
+              </div>
+
+              <div class="flex-1 space-y-0.5 text-[6px] text-slate-600 font-semibold leading-relaxed overflow-hidden">
+                <p *ngIf="idCardSettings.fields.regulations" class="line-clamp-2">• {{idCardSettings.customTexts.regulationsText}}</p>
+                <div class="grid grid-cols-2 gap-1 pt-0.5">
+                  <p *ngIf="idCardSettings.fields.bloodType && u.blood_type">• گروه خونی: <strong class="text-rose-700">{{u.blood_type}}</strong></p>
+                  <p *ngIf="idCardSettings.fields.emergencyContact">• تماس: <strong class="font-mono text-slate-800">{{getUserEmergencyContact(u)}}</strong></p>
+                </div>
+                <p *ngIf="idCardSettings.fields.globalNote">• پروژه: <strong class="text-slate-800 truncate block">{{idCardSettings.globalProjectNote}}</strong></p>
+              </div>
+            </div>
+
+            <div *ngIf="idCardSettings.fields.signature" class="flex items-center justify-between border-t border-slate-200 pt-1 mt-auto text-[6px] text-slate-500 font-bold">
+              <div>
+                <span>{{idCardSettings.customTexts.signatureTitle}}</span>
+                <span class="block text-[5px] text-slate-400 uppercase">{{idCardSettings.customTexts.signatureSub}}</span>
+              </div>
+              <div class="w-8 h-4 border border-dashed border-slate-400 rounded flex items-center justify-center text-[5px] text-slate-400">
+                مهر رسمی
+              </div>
+            </div>
+          </div>
+        </ng-container>
+
+      </div>
+
+    </ng-container>
+  </div>
+
+</div>

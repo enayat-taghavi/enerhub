@@ -1,0 +1,307 @@
+<div dir="rtl" class="p-4 sm:p-6 max-w-7xl mx-auto space-y-6 text-right">
+
+  <!-- نوار عنوان مرکز پایش کلاینت‌ها و تداخل با تم روشن سازمانی -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+    <div class="flex items-start sm:items-center gap-3.5">
+      <div class="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 shadow-sm text-2xl">
+        🔄
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-black text-slate-900 flex flex-wrap items-center gap-2">
+          <span>مرکز مانیتورینگ ناوگان کلاینت‌ها، صف آفلاین و حل تداخل</span>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold border border-indigo-200">
+            Local-First Telemetry
+          </span>
+          <span *ngIf="isWsConnected()" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200 flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+            وب‌سوکت بلادرنگ متصل
+          </span>
+          <span *ngIf="!isWsConnected()" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold border border-amber-200 flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+            در حال برقراری وب‌سوکت...
+          </span>
+        </h1>
+        <p class="text-xs text-slate-500 mt-1">
+          رصد زنده تبلت‌های متصل، عمق صف‌های آفلاین IndexedDB، رهگیری کدهای تداخل ۴۰۹ و موتور ادغام سه‌سویه (3-Way Merge)
+        </p>
+      </div>
+    </div>
+
+    <!-- اکشن‌های سریع -->
+    <div class="flex flex-wrap items-center gap-2 shrink-0">
+      <button
+        *ngIf="conflictSimulator"
+        type="button"
+        (click)="simulateConflictScenario()"
+        class="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer shadow-sm"
+        title="شبیه‌سازی یک تداخل برای تست موتور حل اختلاف"
+      >
+        <svg appIcon="status-warning" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+        <span>شبیه‌سازی تداخل ۴۰۹</span>
+      </button>
+
+      <button
+        type="button"
+        appAction="sync"
+        label="تخلیه صف آفلاین"
+        display="label"
+        [busy]="isFlushingQueue()"
+        [disabled]="queueItems().length === 0"
+        (click)="flushOfflineQueue()"
+      ></button>
+
+      <button
+        type="button"
+        appAction="refresh"
+        label="بروزرسانی تله‌متری"
+        display="label"
+        [busy]="isRefreshing()"
+        (click)="refreshTelemetry()"
+      ></button>
+    </div>
+  </div>
+
+  <!-- کارت‌های وضعیت ۳گانه صف، کلاینت و تداخل با تم روشن -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    
+    <!-- کارت ۱: صف ارسال کلاینت جاری -->
+    <div class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
+      <div>
+        <span class="text-xs text-slate-500">عمق صف آفلاین مرورگر (syncQueue):</span>
+        <div class="text-xl font-black text-indigo-600 font-mono mt-1">
+          {{ queueItems().length }} تراکنش معلق
+        </div>
+        <div *ngIf="queueSummaryText" class="text-[10px] text-slate-400 mt-0.5">
+          {{ queueSummaryText }}
+        </div>
+      </div>
+      <div class="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center text-lg font-bold">
+        📥
+      </div>
+    </div>
+
+    <!-- کارت ۲: تداخل‌های همگام‌سازی حل‌نشده (کد ۴۰۹) -->
+    <div class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
+      <div>
+        <span class="text-xs text-slate-500">تداخل‌های نیازمند داوری (409 Conflict):</span>
+        <div class="text-xl font-black font-mono mt-1" [ngClass]="conflictErrors().length > 0 ? 'text-amber-600' : 'text-emerald-600'">
+          {{ conflictErrors().length }} مورد
+        </div>
+        <div class="text-[10px] text-slate-400 mt-0.5">
+          داوری هوشمند ۳-سویه با سد تفکیک وظایف (SoD)
+        </div>
+      </div>
+      <div class="w-10 h-10 rounded-xl flex items-center justify-center text-lg font-bold" [ngClass]="conflictErrors().length > 0 ? 'bg-amber-50 border border-amber-200 text-amber-700' : 'bg-emerald-50 border border-emerald-200 text-emerald-700'">
+        ⚖️
+      </div>
+    </div>
+
+    <!-- کارت ۳: وضعیت اتصال و مدل دستگاه -->
+    <div class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
+      <div class="min-w-0 pr-2">
+        <span class="text-xs text-slate-500">مشخصات دستگاه و پایانه جاری:</span>
+        <div class="text-xs font-bold text-slate-800 mt-1 truncate max-w-[200px]" [title]="currentDeviceModel()">
+          💻 {{ currentDeviceModel() }}
+        </div>
+        <div class="text-[10px] text-slate-400 truncate max-w-[200px] mt-0.5" dir="ltr" [title]="currentTabId()">
+          سشن تب: {{ currentTabId() }}
+        </div>
+      </div>
+      <div class="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center text-lg font-bold shrink-0">
+        💻
+      </div>
+    </div>
+  </div>
+
+  <!-- بخش اول: رصد ناوگان تبلت‌ها و کلاینت‌های فعال (Tablet Fleet Telemetry) -->
+  @if (canViewFleet()) {
+  <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+      <div class="flex items-center gap-2">
+        <h2 class="text-xs sm:text-sm font-black text-slate-900">ناوگان تبلت‌ها و پایانه‌های متصل به هاب عملیات</h2>
+        <span class="px-2 py-0.5 rounded-full text-[10px] bg-white border border-slate-200 text-slate-700 font-mono">
+          {{ tabletFleet().length }} دستگاه ثبت‌شده
+        </span>
+      </div>
+      <span class="text-[11px] text-slate-500">
+        تله‌متری زنده مبتنی بر پالس ضربان قلب و کانال میان‌تبی
+      </span>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs text-right text-slate-700">
+        <thead class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+          <tr>
+            <th class="py-3 px-4">کاربر و پرسنل</th>
+            <th class="py-3 px-4">مدل دستگاه</th>
+            <th class="py-3 px-4">سیستم‌عامل و مرورگر</th>
+            <th class="py-3 px-4">آدرس آی‌پی</th>
+            <th class="py-3 px-4">قلمرو فعال</th>
+            <th class="py-3 px-4">وضعیت اتصال</th>
+            <th class="py-3 px-4">تراکنش‌های معلق</th>
+            <th class="py-3 px-4">آخرین پالس زنده</th>
+            <th class="py-3 px-4 text-center">عملیات نشست</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <tr *ngFor="let t of tabletFleet()" class="hover:bg-slate-50/80 transition-colors">
+            
+            <!-- ۱. کاربر -->
+            <td class="py-3 px-4 font-bold text-slate-900">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center text-xs font-black">
+                  👤
+                </span>
+                <span>{{ t.userFullName || 'کاربر سیستم' }}</span>
+              </div>
+            </td>
+
+            <!-- ۲. مدل دستگاه -->
+            <td class="py-3 px-4 font-medium text-slate-800">
+              <div class="flex items-center gap-1.5">
+                <span class="truncate max-w-[160px] block font-bold" [title]="t.deviceModel || 'ناشناخته'">
+                  📱 {{ t.deviceModel || 'ناشناخته' }}
+                </span>
+                <span *ngIf="t.isCurrentTab" class="px-1.5 py-0.5 rounded text-[9px] bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold shrink-0">این پایانه</span>
+              </div>
+            </td>
+
+            <!-- ۴. سیستم‌عامل و مرورگر -->
+            <td class="py-3 px-4 text-[11px] text-slate-600">
+              <span>{{ t.osName || '—' }}</span>
+              <span class="text-slate-400 mx-1">/</span>
+              <span class="text-slate-500">{{ t.browserName || '—' }}</span>
+            </td>
+
+            <!-- ۵. آی‌پی -->
+            <td class="py-3 px-4 font-mono text-[11px] text-slate-600" dir="ltr">
+              {{ t.ipAddress || '—' }}
+            </td>
+
+            <!-- ۶. قلمرو -->
+            <td class="py-3 px-4">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold" [ngClass]="scopeBadge(t.appScope).classes">
+                {{ scopeBadge(t.appScope).label }}
+              </span>
+            </td>
+
+            <!-- ۷. وضعیت اتصال -->
+            <td class="py-3 px-4">
+              <span *ngIf="t.isRevoked" class="inline-flex items-center gap-1.5 text-rose-700 font-bold">
+                <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                ابطال‌شده (مسدود)
+              </span>
+              <span *ngIf="!t.isRevoked && t.status === 'online'" class="inline-flex items-center gap-1.5 text-emerald-700 font-bold">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                متصل و پایدار
+              </span>
+              <span *ngIf="!t.isRevoked && t.status !== 'online'" class="inline-flex items-center gap-1.5 text-slate-400 font-bold">
+                <span class="w-2 h-2 rounded-full bg-slate-300"></span>
+                آفلاین
+              </span>
+            </td>
+
+            <!-- ۸. صف معلق -->
+            <td class="py-3 px-4 font-mono font-bold text-slate-700">
+              {{ t.pendingQueueCount }} رکورد
+            </td>
+
+            <!-- ۹. آخرین پالس -->
+            <td class="py-3 px-4 font-mono text-slate-500 text-[11px]" dir="ltr">
+              {{ t.lastPingShamsi }}
+            </td>
+
+            <!-- ۱۰. عملیات ابطال -->
+            <td class="py-3 px-4 text-center">
+              <span *ngIf="isSupervisorSession(t)" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shadow-sm" title="نشست سرپرستان و مدیران مصون از ابطال نظارتی است">
+                <svg appIcon="shield" class="w-3.5 h-3.5 text-amber-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+                <span>مصون از ابطال</span>
+              </span>
+              <button
+                *ngIf="!isSupervisorSession(t) && !t.isCurrentTab && t.sessionId && !t.isRevoked"
+                type="button"
+                (click)="revokeDeviceSession(t.sessionId, t.deviceModel)"
+                [disabled]="isRevoking() === t.sessionId"
+                class="min-h-[40px] sm:min-h-[28px] px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[10px] font-bold transition-all cursor-pointer shadow-sm active:scale-95 disabled:opacity-50 inline-flex items-center justify-center gap-1"
+                title="ابطال این نشست و خروج اجباری دستگاه از حساب کاربری"
+              >
+                <svg appIcon="x-circle" class="w-3.5 h-3.5 text-rose-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+                <span *ngIf="isRevoking() !== t.sessionId">ابطال نشست</span>
+                <span *ngIf="isRevoking() === t.sessionId">در حال ابطال...</span>
+              </button>
+              <span *ngIf="!isSupervisorSession(t) && t.isCurrentTab" class="text-[10px] text-slate-400">نشست فعال شما</span>
+              <span *ngIf="!isSupervisorSession(t) && t.isRevoked" class="text-[10px] text-rose-500 font-bold">خارج‌شده</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  }
+
+  <!-- بخش دوم: مرکز بصری حل اختلاف و مدیریت تداخل‌ها (Visual Conflict Resolution Center & 3-Way Merge) -->
+  <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+      <div class="flex items-center gap-2">
+        <h2 class="text-xs sm:text-sm font-black text-slate-900">مرکز بصری حل اختلاف داده‌ها (3-Way Merge & Conflict Lab)</h2>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-mono" [ngClass]="conflictErrors().length > 0 ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-white border border-slate-200 text-slate-600'">
+          {{ conflictErrors().length }} مورد تداخل ۴۰۹
+        </span>
+      </div>
+
+      <button
+        *ngIf="conflictErrors().length > 0"
+        type="button"
+        appAction="delete"
+        label="پاکسازی همه"
+        display="label"
+        (click)="clearAllResolvedErrors()"
+      ></button>
+    </div>
+
+    <!-- جدول تداخل‌ها -->
+    <div *ngIf="conflictErrors().length > 0" class="overflow-x-auto">
+      <table class="w-full text-xs text-right text-slate-700">
+        <thead class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+          <tr>
+            <th class="py-3 px-4">کد خطا</th>
+            <th class="py-3 px-4">اندپوینت API</th>
+            <th class="py-3 px-4">موجودیت هدف</th>
+            <th class="py-3 px-4">شرح تداخل سرور</th>
+            <th class="py-3 px-4 text-center">داوری و حل اختلاف</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <tr *ngFor="let err of conflictErrors()" class="hover:bg-slate-50/80 transition-colors">
+            <td class="py-3 px-4 font-mono font-bold text-amber-700 bg-amber-50/50">409 Conflict</td>
+            <td class="py-3 px-4 font-mono text-slate-700" dir="ltr">{{ err.url }}</td>
+            <td class="py-3 px-4 font-mono text-indigo-600 font-bold">{{ err.entityType || 'count_task' }}</td>
+            <td class="py-3 px-4 text-slate-600 max-w-xs truncate">{{ err.serverMessage }}</td>
+            <td class="py-3 px-4 text-center">
+              <button
+                type="button"
+                appAction="view"
+                label="بررسی ادغام سه‌سویه"
+                display="label"
+                (click)="openConflictDetails(err)"
+              ></button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div *ngIf="conflictErrors().length === 0" class="p-8 text-center text-slate-500 text-xs">
+      هیچ تداخل همگام‌سازی ثبت نشده است. کلیه تغییرات آفلاین با سرور کاملاً یکپارچه هستند.
+    </div>
+  </div>
+
+  <!-- کامپوننت حرفه‌ای مودال داوری و ادغام سه‌سویه تداخل (3-Way Merge Modal) -->
+  <app-conflict-resolution-modal
+    [isOpen]="showConflictModal"
+    [errorEntry]="selectedConflict"
+    (closed)="closeConflictModal()"
+    (resolved)="onConflictResolved($event)"
+  ></app-conflict-resolution-modal>
+
+</div>

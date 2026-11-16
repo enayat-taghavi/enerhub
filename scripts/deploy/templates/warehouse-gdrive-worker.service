@@ -1,0 +1,25 @@
+[Unit]
+Description=Warehouse Google Drive Sync Worker
+After=network.target warehouse-backend.service
+Wants=warehouse-backend.service
+# Set by a restore whose release does not match the schema; no start, restart or reboot runs it then.
+ConditionPathExists=!/var/www/warehouse/shared/SERVICES_HELD
+
+[Service]
+Type=simple
+User=warehouse
+Group=warehouse
+WorkingDirectory=/var/www/warehouse/current/backend
+EnvironmentFile=/var/www/warehouse/shared/.env
+ExecStart=/var/www/warehouse/current/venv/bin/python -X utf8 manage.py run_gdrive_sync_worker --interval 5
+Restart=always
+RestartSec=5
+
+# System Security & Sandboxing
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+ReadWritePaths=/var/www/warehouse/shared
+
+[Install]
+WantedBy=multi-user.target

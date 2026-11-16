@@ -1,0 +1,253 @@
+<div class="space-y-3 min-w-0" data-user-permissions-tab>
+  @if (!userId) {
+    <div class="py-8 text-center text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl" role="status">
+      پس از ذخیرهٔ کاربر می‌توانید مجوزهایش را تنظیم کنید.
+    </div>
+  } @else if (isLoading) {
+    <div role="status" aria-busy="true" aria-label="در حال بارگذاری مجوزهای کاربر">
+      <app-loading-skeleton type="text" [lines]="5"></app-loading-skeleton>
+    </div>
+  } @else if (loadError) {
+    <div class="py-6 px-3 text-center space-y-2 border border-dashed border-rose-200 rounded-2xl bg-rose-50/40" role="alert" data-load-error>
+      <p class="text-xs font-bold text-fg-muted">{{ loadError }}</p>
+      <button type="button" appAction="refresh" label="تلاش دوباره" display="label" (click)="load()"></button>
+    </div>
+  } @else if (payload) {
+    @if (!isOnline || isStale) {
+      <p class="p-3 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-2" role="status" data-offline-note>
+        <svg appIcon="wifi-off" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        <span>اتصال به سرور برقرار نیست؛ آخرین مجوزهای دریافت‌شده نمایش داده می‌شود و تغییر آن‌ها پس از اتصال ممکن است.</span>
+      </p>
+    }
+    @if (payload.is_superuser) {
+      <p class="p-3 text-[11px] font-bold text-indigo-900 bg-indigo-50/60 border border-indigo-100 rounded-2xl" role="note">
+        این کاربر مدیر کل سامانه است و همهٔ مجوزها را دارد؛ تیک‌های این صفحه برای او اثری ندارند.
+      </p>
+    }
+
+    <!-- انتساب‌های کاربر (فقط خواندنی) -->
+    <section class="bg-surface rounded-2xl border border-line shadow-sm p-3 space-y-2" aria-labelledby="up-assignments-title">
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="up-assignments-title" class="text-xs font-black text-fg flex items-center gap-1.5 min-w-0">
+          <svg appIcon="briefcase" class="w-4 h-4 text-indigo-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+          <span>انتساب‌ها</span>
+        </h3>
+        <button type="button" (click)="goToAssignments.emit(assignments[0]?.company_id ?? null)" data-go-assignments
+          title="رفتن به تب پروژه‌ها و بخش‌ها" aria-label="رفتن به تب پروژه‌ها و بخش‌ها"
+          class="tap-target shrink-0 inline-flex items-center gap-1 min-h-[40px] px-2.5 text-[11px] font-bold rounded-xl text-indigo-700 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <span>پروژه‌ها و بخش‌ها</span>
+          <svg appIcon="chevron-left" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        </button>
+      </div>
+      @if (canAssign) {
+        <button type="button" (click)="toggleAssignForm()" data-add-assignment [attr.aria-expanded]="isAssignFormOpen" [disabled]="!isOnline"
+          title="افزودن انتساب" aria-label="افزودن انتساب"
+          class="tap-target inline-flex items-center gap-1 min-h-[40px] px-2.5 text-[11px] font-bold rounded-xl border border-line text-fg hover:bg-surface-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <svg appIcon="plus" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+          <span>افزودن انتساب</span>
+        </button>
+        @if (isAssignFormOpen) {
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2 rounded-xl border border-line bg-surface-muted" data-assign-form [attr.aria-busy]="isLoadingAssignOptions || isSavingAssign">
+            <label for="uptab-assign-company" class="flex flex-col gap-1 text-[10px] font-bold text-fg-muted">
+              <span>شرکت</span>
+              <select id="uptab-assign-company" data-assign-company class="min-h-[40px] px-2 rounded-lg border border-line bg-surface text-xs text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                (change)="onAssignCompanyChange($any($event.target).value)">
+                <option value="" [selected]="!assignCompanyId">انتخاب شرکت…</option>
+                @for (c of companies; track c.id) {
+                  <option [value]="c.id" [selected]="c.id === assignCompanyId">{{ c.name }}</option>
+                }
+              </select>
+            </label>
+            <label for="uptab-assign-project" class="flex flex-col gap-1 text-[10px] font-bold text-fg-muted">
+              <span>پروژه (اختیاری)</span>
+              <select id="uptab-assign-project" data-assign-project class="min-h-[40px] px-2 rounded-lg border border-line bg-surface text-xs text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                [disabled]="!assignCompanyId" (change)="onAssignProjectChange($any($event.target).value)">
+                <option value="" [selected]="!assignProjectId">کل شرکت</option>
+                @for (p of assignProjects; track p.id) {
+                  <option [value]="p.id" [selected]="p.id === assignProjectId">{{ p.name }}</option>
+                }
+              </select>
+            </label>
+            <label for="uptab-assign-section" class="flex flex-col gap-1 text-[10px] font-bold text-fg-muted">
+              <span>بخش (اختیاری)</span>
+              <select id="uptab-assign-section" data-assign-section class="min-h-[40px] px-2 rounded-lg border border-line bg-surface text-xs text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                [disabled]="!assignProjectId" (change)="assignSectionId = $any($event.target).value ? +$any($event.target).value : null">
+                <option value="" [selected]="!assignSectionId">کل پروژه</option>
+                @for (s of assignSections; track s.id) {
+                  <option [value]="s.id" [selected]="s.id === assignSectionId">{{ s.name }}</option>
+                }
+              </select>
+            </label>
+            <label for="uptab-assign-role" class="flex flex-col gap-1 text-[10px] font-bold text-fg-muted">
+              <span>نقش</span>
+              <select id="uptab-assign-role" data-assign-role class="min-h-[40px] px-2 rounded-lg border border-line bg-surface text-xs text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                (change)="assignRole = $any($event.target).value">
+                <option value="" [selected]="!assignRole">انتخاب نقش…</option>
+                @for (r of assignRoles; track r.key) {
+                  <option [value]="r.key" [selected]="r.key === assignRole">{{ r.labelFa }}</option>
+                }
+              </select>
+            </label>
+            @if (isLoadingAssignOptions) {
+              <p class="sm:col-span-2 text-[10px] text-fg-muted" role="status">در حال دریافت فهرست…</p>
+            }
+            @if (assignError) {
+              <p class="sm:col-span-2 text-[11px] font-bold text-rose-700" role="alert" data-assign-error>{{ assignError }}</p>
+            }
+            <div class="sm:col-span-2 flex justify-end gap-2">
+              <button type="button" (click)="toggleAssignForm()" class="min-h-[40px] px-3 text-[11px] font-bold rounded-xl text-fg-muted hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">انصراف</button>
+              <button type="button" (click)="submitAssign()" [disabled]="!canSubmitAssign || !isOnline" [attr.title]="isOnline ? null : 'در حالت آفلاین ممکن نیست'" data-assign-submit
+                class="min-h-[40px] px-3 text-[11px] font-bold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                {{ isSavingAssign ? 'در حال ثبت…' : 'ثبت انتساب' }}
+              </button>
+            </div>
+          </div>
+        }
+      }
+      @if (assignments.length === 0) {
+        <p class="text-[11px] text-fg-muted leading-relaxed" data-no-assignments>
+          این کاربر انتساب فعالی ندارد. مجوزهای بخشی از انتساب به شرکت، پروژه یا بخش می‌آیند؛ ابتدا در تب «پروژه‌ها و بخش‌ها» او را به بخشی منتسب کنید.
+        </p>
+      } @else {
+        <ul class="space-y-1.5">
+          @for (a of assignments; track a.id) {
+            <li class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-fg min-w-0">
+              <span class="font-bold break-words min-w-0"><bdi>{{ assignmentPath(a) }}</bdi></span>
+              <span class="px-1.5 py-0.5 rounded-lg border border-line bg-surface-muted text-[10px] text-fg-muted">{{ levelLabel(a) }}</span>
+              <span class="px-1.5 py-0.5 rounded-lg border border-indigo-100 bg-indigo-50 text-[10px] font-bold text-indigo-800">{{ a.role_label_fa || a.role }}</span>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <!-- جست‌وجوی مجوز: بلوک‌ها و دسته‌های مطابق باز و بقیه پنهان می‌شوند -->
+    <div class="relative" data-permission-search>
+      <label for="up-permission-search" class="sr-only">جست‌وجوی مجوز</label>
+      <svg appIcon="search" class="absolute top-1/2 -translate-y-1/2 start-3 w-3.5 h-3.5 text-fg-subtle pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+      <input #searchInput id="up-permission-search" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" [value]="query" (input)="onQueryChange($any($event.target).value)"
+        placeholder="جست‌وجوی مجوز (مثلاً فاکتور)"
+        class="w-full min-h-[40px] ps-9 pe-10 rounded-xl text-xs bg-surface-muted border border-line text-fg placeholder:text-fg-subtle focus:bg-surface focus:border-indigo-500 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" />
+      @if (query) {
+        <button type="button" (click)="clearQuery(); searchInput.focus()" title="پاک کردن جست‌وجو" aria-label="پاک کردن جست‌وجو" data-clear-search
+          class="absolute inset-y-0 end-0 inline-flex items-center justify-center min-w-[40px] min-h-[40px] rounded-xl text-fg-subtle hover:text-fg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <svg appIcon="x" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        </button>
+      }
+    </div>
+    <p class="sr-only" role="status" aria-live="polite">
+      @if (isFiltering && matchCount > 0) { {{ formatFa(matchCount) }} مجوز پیدا شد. }
+    </p>
+    @if (isFiltering && viewBlocks.length === 0) {
+      <p class="py-6 text-center text-xs text-fg-muted border border-dashed border-line rounded-2xl" data-search-empty>
+        مجوزی با «<bdi>{{ query }}</bdi>» پیدا نشد.
+      </p>
+    }
+
+    @for (block of viewBlocks; track block.key) {
+      <section class="bg-surface rounded-2xl border border-line shadow-sm" [attr.data-block]="block.key" [attr.aria-busy]="savingKey === block.key ? true : null">
+        <button type="button" (click)="toggleBlock(block)" [disabled]="isFiltering" [attr.aria-expanded]="isExpanded(block)" [attr.aria-controls]="isExpanded(block) ? 'up-block-' + block.key : null"
+          class="w-full min-h-[44px] flex items-center gap-2 px-3 py-2 text-start rounded-2xl hover:bg-surface-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <svg [appIcon]="block.companyId == null ? 'shield' : 'briefcase'" class="w-4 h-4 text-indigo-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+          <span class="flex-1 min-w-0 text-xs font-black text-fg break-words"><bdi>{{ block.title }}</bdi></span>
+          @if (!block.editable) {
+            <svg appIcon="lock" class="w-3.5 h-3.5 text-fg-muted shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+          }
+          <span class="text-[10px] font-bold text-fg-muted tabular-nums shrink-0">{{ formatFa(block.checkedCount) }} مجوز</span>
+          <svg appIcon="chevron-down" class="w-4 h-4 text-fg-muted shrink-0 transition-transform" [class.rotate-180]="isExpanded(block)" [class.invisible]="isFiltering" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        </button>
+
+        @if (isExpanded(block)) {
+          <div [id]="'up-block-' + block.key" class="px-3 pb-3 space-y-3 border-t border-line-subtle pt-2">
+            @if (block.readonlyReason) {
+              <p class="text-[11px] font-bold text-fg-muted bg-surface-muted border border-line rounded-xl p-2 flex items-start gap-1.5" role="note" data-block-readonly>
+                <svg appIcon="lock" class="w-3.5 h-3.5 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+                <span>{{ block.readonlyReason }}</span>
+              </p>
+            }
+            @if (!block.hasAssignment) {
+              <p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2" role="note">
+                کاربر در این شرکت انتساب فعالی ندارد؛ تفاوت‌های ذخیره‌شده تا انتساب دوباره اثری ندارند و می‌توانید آن‌ها را بردارید.
+              </p>
+            }
+            @if (blockErrors[block.key]) {
+              <p class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-2" role="alert" data-block-error>{{ blockErrors[block.key] }}</p>
+            }
+            @if (block.groups.length === 0) {
+              <p class="text-[11px] text-fg-muted">مجوزی در این بخش تعریف نشده است.</p>
+            }
+
+            <!-- چند دسته: دو ستون در صفحهٔ پهن؛ یک دسته: ردیف‌ها خودشان دو ستون می‌شوند -->
+            <div class="grid grid-cols-1 gap-2 items-start" [ngClass]="{ 'md:grid-cols-2': block.groups.length > 1 }">
+              @for (group of block.groups; track group.key) {
+                <fieldset class="min-w-0" [ngClass]="{ 'rounded-xl border border-line': block.groups.length > 1 }"
+                  [attr.data-group]="group.key">
+                  @if (isCollapsible(block)) {
+                    <legend class="sr-only">{{ group.moduleLabel }}@if (group.categoryLabel) { › {{ group.categoryLabel }}}</legend>
+                    <button type="button" (click)="toggleGroup(block, group)" [attr.aria-expanded]="isGroupOpen(block, group)" [attr.aria-controls]="isGroupOpen(block, group) ? groupDomId(block, group) : null" data-group-toggle
+                      class="w-full min-h-[40px] flex items-center gap-2 px-2.5 py-1.5 text-start rounded-xl hover:bg-surface-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                      <span class="flex-1 min-w-0 text-[11px] font-black text-fg-muted break-words">{{ group.categoryLabel || group.moduleLabel }}</span>
+                      <span class="text-[10px] font-bold tabular-nums shrink-0" [class.text-indigo-700]="group.checkedCount > 0" [class.text-fg-muted]="group.checkedCount === 0" data-group-count>
+                        {{ formatFa(group.checkedCount) }} از {{ formatFa(group.total) }}
+                      </span>
+                      <svg appIcon="chevron-down" class="w-3.5 h-3.5 text-fg-muted shrink-0 transition-transform" [class.rotate-180]="isGroupOpen(block, group)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+                    </button>
+                  } @else {
+                    <legend class="text-[11px] font-black text-fg-muted min-w-0 break-words mb-1" [ngClass]="{ 'px-2.5 pt-1.5': block.groups.length > 1 }">
+                      {{ group.moduleLabel }}@if (group.categoryLabel) { › {{ group.categoryLabel }}}
+                    </legend>
+                  }
+                  @if (isGroupOpen(block, group)) {
+                    <div [id]="groupDomId(block, group)" class="space-y-1" [ngClass]="{ 'px-1 pb-1': block.groups.length > 1 }">
+                      @if (block.editable) {
+                        <div class="flex justify-end">
+                          <button type="button" (click)="selectAll(block, group)" [disabled]="!canEdit(block) || group.selectable.length === 0"
+                            data-select-all [attr.title]="'انتخاب همهٔ مجوزهای ' + (group.categoryLabel || group.moduleLabel)" [attr.aria-label]="'انتخاب همهٔ مجوزهای ' + (group.categoryLabel || group.moduleLabel)"
+                            class="tap-target shrink-0 inline-flex items-center justify-center gap-1 min-w-[40px] min-h-[40px] px-2 text-[11px] font-bold rounded-xl text-indigo-700 hover:bg-indigo-50 disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                            <svg appIcon="check-square" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+                            <span class="hidden sm:inline">انتخاب همه</span>
+                          </button>
+                        </div>
+                      }
+                      <div class="grid grid-cols-1 gap-x-2 gap-y-1" [ngClass]="{ 'md:grid-cols-2': block.groups.length === 1 }">
+                        @for (row of group.rows; track row.code) {
+                          <label class="flex items-start gap-2 min-h-[40px] px-2 py-1.5 rounded-xl hover:bg-surface-muted"
+                            [class.cursor-pointer]="!rowDisabled(block, row)"
+                            [attr.title]="row.lockReason || null" [attr.data-code]="row.code">
+                            <input type="checkbox" class="mt-0.5 w-4 h-4 shrink-0 accent-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                              [checked]="row.checked" [disabled]="rowDisabled(block, row)" (change)="onCheckboxChange($event, block, row)"
+                              [attr.aria-describedby]="row.lockReason ? 'up-lock-' + block.key + '-' + row.code : null" />
+                            <span class="flex-1 min-w-0">
+                              <span class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-xs text-fg break-words" [class.opacity-70]="rowDisabled(block, row)">{{ row.label }}</span>
+                                @if (row.sensitive) {
+                                  <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg border border-amber-200 bg-amber-50 text-[10px] font-bold text-amber-800" data-sensitive>
+                                    <svg appIcon="alert-triangle" class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+                                    حساس
+                                  </span>
+                                }
+                                @if (row.badge) {
+                                  <span class="px-1.5 py-0.5 rounded-lg border text-[10px] font-bold" [ngClass]="badgeClass(row.badge)" [attr.data-badge]="row.badge">{{ badgeLabel(row.badge) }}</span>
+                                }
+                              </span>
+                              @if (row.lockReason && block.editable) {
+                                <span [id]="'up-lock-' + block.key + '-' + row.code" class="mt-0.5 flex items-center gap-1 text-[10px] text-fg-muted" data-lock-reason>
+                                  <svg appIcon="lock" class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+                                  {{ row.lockReason }}
+                                </span>
+                              }
+                            </span>
+                          </label>
+                        }
+                      </div>
+                    </div>
+                  }
+                </fieldset>
+              }
+            </div>
+          </div>
+        }
+      </section>
+    }
+  }
+</div>

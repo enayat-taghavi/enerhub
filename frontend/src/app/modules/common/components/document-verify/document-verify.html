@@ -1,0 +1,113 @@
+<div dir="rtl" class="min-h-screen bg-surface-canvas text-fg flex items-center justify-center p-4">
+  <div class="w-full max-w-md bg-surface rounded-2xl border border-line shadow-sm p-5 min-w-0">
+    <h1 class="text-sm font-black text-fg mb-4">اصالت‌سنجی سند</h1>
+
+    <div role="status" aria-live="polite">
+      @switch (state()) {
+        @case ('loading') {
+          <div class="flex items-center gap-2 text-sm text-fg-muted py-6 justify-center">
+            <svg appIcon="loader" class="w-5 h-5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+            <span>در حال بررسی سند…</span>
+          </div>
+        }
+        @case ('valid') {
+          <div class="space-y-3">
+            <div class="flex items-center gap-2 text-emerald-700 font-black text-base">
+              <svg appIcon="check-circle" class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+              <span>سند معتبر است</span>
+            </div>
+            <dl class="text-sm space-y-2">
+              @if (result()?.number) {
+                <div class="flex justify-between gap-3">
+                  <dt class="text-fg-muted shrink-0">شماره سند</dt>
+                  <dd class="font-bold min-w-0 break-words" dir="ltr">{{ result()?.number }}</dd>
+                </div>
+              }
+              @if (isFull) {
+                @if (result()?.title) {
+                  <div class="flex justify-between gap-3">
+                    <dt class="text-fg-muted shrink-0">عنوان</dt>
+                    <dd class="font-bold min-w-0 break-words">{{ result()?.title }}</dd>
+                  </div>
+                }
+                @if (result()?.date) {
+                  <div class="flex justify-between gap-3">
+                    <dt class="text-fg-muted shrink-0">تاریخ</dt>
+                    <dd class="font-bold min-w-0 break-words">{{ result()?.date }}</dd>
+                  </div>
+                }
+                @if (result()?.company_name) {
+                  <div class="flex justify-between gap-3">
+                    <dt class="text-fg-muted shrink-0">شرکت</dt>
+                    <dd class="font-bold min-w-0 break-words">{{ result()?.company_name }}</dd>
+                  </div>
+                }
+              }
+            </dl>
+            @if (isDeleted) {
+              <div class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 p-3 text-sm font-bold flex items-start gap-2" role="alert">
+                <svg appIcon="alert-triangle" class="w-5 h-5 shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+                <span>این سند چاپ معتبری دارد اما دیگر در سامانه وجود ندارد (حذف شده است).</span>
+              </div>
+            }
+            @if (current(); as cur) {
+              <div class="border-t border-line pt-3 mt-1">
+                <h2 class="text-sm font-black text-fg mb-2">وضعیت فعلی در سامانه</h2>
+                <dl class="text-sm space-y-2">
+                  @if (cur.number) {
+                    <div class="flex justify-between gap-3">
+                      <dt class="text-fg-muted shrink-0">شماره</dt>
+                      <dd class="font-bold min-w-0 break-words" dir="ltr">{{ cur.number }}</dd>
+                    </div>
+                  }
+                  @if (cur.date) {
+                    <div class="flex justify-between gap-3">
+                      <dt class="text-fg-muted shrink-0">تاریخ</dt>
+                      <dd class="font-bold min-w-0 break-words">{{ cur.date }}</dd>
+                    </div>
+                  }
+                  @if (formatAmount(cur.amount)) {
+                    <div class="flex justify-between gap-3">
+                      <dt class="text-fg-muted shrink-0">مبلغ قابل پرداخت</dt>
+                      <dd class="font-bold min-w-0 break-words">{{ formatAmount(cur.amount) }}</dd>
+                    </div>
+                  }
+                  @if (cur.status) {
+                    <div class="flex justify-between gap-3">
+                      <dt class="text-fg-muted shrink-0">وضعیت</dt>
+                      <dd class="font-bold min-w-0 break-words">
+                        <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold bg-indigo-50 text-indigo-700">{{ cur.status }}</span>
+                      </dd>
+                    </div>
+                  }
+                </dl>
+                @if (cur.number && cur.number !== result()?.number) {
+                  <div class="text-xs text-fg-muted mt-2">شمارهٔ فعلی سند با شمارهٔ چاپ‌شده فرق دارد.</div>
+                }
+              </div>
+            }
+          </div>
+        }
+        @case ('invalid') {
+          <div class="flex items-center gap-2 text-rose-700 font-black text-sm py-4">
+            <svg appIcon="alert-circle" class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+            <span>این سند معتبر نیست یا دست‌کاری شده است</span>
+          </div>
+        }
+        @case ('error') {
+          <div class="space-y-3 py-2">
+            <div class="flex items-center gap-2 text-amber-700 font-bold text-sm">
+              <svg appIcon="wifi-off" class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+              <span>{{ errorMessage() }}</span>
+            </div>
+            <button type="button" (click)="load()" title="تلاش دوباره" aria-label="تلاش دوباره"
+                    class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold focus-visible:ring-2 focus-visible:ring-indigo-500 outline-none">
+              <svg appIcon="refresh-cw" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+              <span>تلاش دوباره</span>
+            </button>
+          </div>
+        }
+      }
+    </div>
+  </div>
+</div>

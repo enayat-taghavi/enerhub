@@ -1,0 +1,1411 @@
+<div class="space-y-4 max-w-7xl mx-auto pb-12" [ngClass]="isRestricted ? 'p-3 md:p-6' : ''" dir="rtl">
+
+  <ng-container *ngIf="viewMode === 'list'">
+  <!-- ۱. نوار فرمان چسبان بالایی (app-command-center) -->
+  <app-command-center>
+    <!-- راست: عنوان و نشان‌ها -->
+    <div cc-tabs class="flex items-center gap-3 min-w-0">
+      <div class="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center shrink-0">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="icons.company" aria-hidden="true"></svg>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-x-2 gap-y-1 flex-wrap">
+          <h1 class="text-sm md:text-base font-black text-slate-800">{{ isRestricted ? 'شرکت‌های من' : 'مدیریت شرکت‌ها و هلدینگ' }}</h1>
+          <span class="whitespace-nowrap tabular-nums text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">
+            {{ fa(companies.length) }} شرکت
+          </span>
+          <span *ngIf="!isOnline" class="whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+            آفلاین
+          </span>
+          <span *ngIf="isOnline" class="whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            برخط
+          </span>
+        </div>
+        <p class="hidden md:block text-[11px] text-slate-500 font-medium mt-0.5">شناسنامهٔ حقوقی، اسناد، کارگاه بیمه و دسترسی کاربران شرکت‌ها</p>
+      </div>
+    </div>
+
+    <!-- چپ: خروجی اکسل، به‌روزرسانی و ثبت شرکت -->
+    <ng-container cc-actions>
+      @if (!isRestricted) {
+        <button type="button" appAction="export-excel" label="خروجی اکسل شرکت‌ها" (click)="exportExcel()"></button>
+      }
+      @if (canImportExcel) {
+        <button type="button" appAction="import-excel" label="ورود شرکت‌ها از اکسل" (click)="isExcelModalOpen = true"></button>
+      }
+      <button type="button" appAction="refresh" label="به‌روزرسانی داده‌ها" [busy]="isLoading" (click)="loadCompanies()"></button>
+      @if (!isRestricted) {
+        <div class="h-6 w-px bg-slate-200 mx-1" aria-hidden="true"></div>
+        <button type="button" appAction="create" label="ثبت شرکت جدید" (click)="openCreateModal()"></button>
+      } @else {
+        <button type="button" appAction="back" label="بازگشت به برنامه‌ها" labelFrom="md" (click)="backToLauncher()"></button>
+      }
+    </ng-container>
+  </app-command-center>
+
+  <!-- ═════════════════════════════════════════════════════════════════════════ -->
+  <!-- ۲. جدول داده شرکت‌ها با سرچ درجا (Data Table Card Standard)             -->
+  <!-- ═════════════════════════════════════════════════════════════════════════ -->
+  <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+    
+    <!-- Table Header & Live Search Bar -->
+    <div class="p-3 md:p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/40">
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-black text-slate-700">فهرست شرکت‌های ثبت‌شده</span>
+        <span class="whitespace-nowrap tabular-nums text-[10px] text-slate-500 font-bold bg-slate-200/70 px-2 py-0.5 rounded-full">
+          {{ fa(filteredCompanies.length) }} مورد
+        </span>
+      </div>
+
+      <!-- In-place Live Search Box -->
+      <div class="relative w-full md:w-80">
+        <span class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-slate-400">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-search" aria-hidden="true"></svg>
+        </span>
+        <input 
+          type="text" 
+          [(ngModel)]="searchQuery" 
+          (ngModelChange)="onSearchChange()" 
+          placeholder="جستجو در نام، کد، شناسه ملی، مدیرعامل، کارگاه..."
+          aria-label="جستجو در فهرست شرکت‌ها"
+          class="w-full pe-10 ps-8 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+        />
+        <button 
+          *ngIf="searchQuery" 
+          type="button" 
+          (click)="clearSearch()" 
+          title="پاک کردن جستجو"
+          aria-label="پاک کردن جستجو"
+          class="absolute inset-y-0 end-0 w-10 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-close" aria-hidden="true"></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- آفلاین: دادهٔ ذخیره‌شده نمایش داده می‌شود -->
+    <div *ngIf="!isOnline && companies.length > 0" class="px-3 md:px-4 py-2 bg-amber-50 border-b border-amber-200 text-[11px] font-bold text-amber-800 flex items-center gap-2" role="status">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="shrink-0" appIcon="status-cloud-off" aria-hidden="true"></svg>
+      <span>اتصال برقرار نیست؛ آخرین داده‌های ذخیره‌شده نمایش داده می‌شود.</span>
+    </div>
+
+    <!-- بارگذاری نخست -->
+    <div *ngIf="isLoading && companies.length === 0" class="p-3 md:p-4" role="status" aria-busy="true" aria-label="در حال بارگذاری فهرست شرکت‌ها">
+      <app-loading-skeleton type="table" [rows]="4"></app-loading-skeleton>
+    </div>
+
+    <!-- خطای دریافت فهرست -->
+    <div *ngIf="!isLoading && listLoadError && companies.length === 0" class="p-8 text-center space-y-3" role="alert">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="text-rose-400 mx-auto" appIcon="status-error" aria-hidden="true"></svg>
+      <div class="text-xs font-bold text-slate-600">
+        {{ isOnline ? 'دریافت فهرست شرکت‌ها انجام نشد.' : 'اتصال برقرار نیست و دادهٔ ذخیره‌شده‌ای از فهرست شرکت‌ها وجود ندارد.' }}
+      </div>
+      <button type="button" appAction="refresh" display="label" label="تلاش دوباره" (click)="loadCompanies()"></button>
+    </div>
+
+    <!-- Table Content (Desktop View) -->
+    <div *ngIf="!(isLoading && companies.length === 0) && !(listLoadError && companies.length === 0)" class="hidden xl:block overflow-x-auto">
+      <table class="w-full text-right text-xs">
+        <thead class="bg-slate-100/75 border-b border-slate-200/80 text-slate-600 font-black">
+          <tr>
+            <th class="py-3 px-3.5 w-12 text-center">ردیف</th>
+            <th class="py-3 px-3.5">کد</th>
+            <th class="py-3 px-3.5">نام شرکت</th>
+            <th class="py-3 px-3.5">شناسه ملی</th>
+            <th class="py-3 px-3.5">کد اقتصادی</th>
+            <th class="py-3 px-3.5">مدیرعامل</th>
+            <th *ngFor="let cell of listCells" class="py-3 px-3.5 text-center">{{ cell.labelFa }}</th>
+            <th *ngIf="showModulesColumn" class="py-3 px-3.5 text-center">ماژول‌ها</th>
+            <th class="py-3 px-3.5 text-center">وضعیت</th>
+            <th class="py-3 px-3.5 text-center w-28">عملیات</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <tr *ngIf="!isLoading && filteredCompanies.length === 0" class="bg-white">
+            <td [attr.colspan]="tableColspan" class="py-12 text-center text-slate-400 font-bold">
+              {{ searchQuery.trim() ? 'هیچ شرکتی با معیارهای جستجو یافت نشد.' : (isRestricted ? 'شرکتی با دسترسی شما یافت نشد؛ برای دسترسی با مدیر سیستم تماس بگیرید.' : 'هنوز شرکتی ثبت نشده است.') }}
+            </td>
+          </tr>
+
+          <tr *ngFor="let company of filteredCompanies; let i = index" class="hover:bg-indigo-50/20 transition-colors">
+            <td class="py-3 px-3.5 text-center tabular-nums text-slate-400">{{ fa(i + 1) }}</td>
+            <td class="py-3 px-3.5">
+              <span dir="ltr" class="font-mono font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md text-[11px]">
+                {{ company.code }}
+              </span>
+            </td>
+            <td class="py-3 px-3.5 font-black text-slate-900">
+              <div class="flex items-center gap-2">
+                <span>{{ company.name }}</span>
+                <span *ngIf="activeCompanyService.activeCompany?.id === company.id" class="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full whitespace-nowrap">
+                  فعال جاری
+                </span>
+                <app-offline-pending-badge *ngIf="isPendingRecord(company)"></app-offline-pending-badge>
+              </div>
+            </td>
+            <td class="py-3 px-3.5 font-mono text-slate-600" dir="ltr">{{ company.national_id || '—' }}</td>
+            <td class="py-3 px-3.5 font-mono text-slate-600" dir="ltr">{{ company.economic_code || '—' }}</td>
+            <td class="py-3 px-3.5 text-slate-700">{{ company.ceo_name || '—' }}</td>
+            <!-- ستون‌های مشارکتی ماژول‌ها (listCells) -->
+            <td *ngFor="let cell of listCells" class="py-3 px-3.5 text-center">
+              <ng-container *ngTemplateOutlet="listCellOutlet; context: { cell: cell, company: company, variant: 'table' }"></ng-container>
+            </td>
+
+            <!-- ستون ماژول‌های روشن شرکت (enabled_modules؛ فهرست از رجیستری ماژول‌ها) -->
+            <td *ngIf="showModulesColumn" class="py-3 px-3.5 text-center">
+              <span class="inline-flex flex-wrap items-center justify-center gap-1">
+                <span *ngFor="let m of companyModuleState(company)"
+                  class="inline-flex items-center gap-0.5 font-bold px-2 py-0.5 rounded-full text-[10px] border"
+                  [ngClass]="m.enabled ? 'text-indigo-700 bg-indigo-50 border-indigo-200/80' : 'text-slate-600 bg-slate-100 border-slate-200 line-through'"
+                  [title]="m.titleShortFa + (m.enabled ? ' برای این شرکت روشن است' : ' برای این شرکت خاموش است')"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" [appIcon]="m.enabled ? 'status-approved' : 'status-rejected'" aria-hidden="true"></svg>{{ m.titleShortFa }}<span class="sr-only">{{ m.enabled ? ' (روشن)' : ' (خاموش)' }}</span></span>
+              </span>
+            </td>
+
+            <!-- وضعیت فعال بودن -->
+            <td class="py-3 px-3.5 text-center">
+              <span 
+                [ngClass]="company.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : 'bg-rose-50 text-rose-700 border-rose-200/80'"
+                class="border px-2 py-0.5 rounded-full text-[10px] font-bold">
+                {{ company.is_active ? 'فعال' : 'غیرفعال' }}
+              </span>
+            </td>
+
+            <!-- ستون عملیات و استودیو -->
+            <td class="py-3 px-3.5 text-center">
+              <div class="flex items-center justify-center gap-1">
+                <!-- دکمه مدیریت دسترسی کاربران -->
+                <button
+                  *ngIf="companyCanRead(company, 'user_access')"
+                  type="button"
+                  (click)="openAccessTab(company)"
+                  [disabled]="isPendingRecord(company)"
+                  class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 border border-transparent hover:border-emerald-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  [title]="isPendingRecord(company) ? 'پس از ارسال به سرور در دسترس است' : 'مدیریت دسترسی کاربران به این شرکت'"
+                  aria-label="دسترسی‌ها">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="icons.permissions" aria-hidden="true"></svg>
+                  <span class="sr-only">دسترسی‌ها</span>
+                </button>
+
+                <!-- دکمه ویرایش و ورود به استودیو -->
+                <button
+                  type="button"
+                  (click)="openEditModal(company)"
+                  [disabled]="isPendingRecord(company)"
+                  class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  [title]="isPendingRecord(company) ? 'پس از ارسال به سرور قابل ویرایش است' : 'ویرایش مشخصات و مدارک شرکت'"
+                  aria-label="استودیو">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-edit" aria-hidden="true"></svg>
+                  <span class="sr-only">استودیو</span>
+                </button>
+
+                <!-- دکمه‌های مشارکتی ماژول‌ها (rowActions) که تبی از استودیو را باز می‌کنند -->
+                <button
+                  *ngFor="let action of rowActionsFor(company)"
+                  type="button"
+                  (click)="openEditModal(company, action.tab)"
+                  [disabled]="isPendingRecord(company)"
+                  class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-amber-600 hover:bg-amber-50 border border-transparent hover:border-amber-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  [title]="isPendingRecord(company) ? 'پس از ارسال به سرور در دسترس است' : (action.hintFa || action.labelFa)"
+                  [attr.aria-label]="action.labelFa">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="action.icon" aria-hidden="true"></svg>
+                  <span class="sr-only">{{ action.labelFa }}</span>
+                </button>
+
+                <!-- دکمه حذف -->
+                <button
+                  *ngIf="!isRestricted"
+                  type="button"
+                  (click)="confirmDelete(company)"
+                  [disabled]="!isOnline || isPendingRecord(company)"
+                  class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  [title]="isOnline ? 'حذف شرکت' : 'حذف فقط در حالت برخط'"
+                  aria-label="حذف">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-delete" aria-hidden="true"></svg>
+                  <span class="sr-only">حذف</span>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ═════════════════════════════════════════════════════════════════════════ -->
+    <!-- نمایش کارت‌های موبایل (Mobile Ergonomic Cards for Companies)               -->
+    <!-- ═════════════════════════════════════════════════════════════════════════ -->
+    <div *ngIf="!(isLoading && companies.length === 0) && !(listLoadError && companies.length === 0)" class="block xl:hidden divide-y divide-slate-100">
+      <!-- وضعیت خالی موبایل -->
+      <div *ngIf="!isLoading && filteredCompanies.length === 0" class="p-8 text-center text-slate-400 font-bold text-xs">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="text-slate-300 mx-auto mb-2" [appIcon]="icons.company" aria-hidden="true"></svg>
+        <div>{{ searchQuery.trim() ? 'هیچ شرکتی با معیارهای جستجو یافت نشد.' : (isRestricted ? 'شرکتی با دسترسی شما یافت نشد؛ برای دسترسی با مدیر سیستم تماس بگیرید.' : 'هنوز شرکتی ثبت نشده است.') }}</div>
+      </div>
+
+      <!-- کارت‌های شرکت در صفحات موبایل -->
+      <div *ngFor="let company of filteredCompanies; let i = index" class="p-4 space-y-3 bg-white">
+        <!-- هدر کارت: لوگو، نام شرکت و وضعیت فعال -->
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center shrink-0 overflow-hidden">
+              <img *ngIf="company.logo" [ngSrc]="(company.logo | serverUrl) || ''" width="40" height="40" [alt]="company.name" class="w-full h-full object-contain" />
+              <svg *ngIf="!company.logo" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-indigo-600" [appIcon]="icons.company" aria-hidden="true"></svg>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-black text-slate-900 text-xs truncate">{{ company.name }}</span>
+                <span *ngIf="activeCompanyService.activeCompany?.id === company.id" class="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  <span>فعال جاری</span>
+                </span>
+                <app-offline-pending-badge *ngIf="isPendingRecord(company)"></app-offline-pending-badge>
+              </div>
+              <div class="flex items-center gap-2 mt-0.5 min-w-0">
+                <span dir="ltr" class="font-mono font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[10px] shrink-0">
+                  {{ company.code }}
+                </span>
+                <span class="text-[11px] text-slate-500 truncate inline-flex items-center gap-1" *ngIf="company.ceo_name">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-slate-400 shrink-0" appIcon="user" aria-hidden="true"></svg>
+                  <span class="truncate">مدیرعامل: {{ company.ceo_name }}</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <span 
+            [ngClass]="company.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : 'bg-rose-50 text-rose-700 border-rose-200/80'"
+            class="border px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0">
+            {{ company.is_active ? 'فعال' : 'غیرفعال' }}
+          </span>
+        </div>
+
+        <!-- بدنه کارت: شناسه ملی، کد اقتصادی، ستون‌های مشارکتی و ماژول‌های روشن -->
+        <div class="grid grid-cols-2 gap-2 text-[11px] bg-slate-50/70 p-2.5 rounded-xl border border-slate-100">
+          <div>
+            <span class="text-slate-400 block text-[10px]">شناسه ملی:</span>
+            <span class="font-mono text-slate-700 font-bold" dir="ltr">{{ company.national_id || '—' }}</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block text-[10px]">کد اقتصادی:</span>
+            <span class="font-mono text-slate-700 font-bold" dir="ltr">{{ company.economic_code || '—' }}</span>
+          </div>
+          <!-- ستون‌های مشارکتی ماژول‌ها در جدول مشخصات کارت (listCells با cardPlacement=grid) -->
+          <ng-container *ngFor="let cell of cardGridCells">
+            <ng-container *ngTemplateOutlet="listCellOutlet; context: { cell: cell, company: company, variant: 'card' }"></ng-container>
+          </ng-container>
+          <div *ngIf="showModulesColumn" class="col-span-2 flex flex-wrap items-center gap-1.5">
+            <span class="text-slate-400 text-[10px]">ماژول‌ها:</span>
+            <span *ngFor="let m of companyModuleState(company)"
+              class="inline-flex items-center gap-0.5 font-bold text-[10px] px-1.5 py-0.5 rounded-full border"
+              [ngClass]="m.enabled ? 'text-indigo-700 bg-indigo-50 border-indigo-200/80' : 'text-slate-600 bg-slate-100 border-slate-200 line-through'"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" [appIcon]="m.enabled ? 'status-approved' : 'status-rejected'" aria-hidden="true"></svg>{{ m.titleShortFa }}<span class="sr-only">{{ m.enabled ? ' (روشن)' : ' (خاموش)' }}</span></span>
+          </div>
+        </div>
+
+        <!-- ستون‌های مشارکتی ماژول‌ها در ردیف کامل کارت (listCells با cardPlacement=row) -->
+        <ng-container *ngFor="let cell of cardRowCells">
+          <ng-container *ngTemplateOutlet="listCellOutlet; context: { cell: cell, company: company, variant: 'card' }"></ng-container>
+        </ng-container>
+
+        <!-- نوار دکمه‌های عملیاتی کارت در موبایل (آیکونی با تولتیپ و دسترس‌پذیری) -->
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button
+            *ngIf="companyCanRead(company, 'user_access')"
+            type="button"
+            (click)="openAccessTab(company)"
+            [disabled]="isPendingRecord(company)"
+            class="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 hover:text-emerald-600 bg-slate-50 hover:bg-emerald-50 border border-slate-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            [title]="isPendingRecord(company) ? 'پس از ارسال به سرور در دسترس است' : 'مدیریت دسترسی کاربران به این شرکت'"
+            aria-label="دسترسی‌ها">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="icons.permissions" aria-hidden="true"></svg>
+            <span class="sr-only">دسترسی‌ها</span>
+          </button>
+          <button
+            type="button"
+            (click)="openEditModal(company)"
+            [disabled]="isPendingRecord(company)"
+            class="w-10 h-10 rounded-xl flex items-center justify-center text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            [title]="isPendingRecord(company) ? 'پس از ارسال به سرور در دسترس است' : 'ویرایش مشخصات و مدارک شرکت (استودیو)'"
+            aria-label="استودیو">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-edit" aria-hidden="true"></svg>
+            <span class="sr-only">استودیو</span>
+          </button>
+          <!-- دکمه‌های مشارکتی ماژول‌ها (rowActions) که تبی از استودیو را باز می‌کنند -->
+          <button
+            *ngFor="let action of rowActionsFor(company)"
+            type="button"
+            (click)="openEditModal(company, action.tab)"
+            [disabled]="isPendingRecord(company)"
+            class="w-10 h-10 rounded-xl flex items-center justify-center text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            [title]="isPendingRecord(company) ? 'پس از ارسال به سرور در دسترس است' : (action.hintFa || action.labelFa)"
+            [attr.aria-label]="action.labelFa">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="action.icon" aria-hidden="true"></svg>
+            <span class="sr-only">{{ action.labelFa }}</span>
+          </button>
+          <button *ngIf="!isRestricted" type="button" appAction="delete" [disabled]="!isOnline || isPendingRecord(company)" [hint]="isOnline ? undefined : 'حذف فقط در حالت برخط'" (click)="confirmDelete(company)"></button>
+        </div>
+      </div>
+    </div>
+  </div>
+  </ng-container>
+
+  <!-- ═════════════════════════════════════════════════════════════════════════ -->
+  <!-- ۲. استودیوی تمام‌صفحه شناسنامه حقوقی و مدارک شرکت‌ها (Full-Screen Studio)     -->
+  <!-- ═════════════════════════════════════════════════════════════════════════ -->
+  <div *ngIf="viewMode === 'studio'" class="w-full flex flex-col gap-3 fade-in">
+    <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm w-full flex flex-col min-h-[calc(100vh-140px)]">
+
+      <!-- هدر و نوار تب چسبان استودیو: یک ردیف فشرده در موبایل (بازگشت آیکونی، نام شرکت، ذخیره) -->
+      <div class="sticky top-0 z-30 rounded-t-3xl border-b border-slate-200/80 bg-slate-50/95 backdrop-blur-md shrink-0">
+        <div class="px-3 py-2 md:p-4 flex items-center justify-between gap-2 md:gap-3">
+          <!-- سمت راست: بازگشت و مشخصات شرکت -->
+          <div class="flex items-center gap-2 md:gap-3 min-w-0">
+            <button type="button" appAction="back" label="بازگشت به فهرست" labelFrom="md" (click)="closeCompanyModal()"></button>
+
+            <div class="hidden md:block w-px h-6 bg-slate-200" aria-hidden="true"></div>
+
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="hidden sm:flex w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100/80 text-indigo-600 items-center justify-center overflow-hidden shrink-0">
+                <img *ngIf="companyModal.data.logo" [src]="companyModal.data.logo | serverUrl" alt="" class="w-full h-full object-contain" />
+                <svg *ngIf="!companyModal.data.logo" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-indigo-600" [appIcon]="icons.company" aria-hidden="true"></svg>
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 min-w-0">
+                  <h1 class="text-sm md:text-base font-black text-slate-800 truncate" [title]="studioTitle">{{ studioTitle }}</h1>
+                  <span *ngIf="companyModal.isEdit && companyModal.data.code" dir="ltr" class="hidden sm:inline text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0">
+                    {{ companyModal.data.code }}
+                  </span>
+                  <app-offline-pending-badge *ngIf="isQueuedCreate || isQueuedSave" class="shrink-0"></app-offline-pending-badge>
+                </div>
+                <p class="hidden md:block text-[11px] text-slate-500 font-medium mt-0.5">شناسنامهٔ حقوقی، اسناد و دسترسی کاربران شرکت</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- سمت چپ: ذخیره -->
+          <button
+            *ngIf="canSaveCompany"
+            type="button"
+            appAction="save"
+            [busy]="companyModal.isSubmitting"
+            [disabled]="studioLoading || studioLoadError || isQueuedCreate"
+            [label]="companyModal.isSubmitting ? 'در حال ذخیره' : (companyModal.isEdit ? 'ذخیره مشخصات' : 'ثبت شرکت')"
+            [hint]="isQueuedCreate ? 'این شرکت در صف ارسال است' : studioLoading ? 'در حال بارگذاری…' : studioLoadError ? 'ابتدا دریافت شرکت را دوباره امتحان کنید' : undefined"
+            (click)="submitCompanyForm()">
+          </button>
+        </div>
+
+        <!-- نوار تب‌ها (چسبان همراه هدر) -->
+        <div class="px-1 pb-1 md:px-4 md:pb-2">
+          <app-tab-bar
+            [tabs]="modalTabs"
+            [active]="activeModalTab"
+            mobile="icon"
+            fullLabelFrom="never"
+            idPrefix="co-studio"
+            (activeChange)="setModalTab($event)">
+          </app-tab-bar>
+        </div>
+      </div>
+
+      <!-- Modal Body (Content per Tab) -->
+      <div class="p-4 md:p-6 overflow-y-auto flex-1 space-y-4">
+
+        <!-- باز کردن مستقیم نشانی شرکت: اسکلت تا رسیدن داده -->
+        <div *ngIf="studioLoading" role="status" aria-busy="true" aria-label="در حال بارگذاری مشخصات شرکت">
+          <app-loading-skeleton type="form" [rows]="6"></app-loading-skeleton>
+        </div>
+
+        <div *ngIf="!studioLoading && studioLoadError" class="py-10 text-center space-y-3" role="alert">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="text-rose-400 mx-auto" appIcon="status-error" aria-hidden="true"></svg>
+          <div class="text-xs font-bold text-slate-600">
+            {{ isOnline ? 'دریافت مشخصات این شرکت انجام نشد.' : 'اتصال برقرار نیست و دادهٔ ذخیره‌شده‌ای از این شرکت وجود ندارد.' }}
+          </div>
+          <button type="button" appAction="refresh" display="label" label="تلاش دوباره" (click)="retryStudioLoad()"></button>
+        </div>
+
+        <!-- ثبت آفلاین: شرکت در صف است و تب‌های وابسته به شناسه تا ارسال قفل‌اند -->
+        <div *ngIf="isQueuedCreate" class="p-3 bg-sky-50 border border-sky-200 rounded-2xl text-xs text-sky-900 leading-relaxed flex items-start gap-2" role="status">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-sky-600 shrink-0 mt-0.5" appIcon="status-cloud-off" aria-hidden="true"></svg>
+          <span>این شرکت در صف ارسال است و پس از اتصال در سرور ثبت می‌شود. پس از ثبت، آن را از فهرست شرکت‌ها باز کنید تا مدارک، دسترسی‌ها و لوگو را بیفزایید.</span>
+        </div>
+
+        <ng-container *ngIf="!studioLoading && !studioLoadError">
+
+        <!-- ═════════════════════════════════════════════════════════════════════ -->
+        <!-- تب ۱: مشخصات هویتی و ثبتی                                          -->
+        <!-- ═════════════════════════════════════════════════════════════════════ -->
+        <div *ngIf="activeModalTab === 'identity'" class="space-y-4" role="tabpanel" id="co-studio-panel-identity" aria-labelledby="co-studio-tab-identity">
+          <ng-container *ngIf="isCoreSectionVisible('identity')">
+          <p *ngIf="isCoreTabReadonly('identity')" class="p-3 text-[11px] font-bold text-slate-600 bg-slate-50 border border-slate-200 rounded-2xl" role="note">این حوزه برای شما فقط خواندنی است.</p>
+          <fieldset [disabled]="isCoreTabReadonly('identity')" class="space-y-4 min-w-0">
+            <legend class="sr-only">{{ isCoreTabReadonly('identity') ? 'مشخصات هویتی (فقط خواندنی)' : 'مشخصات هویتی' }}</legend>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <!-- کد شرکت -->
+            <div>
+              <label for="co-code" class="block text-xs font-bold text-slate-700 mb-1">کد شرکت <span class="text-rose-500">*</span></label>
+              <input 
+                type="text" 
+                [(ngModel)]="companyModal.data.code" 
+                id="co-code"
+                placeholder="PTS"
+                dir="ltr" 
+                class="w-full px-3 py-2 text-xs border rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 uppercase font-mono"
+                [ngClass]="companyModal.errors['code'] ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200 bg-white'"
+                [attr.aria-invalid]="companyModal.errors['code'] ? true : null"
+                [attr.aria-describedby]="companyModal.errors['code'] ? 'co-err-code' : null"
+              />
+              <span *ngIf="companyModal.errors['code']" id="co-err-code" class="text-[10px] text-rose-600 font-bold mt-1 block">
+                {{ companyModal.errors['code'] }}
+              </span>
+            </div>
+
+            <!-- نام کامل شرکت -->
+            <div class="md:col-span-2">
+              <label for="co-name" class="block text-xs font-bold text-slate-700 mb-1">نام کامل شرکت <span class="text-rose-500">*</span></label>
+              <input 
+                type="text" 
+                [(ngModel)]="companyModal.data.name" 
+                id="co-name"
+                placeholder="مثال: پاینده توان ساینا" 
+                class="w-full px-3 py-2 text-xs border rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                [ngClass]="companyModal.errors['name'] ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200 bg-white'"
+                [attr.aria-invalid]="companyModal.errors['name'] ? true : null"
+                [attr.aria-describedby]="companyModal.errors['name'] ? 'co-err-name' : null"
+              />
+              <span *ngIf="companyModal.errors['name']" id="co-err-name" class="text-[10px] text-rose-600 font-bold mt-1 block">
+                {{ companyModal.errors['name'] }}
+              </span>
+            </div>
+
+            <!-- نوع شرکت -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">نوع شخصیت حقوقی</label>
+              <select 
+                [(ngModel)]="companyModal.data.company_type" 
+                class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 bg-white">
+                <option value="private_joint_stock">سهامی خاص</option>
+                <option value="public_joint_stock">سهامی عام</option>
+                <option value="limited_liability">با مسئولیت محدود</option>
+                <option value="cooperative">تعاونی</option>
+                <option value="holding">هلدینگ / شرکت مادر</option>
+                <option value="other">سایر</option>
+              </select>
+            </div>
+
+            <!-- شناسه ملی ۱۱ رقمی -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">شناسه ملی (۱۱ رقم)</label>
+              <input 
+                type="text" 
+                [ngModel]="companyModal.data.national_id"
+                (ngModelChange)="onDigitsInput('national_id', $event)"
+                inputmode="numeric" 
+                placeholder="14008123456"
+                dir="ltr" 
+                maxlength="11"
+                class="w-full px-3 py-2 text-xs border rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-mono"
+                [ngClass]="companyModal.errors['national_id'] ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200 bg-white'"
+                [attr.aria-invalid]="companyModal.errors['national_id'] ? true : null"
+                [attr.aria-describedby]="companyModal.errors['national_id'] ? 'co-err-national_id' : null"
+              />
+              <span *ngIf="companyModal.errors['national_id']" id="co-err-national_id" class="text-[10px] text-rose-600 font-bold mt-1 block">
+                {{ companyModal.errors['national_id'] }}
+              </span>
+            </div>
+
+            <!-- شماره ثبت -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">شماره ثبت</label>
+              <input 
+                type="text" 
+                [ngModel]="companyModal.data.registration_number"
+                (ngModelChange)="onDigitsInput('registration_number', $event)"
+                inputmode="numeric" 
+                placeholder="123456"
+                dir="ltr" 
+                class="w-full px-3 py-2 text-xs border rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-mono"
+                [ngClass]="companyModal.errors['registration_number'] ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200 bg-white'"
+                [attr.aria-invalid]="companyModal.errors['registration_number'] ? true : null"
+                [attr.aria-describedby]="companyModal.errors['registration_number'] ? 'co-err-registration_number' : null"
+              />
+              <span *ngIf="companyModal.errors['registration_number']" id="co-err-registration_number" class="text-[10px] text-rose-600 font-bold mt-1 block">
+                {{ companyModal.errors['registration_number'] }}
+              </span>
+            </div>
+
+            <!-- تاریخ ثبت شرکت (تقویم شمسی جلالی) -->
+            <div class="relative" (click)="$event.stopPropagation()">
+              <label class="block text-xs font-bold text-slate-700 mb-1">تاریخ ثبت شرکت (جلالی)</label>
+              <div class="flex items-center border border-slate-200 rounded-xl ps-2.5 pe-0.5 py-0.5 bg-white focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500 transition-all relative">
+                <ng-persian-datepicker 
+                  [(uiIsVisible)]="isRegDatePickerOpen"
+                  [dateInitValue]="false" 
+                  (dateOnSelect)="onRegDateSelect($event)"
+                  class="w-full block relative cursor-pointer">
+                  <input 
+                    type="text" 
+                    [formControl]="regDateControl" 
+                    (click)="isRegDatePickerOpen = true"
+                    placeholder="۱۴۰۱/۰۵/۱۰" 
+                    aria-label="تاریخ ثبت شرکت"
+                    class="w-full text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer"
+                  />
+                </ng-persian-datepicker>
+                <button 
+                  type="button" 
+                  (click)="isRegDatePickerOpen = !isRegDatePickerOpen; $event.stopPropagation()"
+                  title="انتخاب از تقویم شمسی"
+                  aria-label="انتخاب از تقویم شمسی"
+                  class="w-10 h-10 lg:w-8 lg:h-8 flex items-center justify-center text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="calendar" aria-hidden="true"></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- سرمایه ثبتی (ریال) -->
+            <div>
+              <label for="co_registered_capital" class="block text-xs font-bold text-slate-700 mb-1">سرمایه ثبتی (ریال)</label>
+              <input
+                id="co_registered_capital"
+                type="text"
+                inputmode="numeric"
+                [value]="formatAmount(companyModal.data.registered_capital)"
+                (input)="onAmountInput('registered_capital', $event)"
+                placeholder="مثال: ۱۰٬۰۰۰٬۰۰۰٬۰۰۰"
+                class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 tabular-nums bg-white"
+              />
+            </div>
+
+            <!-- تعداد سهام -->
+            <div>
+              <label for="co_shares_count" class="block text-xs font-bold text-slate-700 mb-1">تعداد سهام</label>
+              <input
+                id="co_shares_count"
+                type="text"
+                inputmode="numeric"
+                [value]="formatAmount(companyModal.data.shares_count)"
+                (input)="onAmountInput('shares_count', $event)"
+                placeholder="مثال: ۱٬۰۰۰٬۰۰۰"
+                class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 tabular-nums bg-white"
+              />
+            </div>
+
+            <!-- ارزش اسمی هر سهم (ریال) -->
+            <div>
+              <label for="co_share_nominal_value" class="block text-xs font-bold text-slate-700 mb-1">ارزش اسمی هر سهم (ریال)</label>
+              <input
+                id="co_share_nominal_value"
+                type="text"
+                inputmode="numeric"
+                [value]="formatAmount(companyModal.data.share_nominal_value)"
+                (input)="onAmountInput('share_nominal_value', $event)"
+                placeholder="مثال: ۱۰٬۰۰۰"
+                class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 tabular-nums bg-white"
+              />
+              <span class="block text-[10px] text-slate-400 mt-1">ارزش اسمی مصوب هر سهم طبق اساسنامه</span>
+            </div>
+
+            <!-- تلفن تماس -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">تلفن تماس دفتر مرکزی</label>
+              <input 
+                type="text" 
+                [ngModel]="companyModal.data.phone"
+                (ngModelChange)="onDigitsInput('phone', $event)"
+                inputmode="tel"
+                placeholder="07132220000" 
+                dir="ltr"
+                class="w-full px-3 py-2 text-xs border rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-mono"
+                [ngClass]="companyModal.errors['phone'] ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200 bg-white'"
+                [attr.aria-invalid]="companyModal.errors['phone'] ? true : null"
+                [attr.aria-describedby]="companyModal.errors['phone'] ? 'co-err-phone' : null"
+              />
+              <span *ngIf="companyModal.errors['phone']" id="co-err-phone" class="text-[10px] text-rose-600 font-bold mt-1 block">
+                {{ companyModal.errors['phone'] }}
+              </span>
+            </div>
+
+            <!-- کد پستی ۱۰ رقمی -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">کد پستی ۱۰ رقمی اقامتگاه</label>
+              <input 
+                type="text" 
+                [ngModel]="companyModal.data.postal_code"
+                (ngModelChange)="onDigitsInput('postal_code', $event)"
+                inputmode="numeric" 
+                placeholder="7134812345"
+                dir="ltr" 
+                maxlength="10"
+                class="w-full px-3 py-2 text-xs border rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-mono"
+                [ngClass]="companyModal.errors['postal_code'] ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200 bg-white'"
+                [attr.aria-invalid]="companyModal.errors['postal_code'] ? true : null"
+                [attr.aria-describedby]="companyModal.errors['postal_code'] ? 'co-err-postal_code' : null"
+              />
+              <span *ngIf="companyModal.errors['postal_code']" id="co-err-postal_code" class="text-[10px] text-rose-600 font-bold mt-1 block">
+                {{ companyModal.errors['postal_code'] }}
+              </span>
+            </div>
+
+            <!-- کد اقتصادی قدیم -->
+            <div>
+              <label for="co_economic_code" class="block text-xs font-bold text-slate-700 mb-1">کد اقتصادی قدیم (۱۲ رقم)</label>
+              <input
+                id="co_economic_code"
+                type="text"
+                [ngModel]="companyModal.data.economic_code"
+                (ngModelChange)="onDigitsInput('economic_code', $event)"
+                [disabled]="!canWriteField('economic_code')"
+                inputmode="numeric"
+                placeholder="411111111111"
+                dir="ltr"
+                maxlength="12"
+                class="w-full px-3 py-2 text-xs border rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 font-mono"
+                [ngClass]="companyModal.errors['economic_code'] ? 'border-rose-300 bg-rose-50/20' : 'border-line bg-surface'"
+                [attr.aria-invalid]="companyModal.errors['economic_code'] ? true : null"
+                [attr.aria-describedby]="companyModal.errors['economic_code'] ? 'co-err-economic_code' : null"
+              />
+              <span *ngIf="companyModal.errors['economic_code']" id="co-err-economic_code" class="text-[10px] text-rose-600 font-bold mt-1 block">
+                {{ companyModal.errors['economic_code'] }}
+              </span>
+            </div>
+
+            <!-- ماه شروع سال مالی شرکت (مقرر در اساسنامه) -->
+            <div>
+              <label for="co_fiscal_start" class="block text-xs font-bold text-slate-700 mb-1">ماه شروع سال مالی</label>
+              <select
+                id="co_fiscal_start"
+                [(ngModel)]="companyModal.data.fiscal_year_start_month"
+                [disabled]="!canWriteField('fiscal_year_start_month')"
+                class="w-full px-3 py-2 text-xs border border-line rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 bg-surface font-bold">
+                <option [ngValue]="1">فروردین (تقویم هجری شمسی عادی)</option>
+                <option [ngValue]="7">مهرماه (سال‌های مالی پاییزه)</option>
+                <option [ngValue]="10">دی‌ماه (منطبق بر سال میلادی ۱ ژانویه)</option>
+              </select>
+              <span class="block text-[10px] text-slate-400 mt-1">برای بستن حساب‌ها و گزارش‌های قانونی</span>
+            </div>
+          </div>
+
+          <!-- نشانی دفتر مرکزی -->
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">نشانی رسمی اقامتگاه قانونی (طبق اساسنامه)</label>
+            <textarea 
+              [(ngModel)]="companyModal.data.address" 
+              rows="2" 
+              placeholder="استان، شهر، خیابان، پلاک، طبقه..."
+              class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20"></textarea>
+          </div>
+
+          <!-- لوگوی شرکت -->
+          <div class="p-3 bg-slate-50/60 rounded-2xl border border-slate-200 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div *ngIf="logoPreviewUrl" class="w-12 h-12 rounded-xl border border-slate-200 overflow-hidden bg-white flex items-center justify-center shrink-0">
+                <img [src]="logoPreviewUrl" alt="پیش‌نمایش لوگو" class="w-full h-full object-contain" />
+              </div>
+              <div *ngIf="!logoPreviewUrl" class="w-12 h-12 rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center text-slate-400 text-lg shrink-0">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-slate-400" [appIcon]="icons.company" aria-hidden="true"></svg>
+              </div>
+              <div class="min-w-0">
+                <span class="text-xs font-bold text-slate-700 block">لوگوی رسمی شرکت</span>
+                <span class="text-[11px] text-slate-400">فرمت‌های PNG، JPG و SVG با پس‌زمینه شفاف پیشنهاد می‌شود</span>
+              </div>
+            </div>
+
+            <div *ngIf="canWriteSection('identity')" class="flex items-center gap-2 shrink-0">
+              <button
+                *ngIf="logoPreviewUrl || selectedLogoFile"
+                type="button" 
+                (click)="clearLogo()" 
+                title="حذف لوگوی شرکت" 
+                class="w-10 h-10 lg:w-8 lg:h-8 rounded-xl border border-rose-200 hover:border-rose-400 bg-rose-50 text-rose-600 hover:bg-rose-100 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                aria-label="حذف لوگو">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-delete" aria-hidden="true"></svg>
+                <span class="sr-only">حذف لوگو</span>
+              </button>
+
+              <label 
+                class="w-10 h-10 lg:w-8 lg:h-8 rounded-xl border border-slate-200 hover:border-indigo-400 bg-white hover:bg-indigo-50/50 text-slate-600 flex items-center justify-center transition-all cursor-pointer shadow-sm focus-within:ring-2 focus-within:ring-indigo-500"
+                title="انتخاب یا بارگذاری تصویر لوگو"
+                aria-label="انتخاب تصویر">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-camera" aria-hidden="true"></svg>
+                <span class="sr-only">انتخاب تصویر</span>
+                <input type="file" accept="image/*" (change)="onLogoFileSelected($event)" class="sr-only" aria-label="انتخاب تصویر لوگو" />
+              </label>
+            </div>
+          </div>
+
+          <!-- چک‌باکس وضعیت شرکت (فقط مدیر کل) -->
+          <div *ngIf="!isRestricted" class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+            <div class="flex items-center gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
+              <input
+                type="checkbox"
+                id="co_active"
+                [(ngModel)]="companyModal.data.is_active"
+                class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 cursor-pointer"
+              />
+              <label for="co_active" class="min-h-[40px] flex items-center text-xs font-bold text-slate-700 cursor-pointer select-none">
+                شرکت فعال است و در پروژه‌ها قابل استفاده می‌باشد
+              </label>
+            </div>
+          </div>
+
+          <!-- ماژول‌های روشن این شرکت (فقط مدیر کل؛ disabled_modules). فهرست از رجیستری ماژول‌های نصب‌شده می‌آید -->
+          <fieldset *ngIf="!isRestricted && switchableModules.length > 0" class="p-3 bg-indigo-50/40 rounded-xl border border-indigo-100 space-y-2 min-w-0">
+            <legend class="text-xs font-black text-slate-800 px-1">ماژول‌های این شرکت</legend>
+            <p class="text-[11px] text-slate-500">ماژول خاموش برای کاربران این شرکت در دسترس نیست؛ داده‌های آن پاک نمی‌شود.</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+              <label *ngFor="let m of switchableModules" [attr.for]="'co_module_' + m.code"
+                class="flex items-center gap-2 min-h-[40px] px-2.5 rounded-xl border border-slate-200 bg-white cursor-pointer select-none text-xs font-bold text-slate-700">
+                <input
+                  type="checkbox"
+                  [id]="'co_module_' + m.code"
+                  [checked]="isModuleSwitchOn(m.code)"
+                  (change)="toggleModuleSwitch(m.code, $any($event.target).checked)"
+                  [attr.aria-label]="'روشن بودن ' + m.titleFa + ' برای این شرکت'"
+                  class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-indigo-300 cursor-pointer shrink-0"
+                />
+                <span class="min-w-0">{{ m.titleFa }}</span>
+              </label>
+            </div>
+          </fieldset>
+          </fieldset>
+          </ng-container>
+        </div>
+
+        <!-- ═════════════════════════════════════════════════════════════════════ -->
+        <!-- تب ۵: بایگانی و آرشیو مدارک حقوقی و رسمی                            -->
+        <!-- ═════════════════════════════════════════════════════════════════════ -->
+        <div *ngIf="activeModalTab === 'documents'" class="space-y-5" role="tabpanel" id="co-studio-panel-documents" aria-labelledby="co-studio-tab-documents">
+          
+          <div *ngIf="!companyModal.data.id" class="p-6 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="mx-auto text-slate-400 mb-2" appIcon="file-text" aria-hidden="true"></svg>
+            <h4 class="text-xs font-black text-slate-700">بایگانی اسناد و مجوزهای شرکت</h4>
+            <p class="text-[11px] text-slate-500 mt-1 max-w-md mx-auto">
+              جهت بارگذاری اساسنامه، روزنامه‌های رسمی، گواهی ارزش افزوده و سایر مجوزها، لطفاً ابتدا شرکت را در تب اول ذخیره فرمایید.
+            </p>
+          </div>
+
+          <div *ngIf="companyModal.data.id" class="space-y-5">
+            
+            <!-- ۲ کارت دسترسی سریع به دو سند مادر (اساسنامه و روزنامه رسمی) -->
+            <div *ngIf="isCoreSectionVisible('documents')" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              
+              <!-- کارت اساسنامه شرکت -->
+              <div class="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200 flex flex-col justify-between gap-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="file-text" aria-hidden="true"></svg></span>
+                    <div>
+                      <h4 class="text-xs font-black text-slate-800">اساسنامه رسمی شرکت</h4>
+                      <p class="text-[10px] text-slate-500">سند مادر تأسیس، ارکان و حدود اختیارات</p>
+                    </div>
+                  </div>
+                  <span *ngIf="companyModal.data.articles_of_association" class="text-[10px] bg-emerald-100 text-emerald-700 font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
+                    بارگذاری شده
+                  </span>
+                  <span *ngIf="!companyModal.data.articles_of_association" class="text-[10px] bg-slate-200 text-slate-600 font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
+                    فاقد فایل
+                  </span>
+                </div>
+
+                <div class="flex items-center justify-between pt-2 border-t border-slate-200/60">
+                  <div *ngIf="companyModal.data.articles_of_association" class="flex items-center gap-1.5">
+                    <button 
+                      type="button" 
+                      (click)="openCoreDocPreview('articles_of_association', 'اساسنامه رسمی شرکت')" 
+                      class="w-10 h-10 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 border border-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      title="پیش‌نمایش اساسنامه"
+                      aria-label="پیش‌نمایش اساسنامه">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-view" aria-hidden="true"></svg>
+                      <span class="sr-only">پیش‌نمایش اساسنامه</span>
+                    </button>
+                    <button 
+                      type="button" 
+                      (click)="downloadFile(companyModal.data.articles_of_association)" 
+                      class="w-10 h-10 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      title="دانلود اساسنامه"
+                      aria-label="دانلود اساسنامه">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-download" aria-hidden="true"></svg>
+                    </button>
+                  </div>
+                  <span *ngIf="!companyModal.data.articles_of_association" class="text-[11px] text-slate-400">هنوز فایلی ثبت نشده است</span>
+
+                  <label
+                    *ngIf="canWriteSection('founding_docs')"
+                    class="w-10 h-10 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center bg-white border border-slate-200 hover:bg-slate-50 hover:border-indigo-300 text-slate-700 cursor-pointer shadow-sm transition-all focus-within:ring-2 focus-within:ring-indigo-500"
+                    [title]="companyModal.data.articles_of_association ? 'جایگزینی فایل اساسنامه' : 'بارگذاری فایل اساسنامه'"
+                    aria-label="بارگذاری فایل اساسنامه">
+                    <span *ngIf="uploadingCoreDoc['articles_of_association']" class="w-3.5 h-3.5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>
+                    <svg *ngIf="!uploadingCoreDoc['articles_of_association']" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-upload" aria-hidden="true"></svg>
+                    <span class="sr-only" role="status">{{ uploadingCoreDoc['articles_of_association'] ? 'در حال ارسال فایل' : '' }}</span>
+                    <input type="file" accept=".pdf,image/*" [disabled]="uploadingCoreDoc['articles_of_association']" (change)="onCoreDocSelected($event, 'articles_of_association')" class="sr-only" aria-label="بارگذاری فایل اساسنامه" />
+                  </label>
+                </div>
+              </div>
+
+              <!-- کارت آخرین روزنامه رسمی -->
+              <div class="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200 flex flex-col justify-between gap-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="file-text" aria-hidden="true"></svg></span>
+                    <div>
+                      <h4 class="text-xs font-black text-slate-800">آخرین روزنامه رسمی</h4>
+                      <p class="text-[10px] text-slate-500">آگهی تغییرات هیئت‌مدیره و صاحبان امضا</p>
+                    </div>
+                  </div>
+                  <span *ngIf="companyModal.data.latest_gazette" class="text-[10px] bg-emerald-100 text-emerald-700 font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
+                    بارگذاری شده
+                  </span>
+                  <span *ngIf="!companyModal.data.latest_gazette" class="text-[10px] bg-slate-200 text-slate-600 font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
+                    فاقد فایل
+                  </span>
+                </div>
+
+                <div class="flex items-center justify-between pt-2 border-t border-slate-200/60">
+                  <div *ngIf="companyModal.data.latest_gazette" class="flex items-center gap-1.5">
+                    <button 
+                      type="button" 
+                      (click)="openCoreDocPreview('latest_gazette', 'آخرین روزنامه رسمی')" 
+                      class="w-10 h-10 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 border border-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      title="پیش‌نمایش روزنامه رسمی"
+                      aria-label="پیش‌نمایش روزنامه رسمی">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-view" aria-hidden="true"></svg>
+                      <span class="sr-only">پیش‌نمایش روزنامه رسمی</span>
+                    </button>
+                    <button 
+                      type="button" 
+                      (click)="downloadFile(companyModal.data.latest_gazette)" 
+                      class="w-10 h-10 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      title="دانلود روزنامه رسمی"
+                      aria-label="دانلود روزنامه رسمی">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-download" aria-hidden="true"></svg>
+                    </button>
+                  </div>
+                  <span *ngIf="!companyModal.data.latest_gazette" class="text-[11px] text-slate-400">هنوز فایلی ثبت نشده است</span>
+
+                  <label
+                    *ngIf="canWriteSection('founding_docs')"
+                    class="w-10 h-10 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center bg-white border border-slate-200 hover:bg-slate-50 hover:border-emerald-300 text-slate-700 cursor-pointer shadow-sm transition-all focus-within:ring-2 focus-within:ring-indigo-500"
+                    [title]="companyModal.data.latest_gazette ? 'جایگزینی فایل روزنامه رسمی' : 'بارگذاری فایل روزنامه رسمی'"
+                    aria-label="بارگذاری فایل روزنامه رسمی">
+                    <span *ngIf="uploadingCoreDoc['latest_gazette']" class="w-3.5 h-3.5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>
+                    <svg *ngIf="!uploadingCoreDoc['latest_gazette']" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-upload" aria-hidden="true"></svg>
+                    <span class="sr-only" role="status">{{ uploadingCoreDoc['latest_gazette'] ? 'در حال ارسال فایل' : '' }}</span>
+                    <input type="file" accept=".pdf,image/*" [disabled]="uploadingCoreDoc['latest_gazette']" (change)="onCoreDocSelected($event, 'latest_gazette')" class="sr-only" aria-label="بارگذاری فایل روزنامه رسمی" />
+                  </label>
+                </div>
+              </div>
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <!-- ═════════════════════════════════════════════════════════════════════ -->
+        <!-- تب ۶: مدیریت دسترسی کاربران به این شرکت (استودیوی دسترسی)             -->
+        <!-- ═════════════════════════════════════════════════════════════════════ -->
+        <div *ngIf="activeModalTab === 'access'" class="space-y-4" role="tabpanel" id="co-studio-panel-access" aria-labelledby="co-studio-tab-access">
+          <div class="p-3 bg-indigo-50/50 rounded-2xl border border-indigo-100 text-xs text-indigo-900 leading-relaxed">
+            <span class="flex items-center gap-2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-indigo-600 shrink-0" [appIcon]="icons.permissions" aria-hidden="true"></svg><span>در این تب می‌توانید مشخص نمایید کدام کاربران سامانه به اطلاعات، اسناد و فضاهای کاری این شرکت دسترسی داشته باشند.</span></span>
+          </div>
+
+          <div *ngIf="!companyModal.data.id" class="py-8 text-center text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl" role="status">
+            جهت انتساب دسترسی کاربران، لطفاً ابتدا مشخصات اولیه شرکت را ذخیره فرمایید.
+          </div>
+
+          <div *ngIf="companyModal.data.id" class="space-y-4">
+            <!-- فرم افزودن کاربر به شرکت -->
+            <div *ngIf="actorLevelsLoading" role="status" aria-busy="true" aria-label="در حال دریافت مجوزهای شما">
+              <app-loading-skeleton type="text" [lines]="2"></app-loading-skeleton>
+            </div>
+            <p *ngIf="!actorLevelsLoading && !canWriteAccess" class="p-3 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-2xl">افزودن یا تغییر مجوز کاربران فقط با مجوز «نوشتن دسترسی کاربران» این شرکت ممکن است.</p>
+            <div *ngIf="!actorLevelsLoading && canWriteAccess" class="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col gap-3">
+              <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 items-end">
+                <!-- انتخاب کاربر با جستجو (combobox)؛ کاربرانی که دسترسی دارند در فهرست نمی‌آیند -->
+                <div class="md:col-span-1 relative" (focusout)="onUserComboFocusOut($event)">
+                  <label for="studio_user_combo" class="block text-[11px] font-bold text-slate-700 mb-1">انتخاب کاربر سیستم</label>
+                  <div class="relative">
+                    <input
+                      id="studio_user_combo"
+                      type="text"
+                      role="combobox"
+                      autocomplete="off"
+                      aria-autocomplete="list"
+                      aria-controls="studio_user_listbox"
+                      [attr.aria-expanded]="isUserListOpen"
+                      [attr.aria-activedescendant]="isUserListOpen && userActiveIndex >= 0 ? 'studio_user_opt_' + userActiveIndex : null"
+                      [ngModel]="userSearchQuery"
+                      (ngModelChange)="onUserSearchInput($event)"
+                      (focus)="openUserList()"
+                      (click)="openUserList()"
+                      (keydown)="onUserComboKeydown($event)"
+                      placeholder="جستجوی نام یا نام کاربری..."
+                      class="w-full min-h-[40px] ps-3 pe-10 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 bg-white font-medium"
+                    />
+                    <button
+                      *ngIf="studioSelectedUserId"
+                      type="button"
+                      (click)="clearSelectedUser()"
+                      title="پاک کردن کاربر انتخاب‌شده"
+                      aria-label="پاک کردن کاربر انتخاب‌شده"
+                      class="absolute inset-y-0 end-0 w-10 flex items-center justify-center text-slate-400 hover:text-slate-600 rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-close" aria-hidden="true"></svg>
+                    </button>
+                  </div>
+                  <div *ngIf="isUserListOpen" class="absolute top-full mt-1 z-40 bg-white border border-slate-200 rounded-2xl shadow-xl w-full p-1 max-h-56 overflow-y-auto">
+                    <div *ngIf="systemUsersError" class="px-3 py-2 text-[11px] text-rose-700 flex items-center justify-between gap-2" role="alert">
+                      <span>{{ isOnline ? 'دریافت کاربران انجام نشد.' : 'اتصال برقرار نیست؛ فهرست کاربران دریافت نشد.' }}</span>
+                      <button type="button" appAction="refresh" size="sm" label="تلاش دوباره" (click)="retrySystemUsers()"></button>
+                    </div>
+                    <div *ngIf="!systemUsersLoaded && !systemUsersError" class="px-3 py-2 text-[11px] text-slate-500" role="status">در حال دریافت کاربران...</div>
+                    <div *ngIf="systemUsersLoaded && availableSystemUsers.length === 0" class="px-3 py-2 text-[11px] text-slate-500" role="status">
+                      {{ userSearchQuery.trim() ? 'کاربری با این جستجو یافت نشد.' : 'همهٔ کاربران سامانه به این شرکت دسترسی دارند.' }}
+                    </div>
+                    <div
+                      id="studio_user_listbox"
+                      role="listbox"
+                      aria-label="کاربران سامانه"
+                      [attr.aria-busy]="!systemUsersLoaded && !systemUsersError ? 'true' : null">
+                    <div
+                      *ngFor="let u of availableSystemUsers; let ui = index"
+                      [id]="'studio_user_opt_' + ui"
+                      role="option"
+                      [attr.aria-selected]="u.id === studioSelectedUserId"
+                      (mousedown)="$event.preventDefault()"
+                      (click)="selectStudioUser(u)"
+                      class="min-h-[40px] px-3 py-1.5 rounded-xl text-xs flex items-center justify-between gap-2 cursor-pointer"
+                      [ngClass]="ui === userActiveIndex ? 'bg-indigo-50 text-indigo-700' : 'text-slate-700 hover:bg-slate-50'">
+                      <span class="font-bold truncate">{{ userDisplayName(u) }}</span>
+                      <span dir="ltr" class="text-[10px] text-slate-500 font-mono shrink-0">{{ u.username }}</span>
+                    </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- قالب آمادهٔ مجوزها (بعد از ثبت، خانه‌ها جداگانه قابل تغییرند) -->
+                <div class="md:col-span-1">
+                  <label for="studio_acc_template" class="block text-[11px] font-bold text-slate-700 mb-1">قالب مجوزها</label>
+                  <select
+                    id="studio_acc_template"
+                    [(ngModel)]="studioTemplate"
+                    class="w-full min-h-[40px] px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 bg-white font-bold text-slate-800">
+                    <option value="">بدون مجوز (فقط پیوند با شرکت)</option>
+                    <option *ngFor="let t of permissionTemplates" [value]="t.key">{{ t.label_fa }}</option>
+                  </select>
+                </div>
+
+                <!-- سمت / نقش در شرکت -->
+                <div class="md:col-span-1">
+                  <label for="studio_acc_role" class="block text-[11px] font-bold text-slate-700 mb-1">سمت / نقش در این شرکت</label>
+                  <input
+                    id="studio_acc_role"
+                    type="text"
+                    [(ngModel)]="studioRoleInCompany"
+                    placeholder="مثال: کارشناس اسناد، خزانه‌دار..."
+                    class="w-full min-h-[40px] px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 bg-white font-medium"
+                  />
+                </div>
+
+                <!-- پیش‌فرض و دکمه تخصیص -->
+                <div class="md:col-span-1 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 min-h-[40px]">
+                    <input
+                      type="checkbox"
+                      id="studio_acc_def"
+                      [(ngModel)]="studioIsDefaultAccess"
+                      class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 cursor-pointer"
+                    />
+                    <label for="studio_acc_def" class="min-h-[40px] px-1 flex items-center text-[11px] font-bold text-slate-700 cursor-pointer select-none">
+                      پیش‌فرض
+                    </label>
+                  </div>
+
+                  <button
+                    type="button"
+                    appAction="create"
+                    display="label"
+                    label="تخصیص دسترسی"
+                    [disabled]="!studioSelectedUserId"
+                    [hint]="studioSelectedUserId ? undefined : 'ابتدا کاربر را انتخاب کنید'"
+                    (click)="addStudioAccess()">
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- اعضای خودکار شرکت (فقط نمایش؛ عضویت از انتساب بخش یا انبار می‌آید) -->
+            <section class="p-3 bg-white border border-slate-200 rounded-2xl space-y-2" aria-labelledby="co-members-title">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h4 id="co-members-title" class="text-xs font-black text-slate-800">اعضای فضای کاری (خودکار)</h4>
+                <span *ngIf="!membersLoading && !permissionExtrasError" class="whitespace-nowrap tabular-nums text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full">{{ fa(companyMembers.length) }} عضو</span>
+              </div>
+              <p class="text-[11px] text-slate-500 leading-relaxed">عضویت دستی نیست: کاربر با انتساب در سطح این شرکت، یکی از پروژه‌ها یا بخش‌های آن، یا با انتساب به یکی از انبارهای آن عضو می‌شود.</p>
+              <div *ngIf="permissionExtrasError" class="py-3 text-center space-y-2 border border-dashed border-rose-200 rounded-xl bg-rose-50/40" role="alert">
+                <div class="text-[11px] font-bold text-slate-600">{{ permissionExtrasOffline ? 'اتصال برقرار نیست؛ اعضا و حوزه‌های اطلاعات شرکت دریافت نشد.' : 'دریافت اعضا یا حوزه‌های اطلاعات شرکت انجام نشد.' }}</div>
+                <button type="button" appAction="refresh" display="label" label="تلاش دوباره" (click)="retryTab('access')"></button>
+              </div>
+              <div *ngIf="membersLoading" role="status" aria-busy="true" aria-label="در حال دریافت اعضا">
+                <app-loading-skeleton type="text" [lines]="2"></app-loading-skeleton>
+              </div>
+              <div *ngIf="!membersLoading && !permissionExtrasError && companyMembers.length === 0" class="py-3 text-center text-[11px] text-slate-500 border border-dashed border-slate-200 rounded-xl">هنوز عضوی ندارد.</div>
+              <ul *ngIf="!membersLoading && companyMembers.length > 0" class="divide-y divide-slate-100" aria-label="اعضای فضای کاری">
+                <li *ngFor="let m of companyMembers" class="py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                  <span class="text-xs font-bold text-slate-800"><bdi>{{ m.user_full_name || m.username }}</bdi> <span dir="ltr" class="text-[10px] text-slate-500 font-mono">{{ m.username }}</span></span>
+                  <span class="flex flex-wrap gap-1">
+                    <span *ngFor="let src of m.sources" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold"><bdi>{{ src }}</bdi></span>
+                  </span>
+                </li>
+              </ul>
+            </section>
+
+            <!-- فهرست کاربران مجاز این شرکت -->
+            <div>
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <h4 class="text-xs font-black text-slate-800">مجوز کاربران در حوزه‌های اطلاعات شرکت</h4>
+                <span class="whitespace-nowrap tabular-nums text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
+                  {{ fa(studioAccesses.length) }} کاربر
+                </span>
+              </div>
+
+              <div *ngIf="tabLoadError['access']" class="py-6 text-center space-y-2 border border-dashed border-rose-200 rounded-2xl bg-rose-50/40" role="alert">
+                <div class="text-xs font-bold text-slate-600">دریافت فهرست دسترسی‌ها انجام نشد.</div>
+                <button type="button" appAction="refresh" display="label" label="تلاش دوباره" (click)="retryTab('access')"></button>
+              </div>
+              <div *ngIf="isLoadingStudioAccesses" role="status" aria-busy="true" aria-label="در حال دریافت فهرست دسترسی‌ها">
+                <app-loading-skeleton type="text" [lines]="3"></app-loading-skeleton>
+              </div>
+
+              <div *ngIf="!isLoadingStudioAccesses && !tabLoadError['access'] && studioAccesses.length === 0" class="py-8 px-3 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-2xl">
+                هنوز مجوز حوزه‌ای برای کاربری ثبت نشده است؛ اعضای خودکار در قسمت بالا دیده می‌شوند.
+              </div>
+
+              <!-- دسکتاپ: جدول -->
+              <div *ngIf="!isLoadingStudioAccesses && studioAccesses.length > 0" class="hidden xl:block overflow-x-auto rounded-2xl border border-slate-200">
+                <table class="w-full text-right text-xs">
+                  <thead class="bg-slate-100/80 text-slate-600 font-bold border-b border-slate-200">
+                    <tr>
+                      <th class="py-2.5 px-3 w-10 text-center">ردیف</th>
+                      <th class="py-2.5 px-3">نام و نام خانوادگی</th>
+                      <th class="py-2.5 px-3">نام کاربری</th>
+                      <th class="py-2.5 px-3">مجوز حوزه‌ها</th>
+                      <th class="py-2.5 px-3">سمت در شرکت</th>
+                      <th class="py-2.5 px-3 text-center">وضعیت پیش‌فرض</th>
+                      <th class="py-2.5 px-3 text-center">تاریخ انتساب</th>
+                      <th class="py-2.5 px-3 text-center w-20">عملیات</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    <ng-container *ngFor="let acc of studioAccesses; let idx = index">
+                    <tr class="hover:bg-slate-50 transition-colors">
+                      <td class="py-2.5 px-3 text-center tabular-nums text-slate-400">{{ fa(idx + 1) }}</td>
+                      <td class="py-2.5 px-3 font-bold text-slate-800">
+                        <span>{{ acc.user_full_name || 'کاربر سیستم' }}</span>
+                        <app-offline-pending-badge *ngIf="isPendingRecord(acc)" class="ms-1.5"></app-offline-pending-badge>
+                      </td>
+                      <td class="py-2.5 px-3 font-mono text-slate-600" dir="ltr">{{ acc.username }}</td>
+                      <td class="py-2.5 px-3">
+                        <div class="flex items-center gap-2">
+                          <span class="text-[10px] px-2 py-0.5 rounded-full border font-bold whitespace-nowrap bg-indigo-50 text-indigo-700 border-indigo-200">{{ accessSummary(acc) }}</span>
+                          <button type="button" appAction="edit" size="sm" label="ویرایش مجوزها" [attr.aria-expanded]="editingAccessId === acc.id" [attr.data-edit-access]="acc.id" [disabled]="!canEditAccessRow(acc)" [hint]="accessRowLockReason(acc) ?? undefined" (click)="startEditLevels(acc)"></button>
+                        </div>
+                      </td>
+                      <td class="py-2.5 px-3 text-slate-600 font-medium">{{ acc.role_in_company || '—' }}</td>
+                      <td class="py-2.5 px-3 text-center">
+                        <ng-container *ngTemplateOutlet="accessDefaultBadge; context: { acc: acc }"></ng-container>
+                      </td>
+                      <td class="py-2.5 px-3 text-center tabular-nums text-[11px] text-slate-500">{{ acc.created_at | persianDate:'short' }}</td>
+                      <td class="py-2.5 px-3 text-center">
+                        <button
+                          type="button"
+                          (click)="removeStudioAccess(acc.id)"
+                          [disabled]="!canEditAccessRow(acc)"
+                          class="w-8 h-8 rounded-lg flex items-center justify-center text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          [title]="accessRowLockReason(acc) ?? 'لغو دسترسی کاربر'"
+                          aria-label="لغو دسترسی">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-delete" aria-hidden="true"></svg>
+                        </button>
+                      </td>
+                    </tr>
+                    <tr *ngIf="editingAccessId === acc.id">
+                      <td colspan="8" class="p-3 bg-slate-50">
+                        <ng-container *ngTemplateOutlet="sectionLevelsEditor; context: { acc: acc, place: 'd' }"></ng-container>
+                      </td>
+                    </tr>
+                    </ng-container>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- موبایل: کارت (B3) -->
+              <ul *ngIf="!isLoadingStudioAccesses && studioAccesses.length > 0" class="xl:hidden space-y-2" aria-label="کاربران دارای دسترسی">
+                <li *ngFor="let acc of studioAccesses" class="p-3 bg-white rounded-2xl border border-slate-200 space-y-2">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="text-xs font-black text-slate-800 truncate">{{ acc.user_full_name || 'کاربر سیستم' }}</span>
+                        <app-offline-pending-badge *ngIf="isPendingRecord(acc)"></app-offline-pending-badge>
+                      </div>
+                      <div dir="ltr" class="text-[11px] text-slate-500 font-mono text-end truncate">{{ acc.username }}</div>
+                    </div>
+                    <button
+                      type="button"
+                      (click)="removeStudioAccess(acc.id)"
+                      [disabled]="!canEditAccessRow(acc)"
+                      class="w-10 h-10 rounded-xl flex items-center justify-center text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-100 transition-colors cursor-pointer shrink-0 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      [title]="accessRowLockReason(acc) ?? 'لغو دسترسی کاربر'"
+                      aria-label="لغو دسترسی">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-delete" aria-hidden="true"></svg>
+                    </button>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[10px] px-2 py-0.5 rounded-full border font-bold bg-indigo-50 text-indigo-700 border-indigo-200">{{ accessSummary(acc) }}</span>
+                    <button type="button" appAction="edit" label="ویرایش مجوزها" [attr.aria-expanded]="editingAccessId === acc.id" [attr.data-edit-access]="acc.id" [disabled]="!canEditAccessRow(acc)" [hint]="accessRowLockReason(acc) ?? undefined" (click)="startEditLevels(acc)"></button>
+                    <ng-container *ngTemplateOutlet="accessDefaultBadge; context: { acc: acc }"></ng-container>
+                  </div>
+                  <p *ngIf="!isPendingRecord(acc) && accessRowLockReason(acc) as lock" class="text-[11px] text-slate-500">{{ lock }}</p>
+                  <dl class="grid grid-cols-2 gap-2 text-[11px] bg-slate-50/70 p-2 rounded-xl border border-slate-100">
+                    <div class="min-w-0">
+                      <dt class="text-slate-500 text-[10px]">سمت در شرکت</dt>
+                      <dd class="text-slate-700 font-bold truncate">{{ acc.role_in_company || '—' }}</dd>
+                    </div>
+                    <div>
+                      <dt class="text-slate-500 text-[10px]">تاریخ انتساب</dt>
+                      <dd class="text-slate-700 font-bold tabular-nums">{{ acc.created_at | persianDate:'short' }}</dd>
+                    </div>
+                  </dl>
+                  <div *ngIf="editingAccessId === acc.id">
+                    <ng-container *ngTemplateOutlet="sectionLevelsEditor; context: { acc: acc, place: 'm' }"></ng-container>
+                  </div>
+                </li>
+              </ul>
+
+              <ng-template #accessDefaultBadge let-acc="acc">
+                <span *ngIf="acc.is_default" class="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 whitespace-nowrap">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-confirm" aria-hidden="true"></svg>
+                  <span>پیش‌فرض</span>
+                </span>
+                <span *ngIf="!acc.is_default" class="text-[10px] text-slate-400 hidden xl:inline">—</span>
+              </ng-template>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- ═════════════════════════════════════════════════════════════════════ -->
+        <!-- تب هستهٔ «پروژه‌ها و بخش‌ها»: یک بار ساخته و با hidden نگه داشته می‌شود -->
+        <!-- ═════════════════════════════════════════════════════════════════════ -->
+        @if (activeModalTab === 'projects' || projectsTabOpened) {
+          <div class="space-y-4" [hidden]="activeModalTab !== 'projects'" role="tabpanel" id="co-studio-panel-projects" aria-labelledby="co-studio-tab-projects">
+            @if (!hasSavedCompany) {
+              <div class="py-8 text-center text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl" role="status">
+                برای تعریف پروژه و بخش، ابتدا مشخصات اولیهٔ شرکت را ذخیره کنید.
+              </div>
+            } @else if (actorLevelsLoading) {
+              <div role="status" aria-busy="true" aria-label="در حال دریافت مجوزهای شما">
+                <app-loading-skeleton type="text" [lines]="3"></app-loading-skeleton>
+              </div>
+            } @else {
+              <!-- هر «تلاش دوباره» بلوک defer را از نو می‌سازد تا بارگذاری کامپوننت دوباره انجام شود -->
+              @for (attempt of [projectsTabAttempt]; track attempt) {
+                @defer (on immediate) {
+                  <app-company-projects-tab [companyId]="companyModal.data.id!" [canWrite]="canWriteSection('projects')" />
+                } @loading (minimum 200ms) {
+                  <div role="status" aria-busy="true" aria-label="در حال بارگذاری">
+                    <app-loading-skeleton type="text" [lines]="3"></app-loading-skeleton>
+                  </div>
+                } @error {
+                  <div class="py-6 text-center space-y-2 border border-dashed border-rose-200 rounded-2xl bg-rose-50/40" role="alert">
+                    <div class="text-xs font-bold text-slate-600">بارگذاری این قسمت انجام نشد.@if (!isOnline) { اتصال اینترنت را بررسی کنید.}</div>
+                    <button type="button" appAction="refresh" display="label" label="تلاش دوباره" (click)="retryProjectsTab()"></button>
+                  </div>
+                }
+              }
+            }
+          </div>
+        }
+
+        <!-- ═════════════════════════════════════════════════════════════════════ -->
+        <!-- تب هستهٔ «گردش کار»: تنظیمات یادآوری و سقف‌های تایید                 -->
+        <!-- ═════════════════════════════════════════════════════════════════════ -->
+        @if (activeModalTab === 'workflow') {
+          <div class="space-y-4" role="tabpanel" id="co-studio-panel-workflow" aria-labelledby="co-studio-tab-workflow">
+            @if (!hasSavedCompany) {
+              <div class="py-8 text-center text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl" role="status">
+                برای ویرایش تنظیمات گردش کار، ابتدا مشخصات اولیهٔ شرکت را ذخیره کنید.
+              </div>
+            } @else {
+              <app-company-workflow-tab [companyId]="companyModal.data.id!" />
+            }
+          </div>
+        }
+
+        <!-- تب هستهٔ «تنظیمات شرکت»: کلیدهای تنظیم اعلام‌شدهٔ ماژول‌ها -->
+        @if (activeModalTab === 'settings') {
+          <div class="space-y-4" role="tabpanel" id="co-studio-panel-settings" aria-labelledby="co-studio-tab-settings">
+            @if (!hasSavedCompany) {
+              <div class="py-8 text-center text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl" role="status">
+                برای دیدن تنظیمات شرکت، ابتدا مشخصات اولیهٔ شرکت را ذخیره کنید.
+              </div>
+            } @else {
+              <app-company-chat-scope-card [companyId]="companyModal.data.id!" />
+              <app-company-settings-tab [companyId]="companyModal.data.id!" />
+            }
+          </div>
+        }
+
+        <!-- تب هستهٔ «شماره‌گذاری اسناد»: قالب سری‌ها و دفتر شماره‌های صادرشده -->
+        @if (activeModalTab === 'numbering') {
+          <div class="space-y-4" role="tabpanel" id="co-studio-panel-numbering" aria-labelledby="co-studio-tab-numbering">
+            @if (!hasSavedCompany) {
+              <div class="py-8 text-center text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl" role="status">
+                برای دیدن شماره‌گذاری اسناد، ابتدا مشخصات اولیهٔ شرکت را ذخیره کنید.
+              </div>
+            } @else {
+              <app-company-numbering-tab [companyId]="companyModal.data.id!" />
+            }
+          </div>
+        }
+
+        <!-- ═════════════════════════════════════════════════════════════════════ -->
+        <!-- تب‌های مشارکتی ماژول‌ها (studioTabs) با بارگذاری تنبل کامپوننت       -->
+        <!-- ═════════════════════════════════════════════════════════════════════ -->
+        <!-- کامپوننت‌های مشارکتی یک بار ساخته و با hidden نگه داشته می‌شوند تا فرم نیمه‌کاره و شمارندهٔ تب‌ها با جابه‌جایی تب از دست نروند -->
+        <!-- تب renderOnlyWhenActive (مثلاً با پرس‌وجوی دوره‌ای) فقط وقتی باز است ساخته می‌شود -->
+        @for (tab of visibleContributedTabs; track tab.id) {
+          <div class="space-y-4" [hidden]="activeModalTab !== tab.id" role="tabpanel" [attr.id]="'co-studio-panel-' + tab.id" [attr.aria-labelledby]="'co-studio-tab-' + tab.id">
+            @if (!tab.renderOnlyWhenActive || activeModalTab === tab.id) {
+              @if (tab.requiresSavedCompany && !hasSavedCompany) {
+                <div class="py-8 text-center text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl" role="status">
+                  لطفاً ابتدا مشخصات اولیهٔ شرکت را ذخیره کنید.
+                </div>
+              } @else {
+                <ng-container *ngTemplateOutlet="contributionOutlet; context: { key: 'tab:' + tab.id, loader: tab.loadComponent }"></ng-container>
+              }
+            }
+          </div>
+        }
+
+        <!-- بخش‌های مشارکتی ماژول‌ها در انتهای تب‌های هسته (studioSections) -->
+        @for (slot of sectionSlots; track slot) {
+          @if (sectionsFor(slot).length > 0) {
+            <div class="space-y-4" [hidden]="activeModalTab !== slot" role="region" [attr.aria-labelledby]="'co-studio-tab-' + slot">
+              @for (sec of sectionsFor(slot); track $index) {
+                <ng-container *ngTemplateOutlet="contributionOutlet; context: { key: 'section:' + slot + ':' + $index, loader: sec.loadComponent }"></ng-container>
+              }
+            </div>
+          }
+        }
+
+        <!-- جایگاه کامپوننت مشارکتی: کامپوننت، خطا با «تلاش دوباره» یا اسکلت بارگذاری -->
+        <ng-template #contributionOutlet let-key="key" let-loader="loader">
+          @if (contributionComponent(key, loader); as cmp) {
+            <ng-container *ngComponentOutlet="cmp; inputs: { companyId: studioContext.companyId() }"></ng-container>
+          } @else if (contributionFailed(key)) {
+            <div class="py-6 text-center space-y-2 border border-dashed border-rose-200 rounded-2xl bg-rose-50/40" role="alert">
+              <div class="text-xs font-bold text-slate-600">بارگذاری این قسمت انجام نشد.@if (!isOnline) { اتصال اینترنت را بررسی کنید.}</div>
+              <button type="button" appAction="refresh" display="label" label="تلاش دوباره" (click)="retryContribution(key)"></button>
+            </div>
+          } @else {
+            <div role="status" aria-busy="true" aria-label="در حال بارگذاری">
+              <app-loading-skeleton type="text" [lines]="3"></app-loading-skeleton>
+            </div>
+          }
+        </ng-template>
+
+        </ng-container>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ═════════════════════════════════════════════════════════════════════════ -->
+  <!-- ۴. مدال تایید حذف شرکت                                                    -->
+  <!-- ═════════════════════════════════════════════════════════════════════════ -->
+  <!-- ت۹: اثر حذف آبشاری پیش از حذف دیده می‌شود (delete_impact)؛ بی آن حذف ممکن نیست -->
+  <app-smart-delete-modal
+    *ngIf="deleteModal.isOpen && deleteModal.target"
+    title="حذف شرکت"
+    [entityName]="deleteModal.target.name"
+    [deleteImpactUrl]="deleteModal.impactUrl"
+    [requireImpact]="true"
+    [isSubmitting]="deleteModal.isDeleting"
+    [errorMessage]="deleteModal.errorMessage"
+    [alternativeLabel]="deleteModal.target.is_active ? 'غیرفعال کردن' : ''"
+    alternativeHint="به‌جای حذف، شرکت را غیرفعال کنید؛ همهٔ سوابق آن می‌ماند و بعداً دوباره فعال می‌شود."
+    (hardDelete)="executeDelete()"
+    (alternative)="deactivateInsteadOfDelete()"
+    (cancel)="closeDeleteModal()">
+  </app-smart-delete-modal>
+
+  <!-- جایگاه سلول مشارکتی فهرست (listCells): کامپوننت تنبل؛ شکست بارگذاری با «؟» (نه «—» که «بی‌داده» خوانده می‌شود) -->
+  <ng-template #listCellOutlet let-cell="cell" let-company="company" let-variant="variant">
+    @if (contributionComponent('cell:' + cell.id, cell.loadComponent); as cmp) {
+      <ng-container *ngComponentOutlet="cmp; inputs: { company: company, variant: variant }"></ng-container>
+    } @else if (contributionFailed('cell:' + cell.id)) {
+      <span class="text-slate-400" [title]="'ستون «' + cell.labelFa + '» بارگذاری نشد'" [attr.aria-label]="'ستون «' + cell.labelFa + '» بارگذاری نشد'">؟</span>
+    }
+  </ng-template>
+
+  <!-- ۶. لایت‌باکس پیش‌نمایش درجای مدرک (مشترک: shared/components/document-preview) -->
+  <app-document-preview></app-document-preview>
+
+  <!-- ۷. ورود شرکت‌ها از اکسل (F4؛ فقط superuser) -->
+  @if (isExcelModalOpen) {
+    <app-excel-import-modal
+      title="ورود شرکت‌ها از اکسل"
+      [importFn]="excelImportFn"
+      [templateDownloadFn]="excelTemplateFn"
+      (closed)="closeExcelModal()"
+      (imported)="onExcelImported($event)">
+    </app-excel-import-modal>
+  }
+
+</div>
+
+<!-- ویرایشگر سطح حوزه‌های اطلاعات شرکت (طرح مجوزهای شرکت، گام ۱۰) -->
+<ng-template #sectionLevelsEditor let-acc="acc" let-place="place">
+  <div class="space-y-3" role="group" [attr.aria-label]="'مجوز حوزه‌های ' + (acc.user_full_name || acc.username)">
+    <div class="flex flex-col sm:flex-row sm:items-end gap-2">
+      <div class="flex-1">
+        <label [for]="'tpl_' + place + acc.id" class="block text-[11px] font-bold text-slate-700 mb-1">اعمال قالب</label>
+        <select [id]="'tpl_' + place + acc.id" #tplSel (change)="applyTemplateToEditing(tplSel.value, tplSel)"
+          class="w-full min-h-[40px] px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white font-bold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <option value="">انتخاب قالب…</option>
+          <option *ngFor="let t of permissionTemplates" [value]="t.key">{{ t.label_fa }}</option>
+        </select>
+      </div>
+    </div>
+    <p class="text-[11px] text-slate-500 leading-relaxed">قالب همهٔ خانه‌ها جز کارهای حساس را جایگزین می‌کند.<ng-container *ngIf="!isSuperuserActor"> گزینه‌های بالاتر از سطح خودتان غیرفعال‌اند.</ng-container></p>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+      <div *ngFor="let sec of permissionSections" class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-2 rounded-xl border"
+        [ngClass]="sec.sensitive ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-white'">
+        <label [for]="'lvl_' + place + acc.id + '_' + sec.key" class="text-[11px] font-bold text-slate-700 min-w-0">
+          {{ sec.label_fa }}
+          <span *ngIf="sec.sensitive" class="ms-1 text-[10px] text-rose-700">(حساس{{ isSuperuserActor ? '' : '؛ فقط مدیر کل' }})</span>
+        </label>
+        <select [id]="'lvl_' + place + acc.id + '_' + sec.key"
+          [ngModel]="editingLevels[sec.key] || 'none'" (ngModelChange)="setEditingLevel(sec.key, $event)"
+          [disabled]="!canEditSection(sec)"
+          class="w-full sm:w-auto min-h-[40px] px-2 py-1 text-xs border border-slate-200 rounded-lg bg-white font-bold text-slate-800 disabled:opacity-60 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <option *ngFor="let o of levelOptions(sec)" [value]="o.value" [disabled]="isLevelAboveActor(sec.key, o.value)">{{ o.label }}</option>
+        </select>
+      </div>
+    </div>
+    <div class="flex flex-wrap justify-end gap-2">
+      <button type="button" appAction="close" display="label" label="انصراف" (click)="cancelEditLevels()"></button>
+      <button type="button" appAction="save" label="ذخیرهٔ مجوزها" [busy]="savingLevels" (click)="saveEditLevels(acc)"></button>
+    </div>
+  </div>
+</ng-template>
+
+<app-export-dialog
+  [isOpen]="isExportDialogOpen"
+  title="خروجی اکسل شرکت‌ها"
+  [exportColumns]="companyExportColumns"
+  [visibleColumnKeys]="visibleCompanyColumnKeys"
+  [hasFilters]="!!searchQuery.trim()"
+  [isExporting]="isExportingExcel"
+  (closed)="isExportDialogOpen = false"
+  (exportRequested)="onExportRequested($event)">
+</app-export-dialog>
+
+

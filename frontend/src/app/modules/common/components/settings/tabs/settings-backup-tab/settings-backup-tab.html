@@ -1,0 +1,631 @@
+      <div  class="space-y-6 fade-in">
+
+        <!-- بنر عدم دسترسی -->
+        <div *ngIf="!canManageBackup() && !canRestoreDatabase()" class="bg-amber-50 border border-amber-200 rounded-3xl p-6 flex items-start gap-4">
+          <div class="w-10 h-10 rounded-2xl bg-amber-100 flex items-center justify-center shrink-0 text-amber-700">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="shield"></svg>
+          </div>
+          <div>
+            <h4 class="font-black text-amber-900 text-sm">محدودیت دسترسی امنیتی</h4>
+            <p class="text-xs text-amber-700 mt-1.5 leading-relaxed font-medium">
+              عملیات دریافت نسخه پشتیبان و بازیابی پایگاه داده نیازمند مجوزهای اختصاصی امنیتی است. در صورتی که نیاز به پشتیبان‌گیری دارید، با مدیر کل سیستم تماس بگیرید.
+            </p>
+          </div>
+        </div>
+
+        <!-- ── کارت اسنپ‌شات‌ها و نقاط بازگشت سریع سرور (Server Snapshots & Quick Rollback) ── -->
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden" [class.opacity-60]="!canManageBackup()" [class.pointer-events-none]="!canManageBackup()">
+          <div class="bg-gradient-to-r from-emerald-50 via-teal-50 to-slate-50 border-b border-emerald-100/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-2xl flex items-center justify-center shadow-sm text-white" style="background: linear-gradient(135deg, #059669, #0d9488)">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" appIcon="clock-lucide"></svg>
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h4 class="font-black text-slate-800 text-sm">اسنپ‌شات‌ها و نقاط بازگشت سریع سرور (Server Snapshots)</h4>
+                  <span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    چرخش ۷ نسخه اخیر
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5">
+                  بایگانی خودکار دیتابیس در سرور با قابلیت بازگشت لحظه‌ای (Rollback) بدون نیاز به دانلود یا آپلود فایل
+                </p>
+              </div>
+            </div>
+
+            <!-- دکمه‌های اقدام سریع -->
+            <div class="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                appAction="download"
+                label="پشتیبان تبلت"
+                display="label"
+                [busy]="isExportingLocalDb"
+                (click)="downloadLocalIndexedDb()"
+              ></button>
+
+              <button
+                type="button"
+                appAction="create"
+                label="پشتیبان جدید"
+                display="label"
+                [busy]="isCreatingSnapshot"
+                [disabled]="!canManageBackup()"
+                (click)="createManualSnapshot()"
+              ></button>
+            </div>
+          </div>
+
+          <div class="p-6 space-y-4">
+            <!-- نوار خلاصه وضعیت -->
+            <div *ngIf="snapshotSummary" class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-100">
+              <div class="text-right">
+                <span class="text-[10px] text-slate-400 font-bold block">نسخه‌های ذخیره‌شده</span>
+                <span class="text-sm font-black text-slate-800 font-mono mt-0.5 block">
+                  {{ snapshotSummary.total_count }} از {{ snapshotSummary.max_retention }}
+                </span>
+              </div>
+              <div class="text-right">
+                <span class="text-[10px] text-slate-400 font-bold block">حجم کل اسنپ‌شات‌ها</span>
+                <span class="text-sm font-black text-indigo-700 font-mono mt-0.5 block" dir="ltr">
+                  {{ snapshotSummary.total_size_mb }} MB
+                </span>
+              </div>
+              <div class="text-right col-span-2">
+                <span class="text-[10px] text-slate-400 font-bold block">آخرین نقطه بازگشت ثبت‌شده</span>
+                <span class="text-xs font-black text-slate-700 font-mono mt-0.5 block" dir="ltr">
+                  {{ snapshotSummary.last_snapshot_shamsi }}
+                </span>
+              </div>
+            </div>
+
+            <!-- وضعیت لودینگ و خالی -->
+            <div *ngIf="isLoadingSnapshots" class="py-8 text-center text-xs text-slate-400 font-bold flex items-center justify-center gap-2">
+              <span class="animate-spin w-4 h-4 border-2 border-emerald-600 border-t-transparent rounded-full"></span>
+              <span>در حال بارگذاری لیست اسنپ‌شات‌های سرور...</span>
+            </div>
+
+            <div *ngIf="!isLoadingSnapshots && snapshots.length === 0" class="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 text-center space-y-2">
+              <p class="text-xs font-bold text-slate-500">هنوز هیچ اسنپ‌شاتی در سرور ثبت نشده است.</p>
+              <p class="text-[11px] text-slate-400">با زدن دکمه «+ اسنپ‌شات دستی فوری» می‌توانید اولین نقطه بازگشت سیستم را ثبت کنید.</p>
+            </div>
+
+            <!-- جدول اسنپ‌شات‌ها -->
+            <div *ngIf="!isLoadingSnapshots && snapshots.length > 0" class="overflow-x-auto rounded-2xl border border-slate-200">
+              <table class="w-full text-right text-xs">
+                <thead>
+                  <tr class="bg-slate-100/80 text-slate-600 font-black border-b border-slate-200">
+                    <th class="p-3">نام و مشخصات اسنپ‌شات</th>
+                    <th class="p-3">تاریخ و ساعت (شمسی)</th>
+                    <th class="p-3">حجم</th>
+                    <th class="p-3">کاربر ثبت‌کننده</th>
+                    <th class="p-3 text-center">عملیات بازگشت</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 bg-white">
+                  <tr *ngFor="let snap of snapshots; let i = index" class="hover:bg-slate-50/80 transition-colors">
+                    <td class="p-3 font-semibold text-slate-800">
+                      <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full" [ngClass]="snap.is_emergency ? 'bg-amber-500' : 'bg-emerald-500'"></span>
+                        <span class="font-mono font-bold text-[11px] text-slate-700" dir="ltr">{{ snap.filename }}</span>
+                        <span *ngIf="snap.is_emergency" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">اضطراری</span>
+                        <span *ngIf="i === 0" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">جدیدترین</span>
+                      </div>
+                      <span class="text-[10px] text-slate-400 block mt-0.5">{{ snap.description }}</span>
+                    </td>
+                    <td class="p-3 text-slate-600 font-mono text-[11px]" dir="ltr">
+                      {{ snap.shamsi_date }}
+                    </td>
+                    <td class="p-3 text-slate-700 font-mono text-[11px]" dir="ltr">
+                      {{ snap.size_mb }} MB
+                    </td>
+                    <td class="p-3 text-slate-500 font-medium">
+                      {{ snap.created_by_name || snap.created_by || 'سیستم' }}
+                    </td>
+                    <td class="p-3 text-center">
+                      <button
+                        type="button"
+                        appAction="restore"
+                        label="بازگشت سریع"
+                        display="label"
+                        size="sm"
+                        [disabled]="isRollingBack || !canRestoreDatabase()"
+                        (click)="openRollbackConfirm(snap)"
+                      ></button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── کارت درایو سراسری سامانه (گوگل‌درایو - فاز ۲ - D1) ── -->
+        <div *ngIf="isSuperuser()" class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="bg-gradient-to-r from-indigo-50 via-blue-50 to-slate-50 border-b border-indigo-100/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-2xl flex items-center justify-center shadow-sm text-white" style="background: linear-gradient(135deg, #4f46e5, #3b82f6)">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" appIcon="google-drive"></svg>
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h4 class="font-black text-slate-800 text-sm">درایو ابری سراسری سامانه (System Google Drive)</h4>
+                  <span *ngIf="systemGDrive?.is_connected" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    متصل و فعال
+                  </span>
+                  <span *ngIf="!systemGDrive?.is_connected" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                    غیرمتصل
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5">
+                  ارسال خودکار و امن فایل‌های پشتیبان پایگاه داده سرور به حساب ابری مرکزی سامانه
+                </p>
+              </div>
+            </div>
+
+            <!-- دکمه‌های کنترل اتصال -->
+            <div class="flex items-center gap-2 flex-wrap">
+              <button
+                *ngIf="!systemGDrive?.is_connected"
+                type="button"
+                (click)="connectSystemGDrive()"
+                [disabled]="isConnectingGDrive"
+                class="min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold text-white flex items-center gap-2 transition-all shadow-sm active:scale-95 cursor-pointer disabled:opacity-50"
+                style="background: linear-gradient(135deg, #4f46e5, #3730a3)"
+              >
+                <span *ngIf="isConnectingGDrive" class="animate-spin w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full"></span>
+                <svg *ngIf="!isConnectingGDrive" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="google-drive"></svg>
+                <span>{{ isConnectingGDrive ? 'در حال هدایت...' : '+ اتصال به گوگل‌درایو' }}</span>
+              </button>
+
+              <button
+                *ngIf="systemGDrive?.is_connected"
+                type="button"
+                (click)="toggleSystemGDriveEnabled()"
+                class="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border"
+                [ngClass]="systemGDrive.is_enabled ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100' : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'"
+              >
+                <span>{{ systemGDrive.is_enabled ? 'توقف موقت ارسال' : 'فعال‌سازی ارسال' }}</span>
+              </button>
+
+              <button
+                *ngIf="systemGDrive?.is_connected"
+                type="button"
+                (click)="disconnectSystemGDrive()"
+                [disabled]="isDisconnectingGDrive"
+                class="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+              >
+                <span *ngIf="isDisconnectingGDrive" class="animate-spin w-3.5 h-3.5 border-2 border-rose-700 border-t-transparent rounded-full"></span>
+                <span *ngIf="!isDisconnectingGDrive">قطع اتصال</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-6 space-y-5">
+            <!-- بنر هشدار امنیت و تفکیک داده -->
+            <div class="flex items-start gap-3 bg-blue-50/80 border border-blue-100 rounded-2xl p-4">
+              <svg class="shrink-0 mt-0.5 text-blue-600" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" appIcon="database"></svg>
+              <div class="text-[11px] text-blue-900 leading-relaxed space-y-1">
+                <p class="font-bold">درایو ابری سرور (مخصوص مدیر ارشد سیستم):</p>
+                <p class="text-blue-700">نسخه‌های پشتیبان کامل پایگاه‌داده سرور شامل تمامی اطلاعات جداول، انبارها، اسناد و شرکت‌ها است. دسترسی به این بخش و فعال‌سازی نسخه‌های پشتیبان در انحصار سوپریوزر سیستم می‌باشد.</p>
+              </div>
+            </div>
+
+            <!-- جزییات وضعیت اتصال -->
+            <div *ngIf="systemGDrive?.is_connected" class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+              <div>
+                <span class="text-[10px] text-slate-400 block font-bold">حساب گوگل متصل:</span>
+                <span class="text-xs font-bold text-slate-800 font-mono mt-0.5 block dir-ltr text-right">{{ systemGDrive.account_email || 'نامشخص' }}</span>
+              </div>
+              <div>
+                <span class="text-[10px] text-slate-400 block font-bold">پوشه ابری سرور:</span>
+                <div class="flex items-center gap-2 mt-0.5">
+                  <span class="text-xs font-bold text-slate-800">{{ systemGDrive.root_folder_name || 'سامانه ابری پشتیبان پایگاه داده' }}</span>
+                  <a *ngIf="systemGDrive.root_folder_url"
+                     [href]="systemGDrive.root_folder_url"
+                     [appExternalLink]="systemGDrive.root_folder_url"
+                     target="_blank"
+                     rel="noopener noreferrer"
+                     class="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100 transition-colors"
+                     title="مشاهده پوشه در گوگل‌درایو">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="external-link"></svg>
+                    <span>مشاهده در درایو</span>
+                  </a>
+                </div>
+              </div>
+              <div>
+                <span class="text-[10px] text-slate-400 block font-bold">وضعیت سرویس ورکر:</span>
+                <span class="inline-flex items-center gap-1.5 text-xs font-bold mt-0.5" [ngClass]="systemGDrive.worker_alive ? 'text-emerald-700' : 'text-amber-700'">
+                  <span class="w-2 h-2 rounded-full" [ngClass]="systemGDrive.worker_alive ? 'bg-emerald-500' : 'bg-amber-500'"></span>
+                  <span>{{ systemGDrive.worker_alive ? 'ورکر فعال و برخط' : 'ورکر متوقف (نیازمند بررسی)' }}</span>
+                </span>
+              </div>
+            </div>
+
+            <!-- شرکت‌هایی که ارسال پشتیبان برای آنها فعال شده است -->
+            <div *ngIf="systemGDrive?.backup_companies && systemGDrive.backup_companies.length > 0" class="space-y-3">
+              <div class="flex items-center justify-between">
+                <h5 class="text-xs font-black text-slate-700">تنظیم ارسال پشتیبان به درایو اختصاصی شرکت‌ها:</h5>
+                <span class="text-[10px] text-amber-700 font-bold bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200/80">
+                  ⚠ حاوی دادهٔ همهٔ شرکت‌هاست
+                </span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                <div *ngFor="let comp of systemGDrive.backup_companies" class="p-3.5 rounded-2xl border border-slate-200 bg-white hover:border-slate-300 transition-all flex items-center justify-between gap-2 shadow-sm">
+                  <div>
+                    <div class="flex items-center gap-1.5">
+                      <span class="w-2 h-2 rounded-full" [ngClass]="comp.sync_backups ? 'bg-emerald-500' : 'bg-slate-300'"></span>
+                      <div class="text-xs font-bold text-slate-800">{{ comp.company_name }}</div>
+                    </div>
+                    <div class="text-[10px] text-slate-400 font-mono mt-0.5">{{ comp.account_email || 'بدون ایمیل' }}</div>
+                  </div>
+                  <button
+                    type="button"
+                    (click)="toggleCompanyBackupSync(comp)"
+                    class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer border"
+                    [ngClass]="comp.sync_backups ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100' : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'"
+                  >
+                    {{ comp.sync_backups ? 'لغو ارسال' : 'فعال‌سازی' }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- آخرین وظایف ارسال شده به درایو سامانه -->
+            <div *ngIf="gdriveTasks && gdriveTasks.length > 0" class="space-y-2">
+              <h5 class="text-xs font-black text-slate-700">آخرین ارسال‌های پشتیبان به ابر سامانه:</h5>
+              <div class="overflow-x-auto rounded-2xl border border-slate-200">
+                <table class="w-full text-right text-xs">
+                  <thead class="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
+                    <tr>
+                      <th class="p-2.5">نام فایل پشتیبان</th>
+                      <th class="p-2.5">وضعیت</th>
+                      <th class="p-2.5">زمان ثبت</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    <tr *ngFor="let t of gdriveTasks" class="hover:bg-slate-50/50">
+                      <td class="p-2.5 font-mono text-[11px] text-slate-800 dir-ltr text-right">{{ t.target_filename }}</td>
+                      <td class="p-2.5">
+                        <span *ngIf="t.status === 'completed'" class="text-emerald-700 font-bold text-[10px] bg-emerald-50 px-2 py-0.5 rounded-md">موفق</span>
+                        <span *ngIf="t.status === 'processing'" class="text-blue-700 font-bold text-[10px] bg-blue-50 px-2 py-0.5 rounded-md">در حال ارسال</span>
+                        <span *ngIf="t.status === 'pending'" class="text-amber-700 font-bold text-[10px] bg-amber-50 px-2 py-0.5 rounded-md">در صف</span>
+                        <span *ngIf="t.status === 'failed'" class="text-rose-700 font-bold text-[10px] bg-rose-50 px-2 py-0.5 rounded-md" [title]="t.error_message || ''">خطا</span>
+                      </td>
+                      <td class="p-2.5 text-slate-400 text-[10px]" dir="ltr">{{ t.created_at | persianDate:'medium' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── کارت ۱: دانلود نسخه پشتیبان ── -->
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden" [class.opacity-60]="!canManageBackup()" [class.pointer-events-none]="!canManageBackup()">
+          <div class="bg-slate-50 border-b border-slate-100 p-5 flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background: linear-gradient(135deg,#ede9fe,#c7d2fe)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.5" appIcon="upload"></svg>
+            </div>
+            <div>
+              <h4 class="font-black text-slate-800 text-[13px]">دریافت نسخه پشتیبان (Backup)</h4>
+              <p class="text-[11px] text-slate-500 mt-0.5">یک فایل رمزنگاری‌شده از تمام داده‌های سیستم دانلود کنید</p>
+            </div>
+          </div>
+          <div class="p-6 space-y-5">
+
+            <!-- هشدار رمز -->
+            <div class="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-4">
+              <svg class="shrink-0 mt-0.5" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.5" appIcon="alert-triangle"></svg>
+              <p class="text-[11px] text-amber-700 leading-relaxed font-semibold">
+                رمز عبور را یادداشت کنید. این رمز در هیچ‌جا ذخیره نمی‌شود و در صورت فراموشی،
+                فایل پشتیبان <strong>غیرقابل بازیابی</strong> خواهد بود.
+              </p>
+            </div>
+
+            <!-- فیلد رمز -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-2">رمز عبور رمزنگاری</label>
+              <div class="relative">
+                <input
+                  id="backup-password-input"
+                  [type]="backupShowPassword ? 'text' : 'password'" autocomplete="new-password"
+                  [(ngModel)]="backupPassword"
+                  placeholder="یک رمز قوی انتخاب کنید..."
+                  class="w-full px-4 py-3 pl-11 bg-slate-50 border border-slate-200 rounded-xl text-[13px] font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10 transition-all"
+                  dir="ltr"
+                />
+                <button type="button" (click)="backupShowPassword = !backupShowPassword"
+                  [title]="backupShowPassword ? 'پنهان کردن رمز' : 'نمایش رمز'"
+                  class="absolute left-1 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors w-10 h-10 flex items-center justify-center">
+                  <svg *ngIf="!backupShowPassword" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="eye"></svg>
+                  <svg *ngIf="backupShowPassword" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="eye-off"></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- دکمه دانلود -->
+            <button
+              id="download-backup-btn"
+              type="button"
+              appAction="download"
+              size="lg"
+              label="دانلود نسخه پشتیبان"
+              display="label"
+              [busy]="isBackupLoading"
+              [disabled]="!backupPassword"
+              (click)="downloadBackup()"
+              class="w-full"
+            ></button>
+
+          </div>
+        </div>
+
+        <!-- ── کارت ۲: بازیابی اطلاعات ── -->
+        <div class="bg-white rounded-3xl border border-red-100 shadow-sm overflow-hidden" [class.opacity-60]="!canRestoreDatabase()" [class.pointer-events-none]="!canRestoreDatabase()">
+          <div class="bg-red-50 border-b border-red-100 p-5 flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center bg-red-100">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.5" appIcon="rotate-ccw"></svg>
+            </div>
+            <div>
+              <h4 class="font-black text-red-800 text-[13px]">بازیابی اطلاعات (Restore)</h4>
+              <p class="text-[11px] text-red-500 mt-0.5">تمام داده‌های فعلی با داده‌های فایل پشتیبان جایگزین می‌شوند</p>
+            </div>
+          </div>
+          <div class="p-6 space-y-5">
+
+            <!-- هشدار قرمز -->
+            <div class="flex items-start gap-3 bg-red-50 border border-red-200 rounded-2xl p-4">
+              <svg class="shrink-0 mt-0.5" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.5" appIcon="alert-triangle"></svg>
+              <p class="text-[11px] text-red-700 leading-relaxed font-semibold">
+                <strong>هشدار جدی:</strong> این عملیات تمام داده‌های فعلی سیستم را حذف و با داده‌های فایل پشتیبان جایگزین می‌کند.
+                قبل از ادامه، سیستم به صورت خودکار یک نسخه اضطراری تهیه می‌کند.
+              </p>
+            </div>
+
+            <!-- آپلود فایل -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-2">انتخاب فایل پشتیبان (.wbak)</label>
+              <div class="relative">
+                <input
+                  id="restore-file-input"
+                  type="file"
+                  accept=".wbak"
+                  (change)="onFileSelected($event)"
+                  class="hidden"
+                  #fileInput
+                />
+                <div
+                  (click)="fileInput.click()"
+                  class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-[13px] text-slate-500 cursor-pointer hover:border-indigo-300 hover:bg-indigo-50/30 transition-all flex items-center gap-3">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2.5" appIcon="file"></svg>
+                  <span [class.text-slate-700]="restoreFileName" [class.font-semibold]="restoreFileName">
+                    {{ restoreFileName || 'کلیک کنید تا فایل .wbak را انتخاب کنید...' }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- فیلد رمز -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-2">رمز عبور فایل پشتیبان</label>
+              <div class="relative">
+                <input
+                  id="restore-password-input"
+                  [type]="restoreShowPassword ? 'text' : 'password'" autocomplete="new-password"
+                  [(ngModel)]="restorePassword"
+                  placeholder="رمز عبوری که هنگام بک‌آپ استفاده کردید..."
+                  class="w-full px-4 py-3 pl-11 bg-slate-50 border border-slate-200 rounded-xl text-[13px] font-semibold text-slate-700 outline-none focus:border-red-400 focus:ring-4 focus:ring-red-400/10 transition-all"
+                  dir="ltr"
+                />
+                <button type="button" (click)="restoreShowPassword = !restoreShowPassword"
+                  [title]="restoreShowPassword ? 'پنهان کردن رمز' : 'نمایش رمز'"
+                  class="absolute left-1 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors w-10 h-10 flex items-center justify-center">
+                  <svg *ngIf="!restoreShowPassword" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="eye"></svg>
+                  <svg *ngIf="restoreShowPassword" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="eye-off"></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- دکمه بازیابی -->
+            <button
+              id="restore-backup-btn"
+              type="button"
+              appAction="restore"
+              size="lg"
+              label="بازیابی اطلاعات"
+              display="label"
+              [busy]="isRestoreLoading"
+              [disabled]="!restoreFile || !restorePassword"
+              (click)="openRestoreConfirm()"
+              class="w-full"
+            ></button>
+
+          </div>
+        </div>
+
+      </div>
+      <!-- END Backup Section -->
+
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<!-- Restore Confirm Dialog (Overlay)                                          -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<div *ngIf="showRestoreConfirm"
+  (click)="onRestoreBackdropClick($event)"
+  class="fixed inset-0 z-50 flex items-center justify-center p-4 cursor-default"
+  style="background: rgba(0,0,0,0.55); backdrop-filter: blur(4px)">
+  <div #confirmDialogContainer
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="restore-modal-title"
+    (click)="$event.stopPropagation()"
+    class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-7 text-right" dir="rtl">
+    
+    <!-- ── حالت ۱: فرم دریافت تاییدیه قبل از شروع ── -->
+    <ng-container *ngIf="!isRestoreLoading">
+      <!-- آیکون خطر -->
+      <div class="flex items-center justify-center mb-5">
+        <div class="w-16 h-16 rounded-2xl flex items-center justify-center" style="background: linear-gradient(135deg, #fee2e2, #fecaca)">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.5" appIcon="alert-triangle"></svg>
+        </div>
+      </div>
+
+      <h3 id="restore-modal-title" class="text-[15px] font-black text-slate-800 text-center mb-2">آیا از بازیابی دیتابیس مطمئن هستید؟</h3>
+      <p class="text-[12px] text-slate-500 text-center leading-relaxed mb-4">
+        تمام داده‌های <strong class="text-red-600">فعلی سیستم</strong> حذف شده و با داده‌های فایل
+        <strong class="text-slate-700 font-black">{{ restoreFileName }}</strong>
+        جایگزین می‌شوند. این عملیات قابل بازگشت نیست مگر از طریق نسخه اضطراری که سیستم تهیه می‌کند.
+      </p>
+
+      <!-- کادر الزام تایپ متن تاییدیه صریح -->
+      <div class="bg-rose-50/70 border border-rose-200/80 rounded-2xl p-3.5 mb-5 text-right">
+        <label for="restore-confirm-text-input" class="block text-[11px] font-bold text-slate-700 mb-1.5">
+          جهت تأیید، لطفاً عبارت زیر را دقیقاً در کادر تایپ کنید:
+        </label>
+        <div class="bg-white border border-rose-200 rounded-xl p-2 mb-2 text-center select-all font-mono font-black text-xs text-rose-600 tracking-wider">
+          RESTORE_DATABASE_CONFIRM
+        </div>
+        <input
+          #confirmTextInput
+          id="restore-confirm-text-input"
+          type="text"
+          [(ngModel)]="restoreConfirmInput"
+          class="w-full text-center font-mono text-xs px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500 bg-white"
+          placeholder="RESTORE_DATABASE_CONFIRM"
+          autocomplete="off"
+          autofocus
+        />
+      </div>
+
+      <!-- دکمه‌ها -->
+      <div class="flex gap-3">
+        <button
+          id="restore-confirm-cancel-btn"
+          (click)="cancelRestore()"
+          class="flex-1 py-3 rounded-xl text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-all active:scale-95 cursor-pointer">
+          انصراف
+        </button>
+        <button
+          id="restore-confirm-proceed-btn"
+          (click)="restoreBackup()"
+          [disabled]="restoreConfirmInput.trim() !== 'RESTORE_DATABASE_CONFIRM'"
+          class="flex-1 py-3 rounded-xl text-sm font-bold text-white transition-all active:scale-95 cursor-pointer"
+          [class.opacity-40]="restoreConfirmInput.trim() !== 'RESTORE_DATABASE_CONFIRM'"
+          [class.cursor-not-allowed]="restoreConfirmInput.trim() !== 'RESTORE_DATABASE_CONFIRM'"
+          style="background: linear-gradient(135deg, #dc2626, #b91c1c)">
+          بله، بازیابی شود
+        </button>
+      </div>
+    </ng-container>
+
+    <!-- ── حالت ۲: نمایش نوار پیشرفت و مراحل در حین بازیابی ── -->
+    <div *ngIf="isRestoreLoading" class="py-4 space-y-6 text-center">
+      <!-- آیکون چرخان مدرن -->
+      <div class="relative w-20 h-20 mx-auto flex items-center justify-center">
+        <div class="absolute inset-0 rounded-full border-4 border-rose-100 border-t-rose-600 animate-spin"></div>
+        <div class="w-12 h-12 rounded-2xl bg-rose-50 flex items-center justify-center text-rose-600 shadow-inner">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="database"></svg>
+        </div>
+      </div>
+
+      <div>
+        <h3 class="text-base font-black text-slate-800 mb-1.5">در حال بازیابی پایگاه‌داده</h3>
+        <p class="text-xs font-semibold text-rose-700 min-h-[22px] transition-all">
+          {{ restoreStatusMessage }}
+        </p>
+      </div>
+
+      <!-- نوار درصد پیشرفت متحرک -->
+      <div class="space-y-2">
+        <div class="w-full bg-slate-100 rounded-full h-3.5 overflow-hidden border border-slate-200 p-0.5 shadow-inner">
+          <div
+            class="h-full rounded-full transition-all duration-700 ease-out"
+            style="background: linear-gradient(90deg, #dc2626, #ef4444, #f87171);"
+            [style.width.%]="restoreProgressPercent">
+          </div>
+        </div>
+        <div class="flex justify-between items-center text-[11px] font-mono text-slate-500 px-1">
+          <span>وضعیت فرآیند</span>
+          <span class="font-bold text-rose-600 font-mono">{{ restoreProgressPercent | number:'1.0-0' }}%</span>
+        </div>
+      </div>
+
+      <!-- پیام هشدار شکیبایی -->
+      <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-right flex items-start gap-2.5">
+        <svg class="shrink-0 mt-0.5" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.5" appIcon="alert-triangle"></svg>
+        <p class="text-[11px] text-amber-900 leading-relaxed font-semibold">
+          این فرآیند بسته به حجم داده‌ها و ساختار جداول بین ۲۰ تا ۶۰ ثانیه طول می‌کشد. برای جلوگیری از تداخل، لطفاً از بستن پنجره یا بارگذاری مجدد مرورگر خودداری نمایید.
+        </p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── مودال تایید بازگشت سریع به اسنپ‌شات (Rollback Confirm Dialog) ── -->
+<div *ngIf="showRollbackConfirm"
+  (click)="onRollbackBackdropClick($event)"
+  class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm fade-in cursor-default" dir="rtl">
+  <div (click)="$event.stopPropagation()" class="bg-white rounded-3xl border border-rose-200 shadow-2xl max-w-md w-full p-6 space-y-5">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-2xl bg-rose-100 flex items-center justify-center text-rose-600 shrink-0">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="star"></svg>
+      </div>
+      <div>
+        <h4 class="font-black text-rose-900 text-sm">تایید بازگشت اضطراری به اسنپ‌شات</h4>
+        <p class="text-[11px] text-rose-600 mt-0.5">بازگردانی دیتابیس سرور به نقطه بازگشت مشخص‌شده</p>
+      </div>
+    </div>
+
+    <div class="bg-rose-50 border border-rose-200 rounded-2xl p-4 text-xs text-rose-800 space-y-2">
+      <div class="flex justify-between items-center border-b border-rose-200/60 pb-1.5 font-mono text-[11px]">
+        <span>فایل اسنپ‌شات:</span>
+        <span class="font-bold" dir="ltr">{{ selectedRollbackSnapshot?.filename }}</span>
+      </div>
+      <div class="flex justify-between items-center border-b border-rose-200/60 pb-1.5 font-mono text-[11px]">
+        <span>تاریخ نقطه بازگشت:</span>
+        <span class="font-bold" dir="ltr">{{ selectedRollbackSnapshot?.shamsi_date }}</span>
+      </div>
+      <p class="text-[11px] text-rose-700 leading-relaxed font-semibold pt-1">
+        <strong>توجه:</strong> تمامی اطلاعات و اسناد ثبت‌شده پس از این تاریخ بازنویسی خواهند شد. سیستم به طور خودکار قبل از بازگشت، یک اسنپ‌شات ایمنی از وضعیت فعلی می‌گیرد.
+      </p>
+    </div>
+
+    <div>
+      <label class="block text-xs font-bold text-slate-700 mb-1.5">
+        جهت تایید، عبارت امنیتی زیر را در کادر تایپ نمایید:
+      </label>
+      <div class="bg-slate-100 border border-slate-200 rounded-xl p-2 mb-2 text-center select-all font-mono font-black text-xs text-rose-600 tracking-wider">
+        ROLLBACK_CONFIRM
+      </div>
+      <input
+        type="text"
+        [(ngModel)]="rollbackConfirmInput"
+        class="w-full text-center font-mono text-xs px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500 bg-white"
+        placeholder="ROLLBACK_CONFIRM"
+        autocomplete="off"
+      />
+    </div>
+
+    <div class="flex gap-3">
+      <button
+        type="button"
+        (click)="cancelRollback()"
+        class="flex-1 py-3 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-all cursor-pointer"
+      >
+        انصراف
+      </button>
+      <button
+        type="button"
+        (click)="confirmRollback()"
+        [disabled]="rollbackConfirmInput.trim() !== 'ROLLBACK_CONFIRM' || isRollingBack"
+        class="flex-1 py-3 rounded-xl text-xs font-bold text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+        style="background: linear-gradient(135deg, #dc2626, #b91c1c)"
+      >
+        <span *ngIf="isRollingBack" class="animate-spin w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full inline-block mr-1"></span>
+        <span>{{ isRollingBack ? 'در حال بازگردانی دیتابیس...' : 'بله، بازگردانی شود' }}</span>
+      </button>
+    </div>
+  </div>
+</div>

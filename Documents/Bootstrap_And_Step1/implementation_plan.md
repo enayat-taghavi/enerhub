@@ -201,6 +201,16 @@
 - سرویس در حال اجرای comanager (پورت‌های ۴۲۰۰ و ۸۰۰۰) دست نخورد و راه‌اندازی دوباره نشد.
 - فایل commitنشده‌ی `Documents/todo.xlsx` در comanager دست نخورد.
 
-**قدم بعد:** مرحله ب (ساخت مخزن) از commit مبدأ `95a43d9c`.
+### مرحله ب — در حال انجام (توقف موقت ۱۶ نوامبر ۲۰۲۶ به‌خاطر سقف مصرف ساعتی)
+
+- **ب۱ انجام شد.** مخزن git در `E:\optimization` ساخته شد؛ اولین commit `412de9c` = نسخه‌ی تمیز هسته از comanager `95a43d9c` (۱۱۴۷ فایل). هنوز روی GitHub نرفته است.
+- `.gitignore` نوشته شد: `doc/data`، `doc/قرارداد`، `doc/raw_api_dump.json`، `karvar_portal.py`، `run_portal.bat`، `.env*`، `deploy_config.json`، `scratch` بیرون از git هستند (با فرمان بررسی شد).
+- **تصمیم‌ها:**
+  - نگهبان hook کپی‌شده از comanager همین حالا در این پوشه فعال است و ساخت `.gitignore` را بست؛ یک استثنا برای `.gitignore` در `.claude/hooks/guard.py` اضافه شد.
+  - نسخه‌ی کامل درخت comanager (با فایل‌های export-ignore مثل نگهبان‌ها) در `scratch/snapshot_extra` و نسخه‌ی `git archive` در `scratch/snapshot` است.
+  - `doc/raw_api_dump.json` (خروجی حساب شخصی یک اپ دیگر) و دو فایل مرجع موقت کاروران وارد git نشدند.
+- **یافته‌ها برای ب۳:** ۱۸ فایل آزمون وابسته به ماژول‌های حذفی همه در `backend/integration_tests` هستند (فهرست در `scratch/logs/b_core_refs.txt`)؛ در فرانت فقط `src/app/app.legacy-redirects.spec.ts` و `installed-modules.ts`؛ ارجاع‌های پیکربندی در `tsconfig.json`، `tsconfig.spec.json`، `tsconfig.companies.spec.json`، `package.json`، `tools/dom-verify.js`، `.importlinter` و `pyproject.toml`.
+
+**قدم بعد (دقیق):** ب۳ (حذف آن ۱۸ فایل و آزمون فرانت، بازسازی `installed-modules.ts`، پاک‌سازی ارجاع‌های پیکربندی و فهرست مجاز نگهبان‌ها) ← ب۴ (`new_module.py --code energy`) ← ب۵ (`.env`، پورت‌ها، `branding.ts`) ← ب۶ و ب۷ (`core-sync.json`، فهرست تفاوت با هسته، مخزن خصوصی `enerhub` در GitHub، اسکریپت `scripts/core_sync`) ← ب۸ (قوانین و بازبین‌ها؛ از جمله برداشتن `model` از `.claude/settings.json` و کوچک کردن `settings.local.json`) ← معیار پذیرش مرحله ب.
 
 </div>

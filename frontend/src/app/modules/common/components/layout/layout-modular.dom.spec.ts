@@ -82,6 +82,8 @@ describe('Layout Modular Extension Points & Shell Behavior Tests', () => {
 
     mockPersona = {
       activeApp: vi.fn().mockReturnValue('warehouse'),
+      // پوستهٔ شرکت‌ها هنگام هر NavigationEnd عنوان را با accessibleApps می‌سازد؛ کاربر پیش‌فرض برنامهٔ انبار دارد
+      accessibleApps: vi.fn().mockReturnValue(['warehouse']),
       isSuperuser: vi.fn().mockReturnValue(false)
     };
 

@@ -14,6 +14,7 @@ import * as path from 'path';
 import { FirstBootWizardComponent } from './first-boot-wizard';
 import { ActiveCompanyService } from '../../../../../core/services/active-company.service';
 import { ModuleRegistryService, getModuleRegistry } from '../../../../../core/modules/module-registry.service';
+import { fakeModule, useFakeModules } from '../../../../../core/modules/testing/fake-modules';
 import { CompanyApiService } from '../../../../../core/api/company-api.service';
 import { ToastService } from '../../../../../shared/components/toast/toast.component';
 import { Company } from '../../../../../core/models/company.model';
@@ -230,17 +231,21 @@ describe('FirstBootWizardComponent DOM & Browser Unit Test (Type 1 Vitest + JSDO
   });
 
   it('۱۲. چند ماژول نصب‌شده: برای هر ماژول از رجیستری یک کلید روشن هست و خاموش کردن آن disabled_modules را پر می‌کند', () => {
-    const registry = TestBed.inject(ModuleRegistryService);
-    registry.setInstalledModules(['warehouse', 'accounting']);
-    fixture.detectChanges();
+    // دو ماژول ساختگی: نتیجه به ماژول‌های نصب‌شده‌ی بیلد وابسته نیست
+    const restore = useFakeModules(fakeModule('alpha'), fakeModule('beta'));
+    try {
+      fixture.detectChanges();
 
-    const boxes = Array.from(fixture.nativeElement.querySelectorAll('input[id^="fbw_module_"]') as NodeListOf<HTMLInputElement>);
-    expect(boxes.map(b => b.id).sort()).toEqual(['fbw_module_accounting', 'fbw_module_warehouse']);
-    expect(boxes.every(b => b.checked)).toBe(true);
-    expect(boxes.every(b => !!b.getAttribute('aria-label'))).toBe(true);
+      const boxes = Array.from(fixture.nativeElement.querySelectorAll('input[id^="fbw_module_"]') as NodeListOf<HTMLInputElement>);
+      expect(boxes.map(b => b.id).sort()).toEqual(['fbw_module_alpha', 'fbw_module_beta']);
+      expect(boxes.every(b => b.checked)).toBe(true);
+      expect(boxes.every(b => !!b.getAttribute('aria-label'))).toBe(true);
 
-    boxes.find(b => b.id === 'fbw_module_warehouse')!.click();
-    fixture.detectChanges();
-    expect(component.formData.disabled_modules).toEqual(['warehouse']);
+      boxes.find(b => b.id === 'fbw_module_alpha')!.click();
+      fixture.detectChanges();
+      expect(component.formData.disabled_modules).toEqual(['alpha']);
+    } finally {
+      restore();
+    }
   });
 });

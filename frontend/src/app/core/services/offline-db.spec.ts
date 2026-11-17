@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { financeOfflineDb, warehouseOfflineDb, isSensitiveConflictScope } from './offline-db';
+import { fakeModule, useFakeModules } from '../modules/testing/fake-modules';
 
 describe('OfflineDatabase schema and indexing specifications', () => {
   it('should include project_id as an indexed key in financeOfflineDb attendanceRecords table', () => {
@@ -30,12 +31,34 @@ describe('OfflineDatabase schema and indexing specifications', () => {
   });
 });
 
+// with two fake modules; the same check for the real modules: cross-module-specs/offline-scope.characterization.spec.ts
 describe('isSensitiveConflictScope (offlineSync.sensitiveConflicts of the owning module)', () => {
-  it('is true for the finance scope and its aliases, false for warehouse, unknown and empty', () => {
-    expect(isSensitiveConflictScope('finance')).toBe(true);
-    expect(isSensitiveConflictScope('personnel')).toBe(true);
-    expect(isSensitiveConflictScope('accounting')).toBe(true);
-    expect(isSensitiveConflictScope('warehouse')).toBe(false);
+  const offlineSync = (scopeKind: string, extra: Record<string, unknown> = {}) => ({
+    scopeKind,
+    dbName: `WarehouseOfflineDB_${scopeKind}`,
+    scopeAliases: [`${scopeKind}_alias`],
+    queueUrlPatterns: [`/${scopeKind}/`],
+    activePathPatterns: [`/app/${scopeKind}`],
+    appRoutePrefixes: [`/app/${scopeKind}`],
+    ...extra,
+  });
+  let restore: () => void;
+
+  beforeEach(() => {
+    restore = useFakeModules(
+      fakeModule('sens_mod', { extensions: { offlineSync: offlineSync('sens_mod', { sensitiveConflicts: true }) } }),
+      fakeModule('plain_mod', { extensions: { offlineSync: offlineSync('plain_mod') } }),
+    );
+  });
+
+  afterEach(() => restore());
+
+  it('is true for the scope that declares it and its aliases, false for other, unknown and empty scopes', () => {
+    expect(isSensitiveConflictScope('sens_mod')).toBe(true);
+    expect(isSensitiveConflictScope('sens_mod_alias')).toBe(true);
+    expect(isSensitiveConflictScope('SENS_MOD')).toBe(true);
+    expect(isSensitiveConflictScope('plain_mod')).toBe(false);
+    expect(isSensitiveConflictScope('plain_mod_alias')).toBe(false);
     expect(isSensitiveConflictScope('no_such_scope')).toBe(false);
     expect(isSensitiveConflictScope(null)).toBe(false);
   });

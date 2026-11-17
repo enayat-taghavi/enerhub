@@ -1,37 +1,68 @@
-import { describe, it, expect } from 'vitest';
-import { getModuleRegistry } from './module-registry.service';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { expandPermissionAliases, getPermissionAliases, permissionAlias } from './permission-aliases';
 import { hasRoutePermission } from '../auth/auth.guard';
+import { fakeModule, useFakeModules } from './testing/fake-modules';
 
-// گام ۸: ارجاع بین‌ماژولی مجوز با alias؛ در بیلد کامل رفتار همان قبل است (رجیستری واقعی، بی ایمپورت از modules/*)
+// گام ۸: ارجاع بین‌ماژولی مجوز با alias؛ با دو ماژول ساختگی، مستقل از ماژول‌های نصب‌شده‌ی بیلد.
+// ثبت همین رفتار برای ماژول‌های واقعی: cross-module-specs/permission-aliases.characterization.spec.ts
 describe('permission aliases (step 8)', () => {
-  it('هر توانایی در بیلد کامل همان کدهای قبلی را می‌دهد', () => {
-    expect(getPermissionAliases('manager_approver')).toEqual(['can_act_as_manager']);
-    expect(getPermissionAliases('attendance_entry')).toEqual(['view_wh_attendance']);
-    expect(getPermissionAliases('attendance_supervisor')).toEqual(['can_act_as_supervisor']);
-    expect(getPermissionAliases('count_supervisor_exclusion')).toEqual(['perm_approve_personnel_supervisor']);
-    expect(getPermissionAliases('audit_viewer')).toEqual(['view_sys_payroll']);
+  let restore: () => void;
+
+  // alpha توانایی‌ها را اعلام می‌کند؛ beta صفحه‌اش را با توکن alias می‌بندد
+  const alpha = fakeModule('alpha', {
+    extensions: {
+      permissionAliases: {
+        approver: ['can_approve_alpha'],
+        viewer: ['view_alpha', 'view_alpha_all'],
+      },
+    },
+  });
+  const beta = fakeModule('beta', {
+    extensions: { permissionAliases: { approver: ['can_approve_beta', 'can_approve_alpha'] } },
+    routeAccess: {
+      guardAccessPermissions: [],
+      loginPermissions: [],
+      loginActiveAppModule: 'beta',
+      resolveLoginRoute: () => '/app/beta/dashboard',
+      pagePermissions: {
+        'beta-approvals': [permissionAlias('approver')],
+        'beta-reports': [permissionAlias('viewer'), 'view_beta_reports'],
+      },
+    },
+  });
+
+  beforeEach(() => {
+    restore = useFakeModules(alpha, beta);
+  });
+
+  afterEach(() => restore());
+
+  it('کدهای اعلام‌شده‌ی همه‌ی ماژول‌های نصب‌شده را بی‌تکرار جمع می‌کند', () => {
+    expect(getPermissionAliases('approver')).toEqual(['can_approve_alpha', 'can_approve_beta']);
+    expect(getPermissionAliases('viewer')).toEqual(['view_alpha', 'view_alpha_all']);
     expect(getPermissionAliases('no_such_capability')).toEqual([]);
   });
 
   it('توکن ناشناخته حذف و کد عادی دست‌نخورده می‌ماند', () => {
     expect(expandPermissionAliases(['perm_x', permissionAlias('no_such_capability'), 'perm_x'])).toEqual(['perm_x']);
+    expect(expandPermissionAliases([permissionAlias('viewer'), 'perm_x'])).toEqual(['view_alpha', 'view_alpha_all', 'perm_x']);
   });
 
-  it('گارد مسیر توکن‌های alias را باز می‌کند (همان دسترسی‌های پیشین)', () => {
-    expect(hasRoutePermission('manager-approvals', ['can_act_as_manager'])).toBe(true);
-    expect(hasRoutePermission('attendance', ['view_wh_attendance'])).toBe(true);
-    expect(hasRoutePermission('attendance', ['can_act_as_supervisor'])).toBe(true);
-    expect(hasRoutePermission('fleet', ['view_wh_attendance'])).toBe(true);
-    expect(hasRoutePermission('audit', ['view_sys_payroll'])).toBe(true);
-    expect(hasRoutePermission('manager-approvals', ['view_sys_users'])).toBe(false);
+  it('گارد مسیر توکن‌های alias را باز می‌کند', () => {
+    expect(hasRoutePermission('beta-approvals', ['can_approve_alpha'])).toBe(true);
+    expect(hasRoutePermission('beta-approvals', ['can_approve_beta'])).toBe(true);
+    expect(hasRoutePermission('beta-approvals', ['view_alpha'])).toBe(false);
+    expect(hasRoutePermission('beta-reports', ['view_alpha_all'])).toBe(true);
+    expect(hasRoutePermission('beta-reports', ['view_beta_reports'])).toBe(true);
+    expect(hasRoutePermission('beta-reports', ['view_sys_users'])).toBe(false);
   });
 
-  it('سرپرست کارگاه سرپرست شمارش انبار حساب نمی‌شود', () => {
-    const personas = getModuleRegistry().getSpec('warehouse')?.personas;
-    expect(personas).toBeTruthy();
-    const resolve = (perms: string[]) => personas!.resolveRoleCodes({ perms, userRoles: [], permissionAliases: c => getPermissionAliases(c) });
-    expect(resolve(['view_sys_supervisor'])).toContain('warehouse_supervisor');
-    expect(resolve(['view_sys_supervisor', 'perm_approve_personnel_supervisor'])).not.toContain('warehouse_supervisor');
+  it('ماژولی که نصب نیست سهمی در alias ندارد', () => {
+    restore();
+    restore = useFakeModules(beta);
+    expect(getPermissionAliases('viewer')).toEqual([]);
+    expect(getPermissionAliases('approver')).toEqual(['can_approve_beta', 'can_approve_alpha']);
+    // بی ماژول اعلام‌کننده، توکن به هیچ کدی باز نمی‌شود و صفحه برای همه بسته می‌ماند
+    expect(hasRoutePermission('beta-reports', ['view_alpha'])).toBe(false);
   });
 });

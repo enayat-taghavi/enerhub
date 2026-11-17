@@ -133,4 +133,13 @@ export class CompanySwitcherComponent implements OnInit, OnDestroy {
       this.isOpen = false;
     }
   }
+
+  /** Escape و دکمهٔ برگشت گوشی (که Escape می‌فرستد) فهرست باز را می‌بندند */
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.isOpen) {
+      this.isOpen = false;
+      this.cdr.markForCheck();
+    }
+  }
 }

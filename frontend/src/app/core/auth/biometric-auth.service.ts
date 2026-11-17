@@ -16,7 +16,7 @@ export interface BiometricAuthResult {
 export interface NativeBiometricPlugin {
   isAvailable(): Promise<{ available: boolean; enrolled: boolean; reason?: string }>;
   hasSavedCredentials(): Promise<{ hasSaved: boolean; username?: string }>;
-  saveCredentials(options: { username: string; password: string }): Promise<{ success: boolean }>;
+  saveCredentials(options: { username: string; password: string; title?: string; subtitle?: string; cancelButtonText?: string }): Promise<{ success: boolean }>;
   authenticate(options?: { title?: string; subtitle?: string; cancelButtonText?: string }): Promise<BiometricAuthResult>;
   clearCredentials(): Promise<{ success: boolean }>;
 }
@@ -45,8 +45,10 @@ function purgeLegacyWebCredentials(): void {
 
 /**
  * ورود بیومتریک فقط در برنامهٔ اندروید (Capacitor) فعال است؛ رمز آنجا با کلید Android Keystore
- * رمز می‌شود و در حافظهٔ خصوصی برنامه می‌ماند. در وب و PWA جای امنی برای رمز وجود ندارد،
- * پس ذخیرهٔ رمز به مدیر رمز مرورگر سپرده می‌شود.
+ * رمز می‌شود و در حافظهٔ خصوصی برنامه می‌ماند. کلید به اثر انگشت گره خورده است: ذخیره و خواندن
+ * رمز هر دو پنجرهٔ اثر انگشت باز می‌کنند و با افزوده شدن اثر انگشت تازه به دستگاه، رمز ذخیره‌شده
+ * باطل می‌شود. در وب و PWA جای امنی برای رمز وجود ندارد، پس ذخیرهٔ رمز به مدیر رمز مرورگر
+ * سپرده می‌شود.
  */
 @Injectable({
   providedIn: 'root'
@@ -109,7 +111,8 @@ export class BiometricAuthService {
   }
 
   /**
-   * ذخیره‌سازی امن نام کاربری و رمز عبور پس از ورود موفق (فقط با رضایت کاربر صدا زده می‌شود)
+   * ذخیره‌سازی امن نام کاربری و رمز عبور پس از ورود موفق (فقط با رضایت کاربر صدا زده می‌شود).
+   * پنجرهٔ اثر انگشت باز می‌شود؛ انصراف کاربر یعنی ذخیره نشد (false).
    */
   async saveCredentials(username: string, password: string): Promise<boolean> {
     const cleanUser = username?.trim();

@@ -17,7 +17,6 @@
     "src/app/modules/common/components/app-launcher/*.spec.ts",
     "src/app/modules/common/components/login/*.spec.ts",
     "src/app/core/auth/auth.guard.spec.ts",
-    "src/app/modules/common/components/layout/layout-modular.dom.spec.ts",
-    "src/app/modules/common/components/layout/login-and-app-switching.dom.spec.ts"
+    "src/app/modules/common/components/layout/layout-modular.dom.spec.ts"
   ]
 }

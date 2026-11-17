@@ -11,6 +11,7 @@ import { SystemHealthService } from '../../../../core/services/system-health.ser
 import { AppPersonaService } from '../../../../core/services/app-persona.service';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { ModuleRegistryService } from '../../../../core/modules/module-registry.service';
+import { fakeScopeModule, useFakeModules } from '../../../../core/modules/testing/fake-modules';
 
 try {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -26,6 +27,7 @@ describe('HealthDashboard DOM & Browser Unit Test (Type 1 Vitest + JSDOM)', () =
   let mockRegistry: any;
   let whExtRef: any;
   let accExtRef: any;
+  let restoreModules: () => void;
 
   beforeAll(async () => {
     let localStore: Record<string, string> = {};
@@ -43,6 +45,8 @@ describe('HealthDashboard DOM & Browser Unit Test (Type 1 Vitest + JSDOM)', () =
   });
 
   beforeEach(async () => {
+    // detectScope نشانی را با رجیستری واقعی (نه mock پایین) به قلمرو برمی‌گرداند: دو ماژول ساختگی صاحب دو قلمرو قفل‌شده
+    restoreModules = useFakeModules(fakeScopeModule('finance', ['/app/finance']), fakeScopeModule('warehouse', ['/app/warehouse']));
     mockRouter = {
       events: of(),
       url: '/health'
@@ -130,6 +134,7 @@ describe('HealthDashboard DOM & Browser Unit Test (Type 1 Vitest + JSDOM)', () =
   });
 
   afterEach(() => {
+    restoreModules();
     try {
       localStorage.removeItem('wh_installed_modules');
     } catch {}

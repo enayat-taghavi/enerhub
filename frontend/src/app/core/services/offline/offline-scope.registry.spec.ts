@@ -187,13 +187,6 @@ describe('Offline Scope Registry Resolution (Session 18)', () => {
     expect(errorSpy).toHaveBeenCalled();
   });
 
-  it('7. with setInstalledModules(["warehouse"]), getOfflineDb("finance") is still financeOfflineDb and resolveScopeFromUrl is still finance', () => {
-    getModuleRegistry().setInstalledModules(['warehouse']);
-
-    expect(getOfflineDb('finance')).toBe(financeOfflineDb);
-    expect(resolveScopeFromUrl('/api/payroll/x/')).toBe('finance');
-  });
-
   it('8. resolveOfflineDbStrict returns locked instance, registered DB, or null for invalid/unknown scopes', () => {
     getModuleRegistry().registerModule(validQaMod);
 
@@ -213,16 +206,6 @@ describe('Offline Scope Registry Resolution (Session 18)', () => {
 
     const qaAliasDb = resolveOfflineDbStrict('qa_alias');
     expect(qaAliasDb).toBe(qaDb);
-  });
-
-  it('9. offlineSync.scopeKind equals syncConfig.scopeKind for both real modules', () => {
-    const acct = getModuleRegistry().getSpec('accounting');
-    expect(acct).toBeDefined();
-    expect(acct?.extensions?.offlineSync?.scopeKind).toBe(acct?.extensions?.syncConfig?.scopeKind);
-
-    const wh = getModuleRegistry().getSpec('warehouse');
-    expect(wh).toBeDefined();
-    expect(wh?.extensions?.offlineSync?.scopeKind).toBe(wh?.extensions?.syncConfig?.scopeKind);
   });
 
   it('10. normalizeScope and getCurrentActiveAppScope handle registered non-locked scopes and aliases', () => {

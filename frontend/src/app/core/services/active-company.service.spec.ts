@@ -8,7 +8,7 @@ import { Router } from '@angular/router';
 import { of } from 'rxjs';
 import { ActiveCompanyService } from './active-company.service';
 import { SessionTabService } from './session-tab.service';
-import { ModuleRegistryService } from '../modules/module-registry.service';
+import { fakeModule, useFakeModules } from '../modules/testing/fake-modules';
 import { Company } from '../models/company.model';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 
@@ -196,25 +196,33 @@ describe('ActiveCompanyService (Tab Isolation & Multi-Tenant State)', () => {
   });
 
   it('۸. isModuleEnabled هر ماژول را عمومی از enabled_modules شرکت فعال می‌خواند (پوسته نام ماژولی را نمی‌داند)', () => {
-    const registry = TestBed.inject(ModuleRegistryService);
-    registry.setInstalledModules(['warehouse', 'accounting']);
+    // دو ماژول ساختگی: نتیجه به ماژول‌های نصب‌شده‌ی بیلد وابسته نیست
+    const restore = useFakeModules(fakeModule('alpha'), fakeModule('beta'));
+    try {
+      service.selectCompany({ ...mockCompanyA, enabled_modules: ['alpha', 'beta'] } as Company);
+      expect(service.isModuleEnabled('alpha')).toBe(true);
+      expect(service.isModuleEnabled('beta')).toBe(true);
 
-    service.selectCompany(mockCompanyA);
-    expect(service.isModuleEnabled('warehouse')).toBe(true);
-    expect(service.isModuleEnabled('accounting')).toBe(true);
-
-    service.selectCompany({ ...mockCompanyA, id: 99, enabled_modules: ['accounting'] } as Company);
-    expect(service.isModuleEnabled('warehouse')).toBe(false);
-    expect(service.isModuleEnabled('accounting')).toBe(true);
-    // پوستهٔ عملیات ماژول نیست و هرگز با فهرست شرکت بسته نمی‌شود
-    expect(service.isModuleEnabled('operations')).toBe(true);
+      service.selectCompany({ ...mockCompanyA, id: 99, enabled_modules: ['beta'] } as Company);
+      expect(service.isModuleEnabled('alpha')).toBe(false);
+      expect(service.isModuleEnabled('beta')).toBe(true);
+      // پوستهٔ عملیات ماژول نیست و هرگز با فهرست شرکت بسته نمی‌شود
+      expect(service.isModuleEnabled('operations')).toBe(true);
+    } finally {
+      restore();
+    }
   });
 
   it('۹. بی شرکت فعال یا با پاسخ قدیمی کش (بی enabled_modules) هیچ ماژولی بسته نمی‌شود', () => {
-    expect(service.isModuleEnabled('warehouse')).toBe(true);
-    service.selectCompany({ id: 5, name: 'قدیمی', code: 'OLD' } as Company);
-    expect(service.isModuleEnabled('warehouse')).toBe(true);
-    expect(service.isModuleEnabled('accounting')).toBe(true);
+    const restore = useFakeModules(fakeModule('alpha'), fakeModule('beta'));
+    try {
+      expect(service.isModuleEnabled('alpha')).toBe(true);
+      service.selectCompany({ id: 5, name: 'قدیمی', code: 'OLD' } as Company);
+      expect(service.isModuleEnabled('alpha')).toBe(true);
+      expect(service.isModuleEnabled('beta')).toBe(true);
+    } finally {
+      restore();
+    }
   });
   it('۱۰. با فراخوانی selectCompany با triggerReload=true در صورت تغییر شرکت باید اقدام به بازخوانی صفحه کند', () => {
     service.selectCompany(mockCompanyA, false);

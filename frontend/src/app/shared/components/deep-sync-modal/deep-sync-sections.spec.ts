@@ -6,6 +6,7 @@ import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-
 import { DeepSyncModalComponent, DeepSyncSectionView } from './deep-sync-modal.component';
 import { getModuleRegistry, WhFrontendModule } from '../../../core/modules/module-registry.service';
 import { DeepSyncSectionSpec } from '../../../core/modules/module-contract';
+import { fakeModule, useFakeModules } from '../../../core/modules/testing/fake-modules';
 
 try {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -55,36 +56,33 @@ describe('Deep update sections from module userMenu extensions (step 6, session 
     TestBed.resetTestingModule();
   });
 
-  it('1. the two real modules give their sections in today\'s order with today\'s titles', () => {
-    const secs = registrySections();
-    expect(secs.map(s => s.order)).toEqual([10, 20]);
-    expect(secs.map(s => s.tabLabel)).toEqual(['انبارداری', 'مالی و پرسنلی']);
-    expect(secs.map(s => s.sectionTitle)).toEqual(['لیست انبارها', 'لیست پروژه‌ها / کارگاه‌ها']);
-    expect(secs.map(s => s.opsSectionTitle)).toEqual(['انبارهای فعال سازمان', 'پروژه‌ها و کارگاه‌های مالی']);
-    expect(secs.map(s => s.accent)).toEqual(['indigo', 'emerald']);
-  });
+  it('2. sections of every registered module come in their declared order, each as its own tab in the operations context', () => {
+    const section = (scope: string, order: number, tabLabel: string): DeepSyncSectionSpec => ({ ...QA_SECTION, scope, order, tabLabel });
+    // registered out of order on purpose: the order field decides, not the registration sequence
+    const restore = useFakeModules(
+      fakeModule('qa_mod', { extensions: { userMenu: { deepSync: QA_SECTION } } }),
+      fakeModule('alpha', { extensions: { userMenu: { deepSync: section('alpha', 10, 'TAB-ALPHA') } } }),
+      fakeModule('beta', { extensions: { userMenu: { deepSync: section('beta', 20, 'TAB-BETA') } } }),
+      fakeModule('no_section'),
+    );
+    try {
+      const secs = registrySections();
+      expect(secs.map(s => s.scope)).toEqual(['alpha', 'beta', 'qa_mod']);
 
-  it('2. a registered fake module qa_mod with a deepSync section adds a third tab in the operations context', () => {
-    getModuleRegistry().registerModule({
-      code: 'qa_mod', titleFa: 'آزمون', titleShortFa: 'آزمون', descriptionFa: '', icon: '🧪',
-      routePrefix: '/app/qa-mod', defaultRoute: '/app/qa-mod', scopeKind: 'qa_mod', permissionMarkers: [], roles: [],
-      extensions: { userMenu: { deepSync: QA_SECTION } }
-    });
-    const secs = registrySections();
-    expect(secs.map(s => s.scope)).toEqual(['warehouse', 'finance', 'qa_mod']);
+      component.contextMode = 'operations';
+      component.sections = secs.map(s => toView(s, [{ id: 1, name: 'x' }]));
+      component.isOpen = true;
+      component.ngOnChanges(OPEN);
+      fixture.detectChanges();
 
-    component.contextMode = 'operations';
-    component.sections = secs.map(s => toView(s, s.scope === 'qa_mod' ? [{ id: 7, name: 'هدف هفت' }] : [{ id: 1, name: 'یک' }]));
-    component.isOpen = true;
-    component.ngOnChanges(OPEN);
-    fixture.detectChanges();
-
-    const labels = (Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[]).map(b => b.textContent || '');
-    expect(labels.some(t => t.includes('کل سازمان'))).toBe(true);
-    expect(labels.some(t => t.includes('انبارداری'))).toBe(true);
-    expect(labels.some(t => t.includes('مالی و پرسنلی'))).toBe(true);
-    expect(labels.some(t => t.includes('ماژول آزمون'))).toBe(true);
-    expect(fixture.nativeElement.querySelectorAll('.grid > div').length).toBe(3);
+      const labels = (Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[]).map(b => b.textContent || '');
+      expect(labels.some(t => t.includes('TAB-ALPHA'))).toBe(true);
+      expect(labels.some(t => t.includes('TAB-BETA'))).toBe(true);
+      expect(labels.some(t => t.includes(QA_SECTION.tabLabel))).toBe(true);
+      expect(fixture.nativeElement.querySelectorAll('.grid > div').length).toBe(3);
+    } finally {
+      restore();
+    }
   });
 
   it('3. selecting ids in the qa_mod section emits them under idsByScope.qa_mod', () => {
@@ -130,30 +128,5 @@ describe('Deep update sections from module userMenu extensions (step 6, session 
     expect(text).toContain('فهرست آزمون');
     expect(text).toContain('هدفی یافت نشد.');
     expect(text).not.toContain('کل سازمان');
-  });
-});
-
-describe('module syncConfig hooks and app switcher options (registry contributions)', () => {
-  const byCode = (code: string) => getModuleRegistry().getAllModules().find(m => m.code === code);
-
-  it('warehouse keeps the legacy cursor key and both purge hooks; accounting purges before a deep update and project attendance on 403', () => {
-    const wh = byCode('warehouse')?.extensions?.syncConfig;
-    const acc = byCode('accounting')?.extensions?.syncConfig;
-    expect(wh?.legacyCursorKey).toBe(true);
-    expect(typeof wh?.purgeBeforeDeepUpdate).toBe('function');
-    expect(typeof wh?.purgeOnAccessRevoked).toBe('function');
-    expect(acc?.legacyCursorKey).toBeFalsy();
-    expect(typeof acc?.purgeBeforeDeepUpdate).toBe('function');
-    expect(typeof acc?.purgeOnAccessRevoked).toBe('function');
-  });
-
-  it('switcher options keep the old order and app keys (warehouse, then personnel)', () => {
-    const opts = getModuleRegistry().getAllModules()
-      .map(m => ({ appKey: m.extensions?.launcherTile?.appKey, sw: m.extensions?.launcherTile?.switcher }))
-      .filter(o => !!o.sw)
-      .sort((a, b) => a.sw!.order - b.sw!.order);
-    expect(opts.map(o => o.appKey)).toEqual(['warehouse', 'personnel']);
-    expect(opts.map(o => o.sw!.icon)).toEqual(['package', 'credit-card']);
-    expect(opts.map(o => o.sw!.accent)).toEqual(['indigo', 'emerald']);
   });
 });

@@ -1,4 +1,4 @@
-import { Routes } from '@angular/router';
+import { Route, Routes } from '@angular/router';
 import { inject } from '@angular/core';
 import { AuthStore } from './core/stores/auth.store';
 import { AuthService } from './core/auth/auth.service';
@@ -24,13 +24,14 @@ import { CompaniesManagementComponent } from './modules/common/components/operat
 import { companiesLeaveGuard } from './modules/common/components/operations/companies/companies-leave.guard';
 import { Audit } from './modules/common/components/audit/audit';
 import { HealthDashboardComponent } from './modules/common/components/health-dashboard/health-dashboard';
-import { ModuleRegistryService } from './core/modules/module-registry.service';
+import { ModuleRegistryService, WhFrontendModule } from './core/modules/module-registry.service';
 import { redirectToCompanyDocuments } from './core/modules/documents-archive-route';
 import { ActiveCompanyService } from './core/services/active-company.service';
 
 import { INSTALLED_MODULES } from './modules/installed-modules';
 
-const dynamicModuleRoutes: Routes = INSTALLED_MODULES.filter(m => typeof m.routes === 'function').map(m => {
+/** مسیر ریشه‌ی یک ماژول نصب‌شده (برای آزمون با ماژول ساختگی هم صادر شده است) */
+export function moduleRoute(m: WhFrontendModule): Route {
   const cleanPrefix = m.routePrefix.replace(/^\//, '');
   return {
     path: cleanPrefix,
@@ -51,7 +52,9 @@ const dynamicModuleRoutes: Routes = INSTALLED_MODULES.filter(m => typeof m.route
     canActivateChild: [AuthGuardChild],
     loadChildren: m.routes!
   };
-});
+}
+
+const dynamicModuleRoutes: Routes = INSTALLED_MODULES.filter(m => typeof m.routes === 'function').map(moduleRoute);
 
 export const routes: Routes = [
   // ─── احراز هویت و صفحات عمومی ─────────────────────────

@@ -17,7 +17,8 @@ import { OfflineSyncService } from '../../../../../core/services/offline-sync.se
 import { WebSocketService } from '../../../../../core/http/websocket.service';
 import { ToastService } from '../../../../../shared/components/toast/toast.component';
 import { ConfirmDialogService } from '../../../../../shared/components/confirm-dialog/confirm-dialog.component';
-import { ModuleRegistryService, getModuleRegistry } from '../../../../../core/modules/module-registry.service';
+import { ModuleRegistryService } from '../../../../../core/modules/module-registry.service';
+import { fakeModule, useFakeModules } from '../../../../../core/modules/testing/fake-modules';
 import { PermissionService } from '../../../../../core/services/permission.service';
 
 try {
@@ -29,6 +30,15 @@ describe('OperationsSyncMonitorComponent DOM & Browser Unit Test (Type 1 Vitest 
   let component: OperationsSyncMonitorComponent;
   const permsGranted = new Set<string>();
   const fleetSpy = vi.fn().mockResolvedValue([]);
+  let restoreModules: () => void = () => {};
+
+  // two fake modules with their own monitored queue (operations.syncMonitorScope); only stock provides a conflict sample
+  const stock = fakeModule('stock', {
+    extensions: { operations: { syncMonitorScope: 'stock', queueLabelFa: 'STOCK', queueOrder: 10, conflictSimulation: () => ({}) } },
+  });
+  const ledger = fakeModule('ledger', {
+    extensions: { operations: { syncMonitorScope: 'ledger', queueLabelFa: 'LEDGER', queueOrder: 20 } },
+  });
 
   beforeAll(async () => {
     let localStore: Record<string, string> = {};
@@ -55,6 +65,7 @@ describe('OperationsSyncMonitorComponent DOM & Browser Unit Test (Type 1 Vitest 
   });
 
   beforeEach(async () => {
+    restoreModules = useFakeModules(stock, ledger);
     permsGranted.clear();
     fleetSpy.mockClear();
     await TestBed.configureTestingModule({
@@ -77,67 +88,67 @@ describe('OperationsSyncMonitorComponent DOM & Browser Unit Test (Type 1 Vitest 
 
   afterEach(() => {
     localStorage.removeItem('wh_installed_modules');
-    getModuleRegistry().setInstalledModules(['warehouse', 'accounting']);
+    restoreModules();
     TestBed.resetTestingModule();
   });
 
-  it('۱. در حالت پیش‌فرض (Full Suite): هر دو صف انبارداری و مالی در خلاصه نمایش داده می‌شوند', () => {
-    const registry = TestBed.inject(ModuleRegistryService);
-    registry.setInstalledModules(['platform', 'warehouse', 'accounting']);
-
-    component.queueCounts.set({ warehouse: 0, finance: 0 });
+  it('1. with both modules installed, both queues are in the summary in queueOrder', () => {
+    component.queueCounts.set({ stock: 0, ledger: 0 });
     fixture.detectChanges();
 
-    expect(component.queueSummaryText).toBe('انبارداری: 0 | مالی: 0');
+    expect(component.queueSummaryText).toBe('STOCK: 0 | LEDGER: 0');
   });
 
-  it('۲. در حالت فقط مالی و بدون صف معلق انبار: فقط مالی در خلاصه نمایش داده می‌شود (بی‌ردپای انبار)', () => {
+  it('2. with only one module installed and nothing pending, the queue of the other module is not shown', () => {
     const registry = TestBed.inject(ModuleRegistryService);
-    registry.setInstalledModules(['platform', 'accounting']);
+    registry.setInstalledModules(['ledger']);
 
-    component.queueCounts.set({ warehouse: 0, finance: 0 });
+    component.queueCounts.set({ stock: 0, ledger: 0 });
     fixture.detectChanges();
 
-    expect(component.isQueueShown('warehouse')).toBe(false);
-    expect(component.isQueueShown('finance')).toBe(true);
-    expect(component.queueSummaryText).toBe('مالی: 0');
-  });
+    expect(component.isQueueShown('stock')).toBe(false);
+    expect(component.isQueueShown('ledger')).toBe(true);
+    expect(component.queueSummaryText).toBe('LEDGER: 0');
 
-  it('۳. در حالت فقط مالی اما با رکوردهای معلق انبار (R7): صف انبار هرگز پنهان نمی‌شود تا از هدررفت داده جلوگیری شود', () => {
-    const registry = TestBed.inject(ModuleRegistryService);
-    registry.setInstalledModules(['platform', 'accounting']);
-
-    component.queueCounts.set({ warehouse: 3, finance: 1 });
+    registry.setInstalledModules(['stock']);
     fixture.detectChanges();
 
-    expect(component.isQueueShown('warehouse')).toBe(true);
-    expect(component.isQueueShown('finance')).toBe(true);
-    expect(component.queueSummaryText).toBe('انبارداری: 3 | مالی: 1');
+    expect(component.isQueueShown('stock')).toBe(true);
+    expect(component.isQueueShown('ledger')).toBe(false);
+    expect(component.queueSummaryText).toBe('STOCK: 0');
   });
 
-  it('۴. در حالت فقط انبار: فقط انبارداری نمایش داده می‌شود و مالی بدون رکورد پنهان است', () => {
+  it('3. (R7) the queue of a module that is not installed is never hidden while it has pending records (no data loss)', () => {
     const registry = TestBed.inject(ModuleRegistryService);
-    registry.setInstalledModules(['platform', 'warehouse']);
+    registry.setInstalledModules(['ledger']);
 
-    component.queueCounts.set({ warehouse: 0, finance: 0 });
+    component.queueCounts.set({ stock: 3, ledger: 1 });
     fixture.detectChanges();
 
-    expect(component.isQueueShown('warehouse')).toBe(true);
-    expect(component.isQueueShown('finance')).toBe(false);
-    expect(component.queueSummaryText).toBe('انبارداری: 0');
+    expect(component.isQueueShown('stock')).toBe(true);
+    expect(component.isQueueShown('ledger')).toBe(true);
+    expect(component.queueSummaryText).toBe('STOCK: 3 | LEDGER: 1');
   });
 
-  it('۵. دکمهٔ شبیه‌سازی تداخل فقط در نصب دارای انبار دیده می‌شود و در نصب فقط مالی چیزی در صف مالی نمی‌نویسد (L16)', async () => {
+  it('4. pending records of a scope no module of this build declares are summed under the catch-all queue', () => {
+    component.queueCounts.set({ stock: 0, ledger: 0, orphan_a: 2, orphan_b: 3 });
+    fixture.detectChanges();
+
+    expect(component.monitoredQueues.map(q => q.count)).toEqual([0, 0, 5]);
+    expect(component.monitoredQueues[2].scope).toBe('');
+  });
+
+  it('5. (L16) the conflict simulation button shows only while the module that provides the sample is installed; otherwise nothing is written', async () => {
     const registry = TestBed.inject(ModuleRegistryService);
     const hasSimulateButton = () =>
       Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
         .some(b => (b.textContent || '').includes('شبیه‌سازی تداخل'));
 
-    registry.setInstalledModules(['platform', 'warehouse', 'accounting']);
     fixture.detectChanges();
     expect(hasSimulateButton()).toBe(true);
+    expect(component.conflictSimulator?.scope).toBe('stock');
 
-    registry.setInstalledModules(['platform', 'accounting']);
+    registry.setInstalledModules(['ledger']);
     fixture.detectChanges();
     expect(hasSimulateButton()).toBe(false);
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@angular/compiler';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TestBed, getTestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { Router, UrlTree, provideRouter } from '@angular/router';
@@ -9,12 +9,12 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 
 import { routes } from '../../app.routes';
-import { INSTALLED_MODULES } from '../../modules/installed-modules';
 import { AuthService } from './auth.service';
 import { AuthStore } from '../stores/auth.store';
 import { ModuleRegistryService, getModuleRegistry } from '../modules/module-registry.service';
 import { ActiveCompanyService } from '../services/active-company.service';
 import { Company } from '../models/company.model';
+import { fakeModule, useFakeModules } from '../modules/testing/fake-modules';
 
 try {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
@@ -25,8 +25,20 @@ describe('Company documents archive merged into the company studio', () => {
   let moduleRegistry: ModuleRegistryService;
   let companies: ActiveCompanyService;
   let router: Router;
+  let restoreModules: () => void;
 
-  const company = (id: number, levels: Record<string, 'none' | 'read' | 'write'>): Company =>
+  // ماژول ساختگی archive بخش مشارکتی تب «مدارک» را با بخش مجوز docs_archive اعلام می‌کند؛ plain هیچ بخشی ندارد.
+  // ثبت همین رفتار برای ماژول واقعی دارای بایگانی: cross-module-specs/company-documents-route.characterization.spec.ts
+  const archive = fakeModule('archive', {
+    extensions: {
+      companies: {
+        studioSections: [{ slot: 'documents', order: 10, permissionSection: 'docs_archive', loadComponent: async () => class {} }],
+      },
+    },
+  });
+  const plain = fakeModule('plain');
+
+  const company =(id: number, levels: Record<string, 'none' | 'read' | 'write'>): Company =>
     ({ id, code: `C${id}`, name: `شرکت ${id}`, is_active: true, section_levels: levels } as Company);
 
   const redirectOf = (list: any[], path: string): string => {
@@ -53,8 +65,8 @@ describe('Company documents archive merged into the company studio', () => {
     TestBed.resetTestingModule();
     vi.stubGlobal('localStorage', memoryStorage());
     vi.stubGlobal('sessionStorage', memoryStorage());
+    restoreModules = useFakeModules(archive, plain);
     moduleRegistry = getModuleRegistry();
-    moduleRegistry.setInstalledModules(['warehouse', 'accounting']);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -69,23 +81,18 @@ describe('Company documents archive merged into the company studio', () => {
     router = TestBed.inject(Router);
   });
 
+  afterEach(() => restoreModules());
+
   it('the root redirect sends a user without module access to the restricted studio', () => {
     expect(redirectOf(routes, 'app')).toBe('app/companies');
     expect(redirectOf(routes, '')).toBe('app/companies');
   });
 
-  it('legacy archive urls open the documents tab of the active company', async () => {
-    // مسیرهای قدیمی ماژولِ دارای بایگانی (از رجیستری، بی نام بردن ماژول)
-    const owner = INSTALLED_MODULES.find(m => m.extensions?.layoutNav?.hasCompanyDocumentsArchive);
-    expect(owner?.routes).toBeDefined();
-    const moduleRoutes = await owner!.routes!();
+  it('legacy archive urls open the documents tab of the active company', () => {
     companies.manageableCompanies.set([company(7, { founding_docs: 'read' })]);
     companies.selectCompany(company(7, {}));
     expect(redirectOf(routes, 'documents')).toBe('/app/companies/7?tab=documents');
     expect(redirectOf(routes, 'company-documents')).toBe('/app/companies/7?tab=documents');
-    expect(redirectOf(moduleRoutes, 'company-documents')).toBe('/app/companies/7?tab=documents');
-    expect(redirectOf(moduleRoutes, 'company-documents-archive')).toBe('/app/companies/7?tab=documents');
-    expect(redirectOf(moduleRoutes, 'documents')).toBe('/app/companies/7?tab=documents');
   });
 
   it('without an active company the legacy archive url opens the company list', () => {
@@ -114,7 +121,7 @@ describe('Company documents archive merged into the company studio', () => {
   });
 
   it('without the archive module installed only the core documents section counts', () => {
-    moduleRegistry.setInstalledModules(['warehouse']);
+    moduleRegistry.setInstalledModules(['plain']);
     companies.manageableCompanies.set([company(2, { docs_archive: 'write' })]);
     expect(companies.hasCompanyDocumentsAccess()).toBe(false);
   });

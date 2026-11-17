@@ -10,6 +10,7 @@ import { StateService } from '../../../core/services/state.service';
 import { AccountsHttpService } from '../../../core/http/accounts-http.service';
 import { ScopeDirectoryService } from '../../../core/http/scope-directory.service';
 import { ModuleRegistryService } from '../../../core/modules/module-registry.service';
+import { fakeScopeModule, useFakeModules } from '../../../core/modules/testing/fake-modules';
 import { ToastService } from '../toast/toast.component';
 import { ConfirmDialogService } from '../confirm-dialog/confirm-dialog.component';
 import { PwaUpdateService } from '../../../core/services/pwa-update.service';
@@ -38,8 +39,15 @@ describe('UserMenuComponent Deep Sync Logic & Behavior Tests', () => {
   let mockCdr: any;
   let mockPersona: any;
   let mockApi: any;
+  let restoreModules: () => void;
+
+  // currentScopeContext reads route prefixes from the real registry singleton (not the mock below):
+  // two fake owners of the locked scopes declare them, so the result does not depend on the build's modules
+  const financeOwner = fakeScopeModule('finance', ['/app/finance', '/app/personnel', '/app/payroll', '/app/treasury', '/app/projects']);
+  const warehouseOwner = fakeScopeModule('warehouse', ['/app/warehouse', '/app/inventory', '/app/counting', '/app/items', '/app/tag-templates']);
 
   beforeEach(() => {
+    restoreModules = useFakeModules(financeOwner, warehouseOwner);
     mockAuth = {
       currentUser: () => ({ id: 1, full_name: 'مدیر سیستم', username: 'admin' }),
       logout: vi.fn()
@@ -214,6 +222,7 @@ describe('UserMenuComponent Deep Sync Logic & Behavior Tests', () => {
   });
 
   afterEach(() => {
+    restoreModules();
     vi.restoreAllMocks();
   });
 

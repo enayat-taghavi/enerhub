@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SessionTabService } from './session-tab.service';
-import { getModuleRegistry } from '../modules/module-registry.service';
+import { fakeModule, useFakeModules } from '../modules/testing/fake-modules';
 
 function createStorageMock() {
   let store: Record<string, string> = {};
@@ -24,13 +24,16 @@ if (!(globalThis as any).sessionStorage) {
 
 describe('SessionTabService: getActiveApp', () => {
   let service: SessionTabService;
-  let origInstalledCodes: string[] = [];
   let origSessionActiveApp: string | null = null;
   let origLocalActiveApp: string | null = null;
   let origWhInstalledModules: string | null = null;
+  let restoreModules: () => void = () => {};
+
+  // the launcher app key may differ from the module code (beta -> beta_desk)
+  const alpha = fakeModule('alpha', { extensions: { launcherTile: { themeColor: 'indigo', tags: [], appKey: 'alpha' } } });
+  const beta = fakeModule('beta', { extensions: { launcherTile: { themeColor: 'emerald', tags: [], appKey: 'beta_desk' } } });
 
   beforeEach(() => {
-    origInstalledCodes = getModuleRegistry().getInstalledCodes();
     try {
       origSessionActiveApp = sessionStorage.getItem('active_app_module');
     } catch {
@@ -66,7 +69,7 @@ describe('SessionTabService: getActiveApp', () => {
       } catch {}
     }
 
-    getModuleRegistry().setInstalledModules(['warehouse', 'accounting']);
+    restoreModules = useFakeModules(alpha, beta);
     service = new SessionTabService();
   });
 
@@ -127,19 +130,17 @@ describe('SessionTabService: getActiveApp', () => {
       window.history.pushState({}, '', '/');
     }
 
-    if (origInstalledCodes && origInstalledCodes.length > 0) {
-      getModuleRegistry().setInstalledModules(origInstalledCodes);
-    }
+    restoreModules();
   });
 
-  it('/app/warehouse/counter gives warehouse', () => {
-    window.history.pushState({}, '', '/app/warehouse/counter');
-    expect(service.getActiveApp()).toBe('warehouse');
+  it('/app/alpha/counter gives the launcher app key of module alpha', () => {
+    window.history.pushState({}, '', '/app/alpha/counter');
+    expect(service.getActiveApp()).toBe('alpha');
   });
 
-  it('/app/finance/x gives personnel', () => {
-    window.history.pushState({}, '', '/app/finance/x');
-    expect(service.getActiveApp()).toBe('personnel');
+  it('/app/beta/x gives the launcher app key of module beta, not its code', () => {
+    window.history.pushState({}, '', '/app/beta/x');
+    expect(service.getActiveApp()).toBe('beta_desk');
   });
 
   it('/app/operations/cockpit gives operations', () => {

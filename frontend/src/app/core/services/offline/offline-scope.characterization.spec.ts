@@ -3,12 +3,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   normalizeScope,
   getScopedDbName,
-  resolveScopeFromUrl,
   getCurrentActiveAppScope,
   getOfflineDb,
   warehouseOfflineDb,
   financeOfflineDb,
-  AppScope,
   SyncQueueEntry,
   SyncErrorEntry
 } from '../offline-db';
@@ -100,64 +98,6 @@ describe('Offline Scope Characterization & Dual-Queue Invariants (Session 16)', 
   });
 
   // ─────────────────────────────────────────────────────────────
-  // (b) resolveScopeFromUrl across 3 installed module subsets
-  // ─────────────────────────────────────────────────────────────
-  it('(b) resolveScopeFromUrl routes 23+ URLs consistently across all three installed module subsets', () => {
-    const subsets = [
-      ['warehouse', 'accounting'],
-      ['warehouse'],
-      ['accounting'],
-    ];
-
-    const urlTestCases: Array<{ url: string | null; expected: AppScope; label: string }> = [
-      // 8 Finance patterns
-      { url: '/api/v1/personnel/users/', expected: 'finance', label: '1. /personnel' },
-      { url: '/api/v1/payroll/slips/generate/', expected: 'finance', label: '2. /payroll' },
-      { url: '/api/v1/finance/transactions/', expected: 'finance', label: '3. /finance' },
-      { url: '/api/v1/treasury/cheques/', expected: 'finance', label: '4. /treasury' },
-      { url: '/api/v1/attendance/records/', expected: 'finance', label: '5. /attendance' },
-      { url: '/api/v1/paya/transfers/batch/', expected: 'finance', label: '6. /paya' },
-      { url: '/api/v1/slips/monthly/', expected: 'finance', label: '7. /slips' },
-      { url: '/api/v1/fiscal/periods/', expected: 'finance', label: '8. /fiscal' },
-
-      // Warehouse and core entities
-      { url: '/api/v1/warehouse/doc-tasks/123/', expected: 'warehouse', label: '9. /doc-tasks/' },
-      { url: '/api/v1/inventory/items/', expected: 'warehouse', label: '10. /inventory/' },
-      { url: '/api/v1/warehouses/4/locations/', expected: 'warehouse', label: '11. /warehouses/' },
-      { url: '/api/v1/chat/messages/', expected: 'warehouse', label: '12. /chat/' },
-      { url: '/api/v1/notifications/unread/', expected: 'warehouse', label: '13. /notifications/' },
-      { url: '/api/v1/auth/refresh/', expected: 'warehouse', label: '14. /auth/refresh/' },
-
-      // Absolute URLs
-      { url: 'https://soft.farsalish.ir/api/v1/inventory/items/', expected: 'warehouse', label: '15. absolute https warehouse' },
-      { url: 'https://soft.farsalish.ir/api/v1/personnel/list/', expected: 'finance', label: '16. absolute https finance' },
-
-      // Uppercase URLs
-      { url: '/API/V1/PAYROLL/MONTHLY/', expected: 'finance', label: '17. uppercase payroll' },
-      { url: '/API/V1/INVENTORY/STOCK/', expected: 'warehouse', label: '18. uppercase inventory' },
-
-      // Additional endpoints
-      { url: '/api/v1/operations/users/', expected: 'warehouse', label: '19. operations endpoint' },
-      { url: '/api/v1/auth/login/', expected: 'warehouse', label: '20. auth login' },
-      { url: '/api/v1/projects/', expected: 'warehouse', label: '21. projects endpoint' },
-      { url: '/api/v1/attendance/devices/sync/', expected: 'finance', label: '22. attendance sync' },
-      { url: '/api/v1/doc-tasks/summary/', expected: 'warehouse', label: '23. doc-tasks summary' },
-
-      // null URL falls back to getCurrentActiveAppScope()
-      { url: null, expected: 'warehouse', label: '24. null URL (default scope)' },
-    ];
-
-    for (const subset of subsets) {
-      getModuleRegistry().setInstalledModules(subset);
-
-      for (const { url, expected, label } of urlTestCases) {
-        const result = resolveScopeFromUrl(url);
-        expect(result, `Subset [${subset.join(', ')}] for ${label}`).toBe(expected);
-      }
-    }
-  });
-
-  // ─────────────────────────────────────────────────────────────
   // (c) getCurrentActiveAppScope priority hierarchy
   // ─────────────────────────────────────────────────────────────
   it('(c-1) getCurrentActiveAppScope respects tab-scoped sessionStorage active_app_module', () => {
@@ -174,20 +114,6 @@ describe('Offline Scope Characterization & Dual-Queue Invariants (Session 16)', 
   it('(c-2) getCurrentActiveAppScope respects tab-scoped sessionStorage wh_active_app', () => {
     sessionStorage.setItem('wh_active_app', 'finance');
     expect(getCurrentActiveAppScope()).toBe('finance');
-  });
-
-  it('(c-3) getCurrentActiveAppScope falls back to window.location.pathname when session is empty', () => {
-    window.history.pushState({}, '', '/app/finance/x');
-    expect(getCurrentActiveAppScope()).toBe('finance');
-
-    window.history.pushState({}, '', '/app/warehouse/x');
-    expect(getCurrentActiveAppScope()).toBe('warehouse');
-
-    window.history.pushState({}, '', '/app/operations/users');
-    expect(getCurrentActiveAppScope()).toBe('warehouse');
-
-    window.history.pushState({}, '', '/');
-    expect(getCurrentActiveAppScope()).toBe('warehouse');
   });
 
   it('(c-4) getCurrentActiveAppScope falls back to localStorage active_app_module on path /', () => {

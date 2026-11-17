@@ -8,7 +8,6 @@ import { Router } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 
 import { NotificationCenterComponent, NotificationItem, isInAppUrl } from './notification-center.component';
-import { INSTALLED_MODULES } from '../../../modules/installed-modules';
 import { ModuleRegistryService } from '../../../core/modules/module-registry.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { WebSocketService } from '../../../core/http/websocket.service';
@@ -20,9 +19,29 @@ try {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 } catch {}
 
-const accountingModule = INSTALLED_MODULES.find(m => m.code === 'accounting');
-const ACCOUNTING_NOTIFICATION_HANDLERS: NotificationHandler[] =
-  (accountingModule?.extensions?.notificationHandlers as NotificationHandler[]) || [];
+// Handlers of two fake modules. The handlers of the real modules are pinned in
+// cross-module-specs/notification-handlers.characterization.spec.ts
+const ALPHA_HANDLERS: NotificationHandler[] = [
+  {
+    canHandle: item => item.target_model === 'FakeDoc',
+    navigate: ctx => {
+      ctx.router.navigate(['/app/alpha/docs'], {
+        queryParams: { id: ctx.item.target_id, approver: ctx.userPerms.includes('can_approve_alpha'), superuser: ctx.isSuperuser }
+      });
+    }
+  },
+  { canHandle: item => item.target_model === 'FakeDoc', navigate: ctx => { ctx.router.navigate(['/app/alpha/never']); } },
+];
+const BETA_HANDLERS: NotificationHandler[] = [
+  {
+    canHandle: item => item.notification_type === 'fake_request',
+    navigate: ctx => {
+      ctx.router.navigate(['/app/beta/requests'], {
+        queryParams: { superuser: ctx.isSuperuser, aliases: ctx.permissionAliases?.('no_such_capability').length }
+      });
+    }
+  },
+];
 
 describe('NotificationCenterComponent DOM & Browser Unit Test (Type 1 Vitest + JSDOM)', () => {
   let fixture: ComponentFixture<NotificationCenterComponent>;
@@ -37,8 +56,6 @@ describe('NotificationCenterComponent DOM & Browser Unit Test (Type 1 Vitest + J
 
   let currentUnreadCount: number;
   let currentNotifications: NotificationItem[];
-  let currentVehicleResponse: any;
-  let currentProfileResponse: any;
 
   beforeAll(() => {
     let localStore: Record<string, string> = {};
@@ -58,8 +75,6 @@ describe('NotificationCenterComponent DOM & Browser Unit Test (Type 1 Vitest + J
   beforeEach(async () => {
     currentUnreadCount = 0;
     currentNotifications = [];
-    currentVehicleResponse = { id: 12, plate_number: '12B345', approval_status: 'pending_accountant' };
-    currentProfileResponse = { id: 88, national_code: '0012345678', approval_status: 'pending_supervisor' };
 
     mockHttp = {
       get: vi.fn().mockImplementation((url: string) => {
@@ -68,12 +83,6 @@ describe('NotificationCenterComponent DOM & Browser Unit Test (Type 1 Vitest + J
         }
         if (url.includes('/notifications/')) {
           return of(currentNotifications);
-        }
-        if (url.includes('/personnel/vehicles/')) {
-          return of(currentVehicleResponse);
-        }
-        if (url.includes('/personnel/profiles/')) {
-          return of(currentProfileResponse);
         }
         return of({});
       }),
@@ -102,11 +111,10 @@ describe('NotificationCenterComponent DOM & Browser Unit Test (Type 1 Vitest + J
     mockRegistry = {
       getExtensions: vi.fn().mockImplementation((point: string) => {
         if (point === 'notificationHandlers') {
-          return [{
-            module: accountingModule || ({ code: 'accounting' } as any),
-            moduleCode: 'accounting',
-            extension: ACCOUNTING_NOTIFICATION_HANDLERS
-          }];
+          return [
+            { module: { code: 'alpha' } as any, moduleCode: 'alpha', extension: ALPHA_HANDLERS },
+            { module: { code: 'beta' } as any, moduleCode: 'beta', extension: BETA_HANDLERS },
+          ];
         }
         return [];
       })
@@ -205,150 +213,62 @@ describe('NotificationCenterComponent DOM & Browser Unit Test (Type 1 Vitest + J
     expect(rows[2].textContent).toContain('پیام تست ۳');
   });
 
-  it('b) Fleet: with the accounting registry and manager permission set, clicking a fleet_change_request item calls Router.navigate with changes tab', () => {
-    mockAuth.user.mockReturnValue({
-      permissions: ['perm_approve_fleet_manager'],
-      is_superuser: false
-    });
+  it('b) A click goes to the first module handler that can handle the item, with the user permissions in its context', () => {
+    mockAuth.user.mockReturnValue({ permissions: ['can_approve_alpha'], is_superuser: false });
 
-    const fleetItem: NotificationItem = {
+    const docItem: NotificationItem = {
       id: 201,
-      title: 'درخواست تغییرات ناوگان',
-      message: 'درخواست تغییرات راننده ثبت شد',
-      notification_type: 'fleet_change_request',
+      title: 'fake doc notice',
+      message: 'a document waits for approval',
+      notification_type: 'workflow',
+      target_model: 'FakeDoc',
+      target_id: '12',
+      is_read: false,
+      created_at: '2026-10-16T10:00:00Z'
+    };
+    currentUnreadCount = 1;
+    currentNotifications = [docItem];
+
+    fixture.detectChanges();
+    openPanel();
+
+    getNotificationRow('fake doc notice').click();
+    fixture.detectChanges();
+
+    // the second handler also matches FakeDoc but must not run
+    expect(mockRouter.navigate).toHaveBeenCalledTimes(1);
+    expect(mockRouter.navigate).toHaveBeenCalledWith(
+      ['/app/alpha/docs'],
+      { queryParams: { id: '12', approver: true, superuser: false } }
+    );
+  });
+
+  it('c) A handler of a second module is reached when no earlier handler matches; the context carries the alias resolver', () => {
+    mockAuth.user.mockReturnValue({ permissions: [], is_superuser: true });
+
+    const requestItem: NotificationItem = {
+      id: 301,
+      title: 'fake request notice',
+      message: 'a change request was filed',
+      notification_type: 'fake_request',
       target_model: null,
       target_id: null,
       is_read: false,
       created_at: '2026-10-16T10:00:00Z'
     };
     currentUnreadCount = 1;
-    currentNotifications = [fleetItem];
+    currentNotifications = [requestItem];
 
     fixture.detectChanges();
     openPanel();
 
-    const row = getNotificationRow('درخواست تغییرات ناوگان');
-    row.click();
+    getNotificationRow('fake request notice').click();
     fixture.detectChanges();
 
+    expect(mockRouter.navigate).toHaveBeenCalledTimes(1);
     expect(mockRouter.navigate).toHaveBeenCalledWith(
-      ['/app/finance/manager-fleet'],
-      { queryParams: { tab: 'changes' } }
-    );
-  });
-
-  it('c) A VehicleDriverProfile item for the accountant permission set: calls Router.navigate with same arguments as handler spec', () => {
-    mockAuth.user.mockReturnValue({
-      permissions: ['perm_approve_fleet_finance'],
-      is_superuser: false
-    });
-
-    currentVehicleResponse = {
-      id: 12,
-      plate_number: '12B345',
-      approval_status: 'pending_accountant'
-    };
-
-    const vehicleItem: NotificationItem = {
-      id: 301,
-      title: 'پرونده ناوگان راننده',
-      message: 'ناوگان جدید نیازمند تایید حسابدار است',
-      notification_type: 'workflow',
-      target_model: 'VehicleDriverProfile',
-      target_id: '12',
-      is_read: false,
-      created_at: '2026-10-16T10:00:00Z'
-    };
-    currentUnreadCount = 1;
-    currentNotifications = [vehicleItem];
-
-    fixture.detectChanges();
-    openPanel();
-
-    const row = getNotificationRow('پرونده ناوگان راننده');
-    row.click();
-    fixture.detectChanges();
-
-    expect(mockRouter.navigate).toHaveBeenCalledWith(
-      ['/app/finance/accountant-fleet'],
-      { queryParams: { tab: 'new', q: '12B345' } }
-    );
-  });
-
-  it('d1) A PersonnelProfile item for the supervisor permission set: calls Router.navigate with same arguments as handler spec', () => {
-    mockAuth.user.mockReturnValue({
-      permissions: ['perm_approve_personnel_supervisor'],
-      is_superuser: false
-    });
-
-    currentProfileResponse = {
-      id: 88,
-      national_code: '0012345678',
-      approval_status: 'pending_supervisor'
-    };
-
-    const personnelItem: NotificationItem = {
-      id: 401,
-      title: 'پرونده پرسنلی سرپرست',
-      message: 'پرسنل جدید نیازمند تایید سرپرست کارگاه است',
-      notification_type: 'workflow',
-      target_model: 'PersonnelProfile',
-      target_id: '88',
-      is_read: false,
-      created_at: '2026-10-16T10:00:00Z'
-    };
-    currentUnreadCount = 1;
-    currentNotifications = [personnelItem];
-
-    fixture.detectChanges();
-    openPanel();
-
-    const row = getNotificationRow('پرونده پرسنلی سرپرست');
-    row.click();
-    fixture.detectChanges();
-
-    expect(mockRouter.navigate).toHaveBeenCalledWith(
-      ['/app/finance/supervisor-personnel'],
-      { queryParams: { tab: 'new', q: '0012345678' } }
-    );
-  });
-
-  it('d2) A PersonnelProfile item for a plain employee: calls Router.navigate with same arguments as handler spec', () => {
-    mockAuth.user.mockReturnValue({
-      permissions: [],
-      is_superuser: false
-    });
-
-    currentProfileResponse = {
-      id: 88,
-      national_code: '0012345678',
-      approval_status: 'approved',
-      section: 4
-    };
-
-    const plainEmployeeItem: NotificationItem = {
-      id: 402,
-      title: 'پرونده پرسنلی کارمند',
-      message: 'پرونده پرسنلی شما با موفقیت تایید شد',
-      notification_type: 'workflow',
-      target_model: 'PersonnelProfile',
-      target_id: '88',
-      is_read: false,
-      created_at: '2026-10-16T10:00:00Z'
-    };
-    currentUnreadCount = 1;
-    currentNotifications = [plainEmployeeItem];
-
-    fixture.detectChanges();
-    openPanel();
-
-    const row = getNotificationRow('پرونده پرسنلی کارمند');
-    row.click();
-    fixture.detectChanges();
-
-    expect(mockRouter.navigate).toHaveBeenCalledWith(
-      ['/app/finance/employee-new-personnel'],
-      { queryParams: { section_id: 4, search: '0012345678' } }
+      ['/app/beta/requests'],
+      { queryParams: { superuser: true, aliases: 0 } }
     );
   });
 

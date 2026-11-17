@@ -22,7 +22,12 @@ const config: CapacitorConfig = {
   },
   plugins: {
     CapacitorUpdater: {
-      autoUpdate: false
+      autoUpdate: false,
+      // به‌روزرسانی فقط از سرور خودمان می‌آید (live-update.ts). نشانی‌های پیش‌فرض افزونه
+      // (plugin.capgo.app) خالی می‌شوند تا هیچ آمار یا اطلاعات دستگاهی به سرور بیرونی نرود.
+      statsUrl: '',
+      channelUrl: '',
+      updateUrl: ''
     }
   }
 };

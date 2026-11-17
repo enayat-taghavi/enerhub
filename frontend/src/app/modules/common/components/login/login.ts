@@ -172,6 +172,13 @@ export class Login implements OnInit, OnDestroy {
       });
 
       if (!creds || !creds.username || !creds.password) {
+        // با افزوده شدن اثر انگشت تازه به دستگاه، رمز ذخیره‌شده باطل و پاک می‌شود
+        const stillSaved = await this.biometricAuth.hasSavedCredentials();
+        if (this.hasBiometricCredentials && !stillSaved) {
+          this.hasBiometricCredentials = false;
+          this.saveBiometric = false;
+          this.loginErrorMessage = 'ورود با اثر انگشت غیرفعال شد؛ یک بار با رمز وارد شوید.';
+        }
         this.isBiometricAuthenticating = false;
         this.cdr.detectChanges();
         return;

@@ -28,6 +28,23 @@ DEFAULTS = {
     # فقط شبیه‌ساز
     'KARVAR_SIM_OTP': '12345',
     'KARVAR_SIM_PROVINCES': (5,),
+    # ---- پرتال مشترکین (energy_portal)
+    # خالی (پیش‌فرض) یعنی ورود پیامکی بسته است. test فقط با تنظیم صریح روی دستگاه آزمایشی: کد ثابت
+    # PORTAL_SMS_TEST_CODE، هیچ پیامکی نمی‌رود و کد هیچ‌جا چاپ نمی‌شود؛ با DJANGO_ENV=production یا
+    # KARVAR_BACKEND=real پذیرفته نمی‌شود. real در مرحله‌ی ه۵.
+    'PORTAL_SMS_BACKEND': '',
+    'PORTAL_SMS_TEST_CODE': '123456',
+    'PORTAL_OTP_TTL_SECONDS': 120,
+    'PORTAL_OTP_MAX_ATTEMPTS': 5,
+    'PORTAL_OTP_RESEND_SECONDS': 120,
+    # سقف کد ورود در ۲۴ ساعت: هر موبایل، هر IP (کاربران اینترنت همراه IP مشترک دارند) و کل پیامک‌ها (هزینه)
+    'PORTAL_OTP_DAILY_PER_MOBILE': 10,
+    'PORTAL_OTP_DAILY_PER_IP': 100,
+    'PORTAL_OTP_DAILY_TOTAL': 3000,
+    # اعتبار نشست مشترک (روز)؛ با هر استفاده تمدید می‌شود
+    'PORTAL_SESSION_DAYS': 30,
+    # کد شرکت کاروری که همه‌ی ثبت‌های پرتال به آن می‌رود (مرحله‌ی ه۳)؛ خالی یعنی ثبت از پرتال بسته است
+    'ENERGY_PORTAL_COMPANY': '',
 }
 
 

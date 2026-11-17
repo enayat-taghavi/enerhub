@@ -14,7 +14,9 @@ set "ROOT_DIR=%~dp0..\.."
 set "BACKEND_DIR=%ROOT_DIR%\backend"
 set "FRONT_DIR=%ROOT_DIR%\frontend"
 set "WH_MOD_VAL=energy"
-set "BACKEND_CMD=set WH_MODULES=%WH_MOD_VAL%&& .\venv\Scripts\python.exe -m daphne -b 0.0.0.0 -p 8100 config.asgi:application"
+rem PORTAL_SMS_BACKEND=test: subscriber portal login with the fixed test code (no SMS); test machine only,
+rem refused by the backend when DJANGO_ENV=production or KARVAR_BACKEND=real.
+set "BACKEND_CMD=set WH_MODULES=%WH_MOD_VAL%&& set PORTAL_SMS_BACKEND=test&& .\venv\Scripts\python.exe -m daphne -b 0.0.0.0 -p 8100 config.asgi:application"
 set "PANEL_BUILD_CMD=node tools/build-for-modules.js --modules=%WH_MOD_VAL% --delete-output-path=false"
 set "PANEL_SERVE_CMD=set WH_FRONT_PORT=4400&& set WH_BACKEND_URL=http://127.0.0.1:8100&& node server.js"
 set "PANEL_DEV_CMD=npm run start -- --port 4500"

@@ -6,7 +6,7 @@
       "runtimeExecutable": "cmd",
       "runtimeArgs": [
         "/c",
-        "cd backend && venv\\Scripts\\python.exe -m daphne -b 127.0.0.1 -p 8100 config.asgi:application"
+        "set PORTAL_SMS_BACKEND=test&& cd backend && venv\\Scripts\\python.exe -m daphne -b 127.0.0.1 -p 8100 config.asgi:application"
       ],
       "port": 8100
     },

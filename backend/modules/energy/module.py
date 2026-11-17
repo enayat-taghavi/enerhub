@@ -6,14 +6,16 @@ from platform_core.registry import ModuleSpec
 ENERGY_SPEC = ModuleSpec(
     code='energy',
     title_fa='بهینه‌سازی مصرف گاز',
-    django_apps=('energy.apps.EnergyConfig',),
-    api_prefixes=('api/energy/',),
+    # energy_portal: پرتال مشترکین (حساب، ورود پیامکی و نشست جدا از کاربران هسته؛ قاعده‌ی سخت ۷)
+    django_apps=('energy.apps.EnergyConfig', 'energy_portal.apps.EnergyPortalConfig'),
+    api_prefixes=('api/energy/', 'api/portal/'),
     permission_markers=(
         'accounts.view_sys_energy',
     ),
     roles=('operator', 'supervisor', 'manager'),
     url_includes=(
         ('api/energy/', 'energy.urls'),
+        ('api/portal/', 'energy_portal.urls'),
     ),
     audit_modules=(
         ('energy', 'بهینه‌سازی مصرف گاز'),

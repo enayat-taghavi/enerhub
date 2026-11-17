@@ -1,14 +1,3 @@
-# Backend tests failing in enerhub at the repository bootstrap (16 Nov 2026). One test per line; used by verify_tools.py django-tests --known.
-# Core tests that assume the warehouse/accounting modules are installed (roles, app scopes, report entities); those modules do not exist here.
-# The fix belongs in comanager (core tests must not depend on a module) and arrives with a core sync.
-accounts.test_permission_api.CatalogAndMyPermissionsTests.test_catalog_shape_and_access.test_catalog_shape_and_access
-accounts.test_permission_api.PermissionEventTests.test_assignment_change_notifies_personal_channel.test_assignment_change_notifies_personal_channel
-accounts.test_permission_api.RoleBundleTests.test_bundle_websocket_targets.test_bundle_websocket_targets
-accounts.test_permission_api.RoleBundleTests.test_put_stores_only_diff_and_reset_clears.test_put_stores_only_diff_and_reset_clears
-platform_core.tests.PlatformCoreRegistryTests.test_app_code_and_scope_codes_fallback_to_catalog_when_uninstalled.test_app_code_and_scope_codes_fallback_to_catalog_when_uninstalled
-platform_core.tests.PlatformCoreRegistryTests.test_audit_scope_keys_reads_from_catalog_when_uninstalled.test_audit_scope_keys_reads_from_catalog_when_uninstalled
-platform_core.tests.PlatformCoreRegistryTests.test_build_user_token_scopes_for_normal_user.test_build_user_token_scopes_for_normal_user
-platform_core.tests.PlatformCoreRegistryTests.test_normalize_ws_app_scope.test_normalize_ws_app_scope
-platform_core.tests.PlatformCoreRegistryTests.test_resolve_default_active_app.test_resolve_default_active_app
-reports.tests.ReportsUnitTestCase.test_report_engine_users_assigned_warehouses_count.test_report_engine_users_assigned_warehouses_count
-reports.tests.ReportsUnitTestCase.test_users_entity_has_assigned_warehouses_count.test_users_entity_has_assigned_warehouses_count
+# Backend tests known to fail in enerhub. One test per line; used by verify_tools.py django-tests --known.
+# Empty since 17 Nov 2026: the module-bound core tests and the backup restore tests were fixed in comanager
+# (commits 981e7d7d and d67a8649) and arrived with a core sync. Full run: 903 tests, 0 failing, 8 skipped.

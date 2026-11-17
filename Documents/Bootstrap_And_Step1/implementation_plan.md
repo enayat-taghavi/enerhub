@@ -250,7 +250,11 @@
 
 1. انجام شد: هسته با `core_sync.py apply` تا comanager `8d629399` آورده شد (commit `28a2e18`؛ `check` و `tsc` سبز؛ ۱۶۰ آزمون سریع: ۱۵۰ سبز و ۱۰ خطای `config.tests_backup` با پیام «connection already closed» که علتش هنوز بررسی نشده و در فهرست شکست‌های شناخته‌شده ثبت شد).
 1-ب. **تصمیم کاربر (۱۶ نوامبر ۲۰۲۶): آزمون‌های هسته‌ای که ماژول انبار یا مالی را فرض می‌کنند در comanager مستقل از ماژول شوند** (نه اینکه اینجا کنار بروند). این کار پیش از مرحله ج انجام می‌شود و هنوز شروع نشده است:
-   - بک‌اند: ۱۱ شناسه در `platform_core.tests`، `accounts.test_permission_api` و `reports.tests` (فهرست در `scripts/automation/known_backend_failures.txt`).
+   - بک‌اند: ۱۱ شناسه در `platform_core.tests`، `accounts.test_permission_api` و `reports.tests`. **انجام شد (۱۷ نوامبر ۲۰۲۶)،** commit در comanager: `d67a8649` (فقط `main` محلی؛ push نشد):
+     - `platform_core.tests`: آزمون‌های رجیستری با دو ماژول ساختگی (`alpha` و `beta`) کار می‌کنند؛ همان پنج بررسی با مقدار واقعی انبار و مالی به `integration_tests/test_module_spec_auth_fields.py` در comanager رفت (اینجا در `removed_here` است).
+     - `accounts.test_permission_api`: نقش‌های انتساب (`employee`، `accountant`) با اعلام ساختگی `section_roles` ساخته می‌شوند.
+     - `reports.tests`: دو آزمون «تعداد انبارهای مجاز» به `integration_tests/test_reports_integration.py` در comanager رفت.
+     - نتیجه: در comanager ۱۱۶ آزمون پنج فایل تغییرکرده سبز؛ اینجا پس از `core_sync.py apply` (`source_commit` حالا `d67a8649`) اجرای کامل بک‌اند ۹۰۳ آزمون، بدون شکست، ۸ ردشده (`scratch/logs/full_backend_after.log`). فهرست شکست‌های شناخته‌شده‌ی بک‌اند **خالی** شد.
    - فرانت: حدود ۲۰ فایل spec هسته (فهرست در بند ۳ پایین) و ۴ فایل پایگاه آفلاین که علتشان هنوز تأیید نشده.
    - `config.tests_backup`: mock کردن `config.views_backup.clean_public_schema` در `setUp` آزموده شد و **کافی نبود** (همان ۱۰ خطا ماند؛ تغییر برگردانده شد).
      - **علت پیدا شد (۱۷ نوامبر ۲۰۲۶):** مسیر بازیابی اتصال پایگاه داده را در **دو جا** می‌بندد: `connections.close_all()` در ابتدای `clean_public_schema` (`core/accounts/backup_service.py`) و `django_connection.close()` در بلوک `finally` نمای بازیابی (`config/views_backup.py`). آزمون‌ها `TestCase` هستند و همه روی یک اتصال و یک تراکنش کار می‌کنند؛ اولین آزمونی که به مرحله‌ی بازیابی می‌رسد (به ترتیب الفبا `test_reports_unavailable_when_no_rollback_taken`) خودش سبز می‌شود ولی اتصال را می‌بندد و هر ۱۰ آزمون بعدی در `setUp` با «connection already closed» می‌افتند. ایراد از آزمون است، نه از رفتار برنامه (در کار واقعی بستن اتصال درست است).

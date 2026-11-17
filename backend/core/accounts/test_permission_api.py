@@ -31,6 +31,14 @@ SPECS = {
     'zz_sys': _spec('zz_sys', scope='system'),
 }
 
+# نقش‌های انتساب هم ساختگی‌اند: هسته نقشی ندارد و نقش را ماژول‌ها اعلام می‌کنند (section_roles)،
+# پس تست به اینکه کدام ماژول نصب است وابسته نمی‌ماند.
+FAKE_SECTION_ROLES = (('employee', 'کارمند', 10), ('accountant', 'حسابدار', 30))
+
+
+def patch_section_roles():
+    return mock.patch.dict('platform_core.registry._CONTRIBUTIONS', {'section_roles': [FAKE_SECTION_ROLES]})
+
 
 class PermissionApiBase(TestCase):
     def setUp(self):
@@ -42,6 +50,9 @@ class PermissionApiBase(TestCase):
         send_patcher = mock.patch.object(pe, '_send', side_effect=lambda msgs: self.sent.extend(msgs))
         send_patcher.start()
         self.addCleanup(send_patcher.stop)
+        roles_patcher = patch_section_roles()
+        roles_patcher.start()
+        self.addCleanup(roles_patcher.stop)
 
         self.ct = ContentType.objects.get_for_model(CustomUser)
         self.perms = {}
@@ -429,7 +440,7 @@ class PermissionEventTests(TestCase):
         client = APIClient()
         client.force_authenticate(user=admin)
         with mock.patch.object(pe, '_send', side_effect=lambda m: sent.extend(m)), \
-                self.captureOnCommitCallbacks(execute=True):
+                patch_section_roles(), self.captureOnCommitCallbacks(execute=True):
             res = client.post('/api/org/section-assignments/', {'user': user.pk, 'company': company.pk, 'role': 'employee'},
                               format='json')
         self.assertEqual(res.status_code, 201, res.data)

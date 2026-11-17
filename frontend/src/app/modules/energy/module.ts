@@ -27,6 +27,7 @@ export const MODULE: WhFrontendModule = {
       appKey: 'energy'
     },
     layoutNav: {
+      appTitleFa: 'بهینه‌سازی مصرف گاز',
       primaryItems: ENERGY_SYSTEM_NAV_ITEMS,
       contextItems: ENERGY_CONTEXT_NAV_ITEMS,
       showWarehouseSwitcher: false,

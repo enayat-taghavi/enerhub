@@ -186,7 +186,8 @@ export interface TargetOptions {
 }
 
 export interface CoverageRow {
-  code: number;
+  /** null: ردیف «نامشخص» (مشترک بی‌ناحیه یا بی‌نوع مصرف) */
+  code: number | null;
   name: string;
   targets: number;
   covered: number;

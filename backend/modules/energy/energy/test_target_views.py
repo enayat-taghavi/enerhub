@@ -168,6 +168,20 @@ class TargetViewsTests(TestCase):
         self.assertEqual([(u['code'], u['covered']) for u in data['usages']], [(40, 2), (41, 0), (90, 1)])
         self.assertEqual(data['registered_outside'], 1)     # ۵۱۹۹؛ ۵۱۹۸ هنوز در انتظار است
 
+    def test_coverage_rows_add_up_with_unknown_region_and_usage(self):
+        # مشترک بی‌ناحیه و بی‌نوع مصرف از جدول‌های تفکیکی نمی‌افتد؛ ردیف «نامشخص» در پایان می‌آید
+        TargetSubscriber.objects.create(
+            company=self.a, contract='greenhouse', keyno='5100000007', name='مشترک ۷',
+            first_batch=self.batch_a, last_batch=self.batch_a)
+        data = self.api(self.member_a).get('/api/energy/targets/coverage/').data
+        self.assertEqual(data['total']['targets'], 7)
+        for key in ('regions', 'usages'):
+            rows = data[key]
+            self.assertEqual(sum(r['targets'] for r in rows), 7)
+            self.assertEqual(sum(r['covered'] for r in rows), data['total']['covered'])
+            self.assertEqual((rows[-1]['code'], rows[-1]['name'], rows[-1]['targets'], rows[-1]['percent']),
+                             (None, 'نامشخص', 1, 0.0))
+
     def test_coverage_until_date(self):
         until = (timezone.localdate() - timedelta(days=5)).isoformat()
         data = self.api().get('/api/energy/targets/coverage/', {'until': until}).data

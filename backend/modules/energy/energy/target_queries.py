@@ -7,7 +7,7 @@
 """
 from datetime import datetime, time, timedelta
 
-from django.db.models import Case, CharField, Count, Exists, Max, OuterRef, Q, Value, When
+from django.db.models import Case, CharField, Count, Exists, F, Max, OuterRef, Q, Value, When
 from django.utils import timezone
 
 from .karvar.normalize import normalize_keyno
@@ -134,11 +134,16 @@ def _percent(covered, total):
     return round(covered * 100 / total, 1) if total else None
 
 
+UNKNOWN_LABEL = 'نامشخص'
+
+
 def _rows(qs, key, name_field):
+    """ردیف بی‌کد هم با برچسب «نامشخص» در پایان می‌آید تا جمع ردیف‌ها با کل شرکت یکی باشد."""
     rows = (qs.values(key).annotate(name=Max(name_field), targets=Count('id'),
                                     covered=Count('id', filter=Q(is_covered=True)))
-            .order_by(key))
-    return [{'code': r[key], 'name': r['name'] or '', 'targets': r['targets'], 'covered': r['covered'],
+            .order_by(F(key).asc(nulls_last=True)))
+    return [{'code': r[key], 'name': (r['name'] or '') if r[key] is not None else UNKNOWN_LABEL,
+             'targets': r['targets'], 'covered': r['covered'],
              'percent': _percent(r['covered'], r['targets'])} for r in rows]
 
 
@@ -166,7 +171,7 @@ def coverage(company, until=None):
         'until': until.isoformat() if until else None,
         'total': {**total, 'percent': _percent(total['covered'], total['targets'])},
         'contracts': contracts,
-        'regions': _rows(targets.exclude(region_code=None), 'region_code', 'region_name'),
-        'usages': _rows(targets.exclude(usage_code=None), 'usage_code', 'usage_type'),
+        'regions': _rows(targets, 'region_code', 'region_name'),
+        'usages': _rows(targets, 'usage_code', 'usage_type'),
         'registered_outside': outside,
     }

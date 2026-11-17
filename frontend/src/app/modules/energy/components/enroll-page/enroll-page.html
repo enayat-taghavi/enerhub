@@ -1,0 +1,138 @@
+<div class="max-w-3xl mx-auto p-3 sm:p-5 flex flex-col gap-4" data-testid="energy-enroll-page">
+  <app-command-center>
+    <div cc-tabs class="flex items-center gap-2 min-w-0">
+      <svg [appIcon]="icons.enroll" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 shrink-0 text-indigo-600" aria-hidden="true"></svg>
+      <div class="min-w-0">
+        <h1 class="text-sm md:text-base font-black text-fg truncate">ثبت اشتراک</h1>
+        <p class="text-[11px] text-fg-muted truncate">ثبت مشترک در کاروران با کد تأیید پیامکی</p>
+      </div>
+    </div>
+    <div cc-actions class="flex items-center gap-2">
+      <button appAction="back" label="درخواست‌ها" (click)="goToRequests()" data-testid="enroll-to-requests"></button>
+    </div>
+  </app-command-center>
+
+  @if (error(); as e) {
+    <div class="rounded-2xl border p-4 flex items-start gap-3"
+         [ngClass]="e.code === 'OFFLINE' ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-rose-50 border-rose-200 text-rose-800'"
+         role="alert" data-testid="enroll-error">
+      <svg [appIcon]="statusIcons.warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 shrink-0" aria-hidden="true"></svg>
+      <div class="space-y-1 text-xs">
+        <p class="font-bold">{{ e.message }}</p>
+        @if (loadFailedId()) {
+          <button appAction="refresh" label="تلاش دوباره" size="sm" (click)="retryLoad()" data-testid="enroll-retry-load"></button>
+        }
+        @if (e.remainingAttempts !== undefined) {
+          <p data-testid="enroll-error-attempts">فرصت باقی‌مانده: {{ faNumber(e.remainingAttempts) }}</p>
+        }
+      </div>
+    </div>
+  }
+
+  @if (busy() === 'load') {
+    <app-loading-skeleton type="card" [count]="2" />
+  } @else if (step() === 'form') {
+    <form class="bg-surface rounded-2xl border border-line shadow-sm p-4 space-y-4" (ngSubmit)="submit()" novalidate data-testid="enroll-form">
+      <div class="space-y-1.5">
+        <label for="energy-keyno" class="block text-xs font-bold text-fg">شماره‌ی اشتراک گاز</label>
+        <input id="energy-keyno" name="keyno" type="text" inputmode="numeric" dir="ltr" autocomplete="off" maxlength="30"
+               [(ngModel)]="keyno" [attr.aria-invalid]="!!fieldErrors()['keyno']"
+               [attr.aria-describedby]="fieldErrors()['keyno'] ? 'energy-keyno-error' : 'energy-keyno-hint'"
+               class="w-full min-h-[44px] rounded-xl border border-line bg-surface px-3 text-sm font-mono tabular-nums text-fg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+               data-testid="enroll-keyno" />
+        @if (fieldErrors()['keyno']) {
+          <p id="energy-keyno-error" class="text-[11px] font-bold text-rose-700" data-testid="enroll-keyno-error">{{ fieldErrors()['keyno'] }}</p>
+        } @else {
+          <p id="energy-keyno-hint" class="text-[11px] text-fg-muted">هر شماره‌ی اشتراکی پذیرفته است؛ استان از روی شماره تشخیص داده می‌شود.</p>
+        }
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="energy-mobile" class="block text-xs font-bold text-fg">موبایل مشترک <span class="font-normal text-fg-muted">(اختیاری)</span></label>
+        <input id="energy-mobile" name="mobile" type="tel" inputmode="numeric" dir="ltr" autocomplete="off" maxlength="20"
+               [(ngModel)]="mobile" [attr.aria-invalid]="!!fieldErrors()['mobile']"
+               [attr.aria-describedby]="fieldErrors()['mobile'] ? 'energy-mobile-error' : 'energy-mobile-hint'"
+               class="w-full min-h-[44px] rounded-xl border border-line bg-surface px-3 text-sm font-mono tabular-nums text-fg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+               data-testid="enroll-mobile" />
+        @if (fieldErrors()['mobile']) {
+          <p id="energy-mobile-error" class="text-[11px] font-bold text-rose-700">{{ fieldErrors()['mobile'] }}</p>
+        } @else {
+          <p id="energy-mobile-hint" class="text-[11px] text-fg-muted">خالی بماند تا کد به موبایل ثبت‌شده‌ی مشترک نزد شرکت گاز برود.</p>
+        }
+      </div>
+
+      <div class="flex justify-end">
+        <button appAction="send" type="submit" label="ارسال کد" display="label" [busy]="busy() === 'submit'" data-testid="enroll-submit"></button>
+      </div>
+    </form>
+  } @else if (request(); as r) {
+    <section class="bg-surface rounded-2xl border border-line shadow-sm p-4 space-y-3" aria-labelledby="energy-subscriber-title" data-testid="enroll-subscriber">
+      <h2 id="energy-subscriber-title" class="flex items-center gap-2 text-sm font-black text-fg">
+        <svg [appIcon]="icons.subscriber" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 text-indigo-600" aria-hidden="true"></svg>
+        مشخصات مشترک
+      </h2>
+      <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
+        <div class="flex gap-2"><dt class="text-fg-muted shrink-0">شماره‌ی اشتراک:</dt><dd class="font-mono tabular-nums font-bold text-fg"><bdi dir="ltr">{{ r.keyno }}</bdi></dd></div>
+        <div class="flex gap-2"><dt class="text-fg-muted shrink-0">استان:</dt><dd class="font-bold text-fg">{{ r.province || '—' }}</dd></div>
+        <div class="flex gap-2"><dt class="text-fg-muted shrink-0">نام:</dt><dd class="font-bold text-fg">{{ r.name || '—' }}</dd></div>
+        <div class="flex gap-2"><dt class="text-fg-muted shrink-0">شهر:</dt><dd class="text-fg">{{ r.city_name || '—' }}</dd></div>
+        <div class="flex gap-2"><dt class="text-fg-muted shrink-0">نوع مصرف:</dt><dd class="text-fg">{{ r.usage_type || '—' }}</dd></div>
+        <div class="flex gap-2"><dt class="text-fg-muted shrink-0">موبایل:</dt><dd class="font-mono tabular-nums text-fg"><bdi dir="ltr">{{ r.mobile || '—' }}</bdi></dd></div>
+        <div class="flex gap-2 sm:col-span-2"><dt class="text-fg-muted shrink-0">نشانی:</dt><dd class="text-fg">{{ r.address || '—' }}</dd></div>
+      </dl>
+    </section>
+
+    @if (step() === 'otp') {
+      <form class="bg-surface rounded-2xl border border-line shadow-sm p-4 space-y-4" (ngSubmit)="verify()" novalidate data-testid="enroll-otp-form">
+        <div class="space-y-1.5">
+          <label for="energy-otp" class="block text-xs font-bold text-fg">کد تأیید پیامک‌شده به مشترک</label>
+          <input id="energy-otp" name="otp" type="text" inputmode="numeric" dir="ltr" autocomplete="one-time-code" maxlength="10"
+                 [(ngModel)]="otp" [attr.aria-invalid]="!!fieldErrors()['otp']"
+                 [attr.aria-describedby]="fieldErrors()['otp'] ? 'energy-otp-error' : 'energy-otp-hint'"
+                 class="w-full sm:w-48 min-h-[44px] rounded-xl border border-line bg-surface px-3 text-base font-mono tabular-nums tracking-widest text-fg text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                 data-testid="enroll-otp" />
+          @if (fieldErrors()['otp']) {
+            <p id="energy-otp-error" class="text-[11px] font-bold text-rose-700">{{ fieldErrors()['otp'] }}</p>
+          } @else {
+            <p id="energy-otp-hint" class="text-[11px] text-fg-muted" data-testid="enroll-attempts">
+              فرصت باقی‌مانده: {{ faNumber(r.remaining_attempts) }}
+              @if (r.expires_at) { · اعتبار تا {{ r.expires_at | persianDate:'medium' }} }
+            </p>
+          }
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <button appAction="send" label="ارسال دوباره" display="label" tone="slate" [busy]="busy() === 'resend'"
+                    [disabled]="resendBlocked() || busy() === 'verify'"
+                    [hint]="remainingResends() === 0 ? 'سقف ارسال پیامک پر شده است' : (resendSeconds() > 0 ? 'پس از پایان شمارش معکوس' : 'ارسال دوباره‌ی همان کد')"
+                    (click)="resend()" data-testid="enroll-resend"></button>
+            @if (resendSeconds() > 0) {
+              <span class="text-[11px] font-mono tabular-nums text-fg-muted" data-testid="enroll-countdown">ارسال دوباره پس از {{ resendCountdown() }}</span>
+            } @else if (remainingResends() === 0) {
+              <span class="text-[11px] font-bold text-amber-800" data-testid="enroll-resend-limit">سقف ارسال پیامک پر شده است.</span>
+            } @else if (remainingResends() !== null) {
+              <span class="text-[11px] text-fg-muted">ارسال‌های باقی‌مانده: {{ faNumber(remainingResends()) }}</span>
+            }
+          </div>
+          <button appAction="confirm" type="submit" label="تأیید کد" display="label" [busy]="busy() === 'verify'"
+                  [disabled]="busy() === 'resend'" data-testid="enroll-verify"></button>
+        </div>
+      </form>
+    } @else {
+      <div class="rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3"
+           [ngClass]="r.status === 'verified' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'"
+           role="status" data-testid="enroll-result">
+        <div class="flex items-center gap-2 text-xs font-bold">
+          <svg [appIcon]="r.status === 'verified' ? statusIcons.approved : statusIcons.warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 shrink-0" aria-hidden="true"></svg>
+          @if (r.status === 'verified') {
+            <span>اشتراک ثبت شد{{ r.verified_at ? ' · ' + (r.verified_at | persianDate:'medium') : '' }}</span>
+          } @else {
+            <span>این درخواست {{ r.status_display }} است؛ برای ادامه دوباره ثبت کنید.</span>
+          }
+        </div>
+        <button appAction="create" label="ثبت تازه" display="label" (click)="startOver()" data-testid="enroll-start-over"></button>
+      </div>
+    }
+  }
+</div>

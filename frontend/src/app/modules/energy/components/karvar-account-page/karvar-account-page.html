@@ -1,0 +1,113 @@
+<div class="max-w-3xl mx-auto p-3 sm:p-5 flex flex-col gap-4" data-testid="energy-karvar-page">
+  <app-command-center>
+    <div cc-tabs class="flex items-center gap-2 min-w-0">
+      <svg [appIcon]="icons.karvar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 shrink-0 text-indigo-600" aria-hidden="true"></svg>
+      <h1 class="text-sm md:text-base font-black text-fg truncate">اتصال کاروران</h1>
+      @if (isSimulator() || isRealService()) {
+        <app-status-badge [label]="isSimulator() ? 'شبیه‌ساز' : 'سرویس واقعی'" [color]="isSimulator() ? 'blue' : 'amber'" data-testid="karvar-backend" />
+      }
+    </div>
+    <div cc-actions class="flex items-center gap-2">
+      <button appAction="refresh" label="تازه‌سازی" [busy]="loading()" [disabled]="!!busy()" (click)="refresh()" data-testid="karvar-refresh"></button>
+    </div>
+  </app-command-center>
+
+  @if (loading() && !account()) {
+    <app-loading-skeleton type="card" [count]="2" />
+  } @else if (!account() && loadError(); as e) {
+    <div class="bg-surface rounded-2xl border border-line p-6 flex flex-col items-center gap-3 text-center text-fg-muted" role="alert" data-testid="karvar-load-error">
+      <svg [appIcon]="e.code === 'OFFLINE' ? statusIcons.offline : statusIcons.warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-6 h-6" aria-hidden="true"></svg>
+      <p class="text-xs font-bold">{{ e.message }}</p>
+      <button appAction="refresh" label="تلاش دوباره" (click)="load()"></button>
+    </div>
+  } @else if (account(); as acc) {
+    @if (loadError(); as e) {
+      <p class="rounded-2xl border border-amber-200 bg-amber-50 text-amber-800 p-3 text-xs font-bold" role="alert" data-testid="karvar-refresh-error">{{ e.message }}</p>
+    }
+    @if (isSimulator()) {
+      <div class="rounded-2xl border border-blue-200 bg-blue-50 text-blue-800 p-4 flex items-start gap-3 text-xs" role="note" data-testid="karvar-simulator-note">
+        <svg [appIcon]="icons.simulator" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 shrink-0" aria-hidden="true"></svg>
+        <p>این سرور به شبیه‌ساز کاروران وصل است: هیچ پیامکی برای مشترک فرستاده نمی‌شود و ثبت‌ها واقعی نیستند.</p>
+      </div>
+    }
+
+    <section class="bg-surface rounded-2xl border border-line shadow-sm p-4 space-y-3" aria-labelledby="karvar-status-title" data-testid="karvar-status">
+      <h2 id="karvar-status-title" class="text-sm font-black text-fg">وضعیت اتصال</h2>
+      @if (!acc.configured) {
+        <p class="text-xs text-fg-muted">حسابی برای این شرکت ثبت نشده است. نام کاربری و رمز کاروران را وارد و ذخیره کنید.</p>
+      } @else {
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
+          <div class="flex items-center gap-2">
+            <dt class="text-fg-muted shrink-0">آخرین آزمون:</dt>
+            <dd class="flex items-center gap-2 text-fg">
+              @if (acc.last_check_at) {
+                <app-status-badge [label]="acc.last_check_ok ? 'موفق' : 'ناموفق'" [color]="acc.last_check_ok ? 'emerald' : 'rose'" />
+                <span class="text-fg-muted">{{ acc.last_check_at | persianDate:'medium' }}</span>
+              } @else {
+                <span class="text-fg-muted">هنوز آزموده نشده</span>
+              }
+            </dd>
+          </div>
+          @if (acc.last_check_at && !acc.last_check_ok && acc.last_error_code) {
+            <div class="flex gap-2"><dt class="text-fg-muted shrink-0">کد خطا:</dt><dd class="font-mono text-rose-700"><bdi dir="ltr">{{ acc.last_error_code }}</bdi></dd></div>
+          }
+          <div class="flex gap-2">
+            <dt class="text-fg-muted shrink-0">آخرین هم‌خوانی وضعیت‌ها:</dt>
+            <dd class="text-fg">{{ acc.last_synced_at ? (acc.last_synced_at | persianDate:'medium') : '—' }}</dd>
+          </div>
+        </dl>
+        <div class="flex justify-end">
+          <button appAction="sync" [icon]="icons.karvar" label="آزمون اتصال" display="label" tone="slate" [busy]="busy() === 'test'"
+                  [disabled]="busy() === 'save'" [hint]="hasChanges() ? 'آزمون با حساب ذخیره‌شده انجام می‌شود' : 'ورود آزمایشی به کاروران'"
+                  (click)="test()" data-testid="karvar-test"></button>
+        </div>
+      }
+    </section>
+
+    <form class="bg-surface rounded-2xl border border-line shadow-sm p-4 space-y-4" (ngSubmit)="save()" novalidate autocomplete="off" data-testid="karvar-form">
+      <h2 class="text-sm font-black text-fg">حساب کاروران شرکت</h2>
+      <div class="space-y-1.5">
+        <label for="karvar-username" class="block text-xs font-bold text-fg">نام کاربری</label>
+        <input id="karvar-username" name="username" type="text" dir="ltr" autocomplete="off" maxlength="150"
+               [(ngModel)]="username" [attr.aria-invalid]="!!fieldErrors()['username']"
+               [attr.aria-describedby]="fieldErrors()['username'] ? 'karvar-username-error' : null"
+               class="w-full min-h-[44px] rounded-xl border border-line bg-surface px-3 text-sm font-mono text-fg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+               data-testid="karvar-username" />
+        @if (fieldErrors()['username']) {
+          <p id="karvar-username-error" class="text-[11px] font-bold text-rose-700">{{ fieldErrors()['username'] }}</p>
+        }
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="karvar-password" class="block text-xs font-bold text-fg">رمز</label>
+        <input id="karvar-password" name="password" type="password" dir="ltr" autocomplete="new-password" maxlength="256"
+               [(ngModel)]="password" [attr.aria-invalid]="!!fieldErrors()['password']"
+               [attr.aria-describedby]="fieldErrors()['password'] ? 'karvar-password-error' : 'karvar-password-hint'"
+               class="w-full min-h-[44px] rounded-xl border border-line bg-surface px-3 text-sm font-mono text-fg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+               data-testid="karvar-password" />
+        @if (fieldErrors()['password']) {
+          <p id="karvar-password-error" class="text-[11px] font-bold text-rose-700">{{ fieldErrors()['password'] }}</p>
+        } @else {
+          <p id="karvar-password-hint" class="text-[11px] text-fg-muted flex items-center gap-1" data-testid="karvar-password-hint">
+            <svg [appIcon]="icons.password" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></svg>
+            {{ acc.has_password ? 'رمز ذخیره شده است و نمایش داده نمی‌شود؛ برای تغییر، رمز تازه را بنویسید.' : 'رمز به‌صورت رمزشده روی سرور نگه داشته می‌شود.' }}
+          </p>
+        }
+      </div>
+
+      <div class="flex items-center justify-between gap-3">
+        <span class="text-xs font-bold text-fg" aria-hidden="true">حساب فعال باشد</span>
+        <app-toggle-switch [checked]="isActive" (checkedChange)="isActive = $event" label="حساب فعال باشد" data-testid="karvar-active" />
+      </div>
+
+      @if (saveError()) {
+        <p class="text-xs font-bold text-rose-700" role="alert" data-testid="karvar-save-error">{{ saveError() }}</p>
+      }
+
+      <div class="flex justify-end">
+        <button appAction="save" type="submit" label="ذخیره" display="label" [busy]="busy() === 'save'"
+                [disabled]="busy() === 'test'" data-testid="karvar-save"></button>
+      </div>
+    </form>
+  }
+</div>

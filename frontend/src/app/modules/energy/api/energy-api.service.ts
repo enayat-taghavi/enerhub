@@ -1,0 +1,155 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { ApiService } from '../../../core/api/api.service';
+import { Paginated } from '../../../core/models/api-response.model';
+import { SKIP_OFFLINE } from '../../../core/interceptors/offline.interceptor';
+import { SKIP_GLOBAL_ERROR_TOAST } from '../../../core/error/error.interceptor';
+import { isServerUnreachable } from '../../../core/services/server-reachability';
+
+export type EnrollmentStatus = 'pending' | 'verified' | 'expired' | 'voided';
+
+export interface EnrollmentRequest {
+  id: number;
+  keyno: string;
+  province: string;
+  name: string;
+  city_name: string;
+  address: string;
+  usage_type: string;
+  mobile: string;
+  status: EnrollmentStatus;
+  status_display: string;
+  channel: 'staff' | 'subscriber';
+  requested_at: string;
+  expires_at: string | null;
+  verified_at: string | null;
+  remaining_attempts: number;
+  resend_count: number;
+  last_sent_at: string;
+  next_resend_at: string | null;
+  last_error_code: string;
+  created_by_name: string;
+}
+
+export interface ResendResult {
+  request: EnrollmentRequest;
+  remaining_resends: number;
+  next_resend_after: number;
+}
+
+export interface KarvarAccountState {
+  configured: boolean;
+  backend: 'simulator' | 'real' | string;
+  username?: string;
+  is_active?: boolean;
+  has_password?: boolean;
+  last_check_at?: string | null;
+  last_check_ok?: boolean | null;
+  last_error_code?: string;
+  last_synced_at?: string | null;
+  updated_at?: string;
+}
+
+export interface EnrollmentListQuery {
+  page: number;
+  page_size: number;
+  status?: EnrollmentStatus | '';
+  search?: string;
+}
+
+/** خطای خوانده‌شده از پاسخ سرور: `{error, message, remaining_attempts?, retry_after?, request?}` یا خطای اعتبارسنجی DRF */
+export interface EnergyError {
+  /** کد خطای کاروران یا ما (مثلاً `WRONG_OTP`)؛ برای خطای شبکه `OFFLINE` */
+  code: string;
+  message: string;
+  remainingAttempts?: number;
+  retryAfter?: number;
+  request?: EnrollmentRequest;
+  /** پیام هر فیلد (خطای اعتبارسنجی) */
+  fields: Record<string, string>;
+}
+
+/**
+ * همه‌ی کارهای این ماژول برخط‌اند: ثبت، تأیید و ارسال دوباره پیامک واقعی به مشترک می‌فرستند و نباید در صف آفلاین
+ * بمانند تا ساعت‌ها بعد اجرا شوند؛ داده‌ی مشترکین هم در کش آفلاین دستگاه نگه داشته نمی‌شود.
+ */
+const ONLINE_ONLY = () => new HttpContext().set(SKIP_OFFLINE, true).set(SKIP_GLOBAL_ERROR_TOAST, true);
+
+/** کلاینت مشترک API ماژول انرژی (پنل کارکنان؛ پرتال مشترکین هم از همین استفاده می‌کند) */
+@Injectable({ providedIn: 'root' })
+export class EnergyApiService {
+  private api = inject(ApiService);
+
+  listEnrollments(query: EnrollmentListQuery): Observable<Paginated<EnrollmentRequest>> {
+    const params: Record<string, unknown> = { page: query.page, page_size: query.page_size };
+    if (query.status) params['status'] = query.status;
+    if (query.search) params['search'] = query.search;
+    return this.api.get<Paginated<EnrollmentRequest>>('energy/enrollments', params, { context: ONLINE_ONLY() });
+  }
+
+  getEnrollment(id: number): Observable<EnrollmentRequest> {
+    return this.api.get<EnrollmentRequest>(`energy/enrollments/${id}`, undefined, { context: ONLINE_ONLY() });
+  }
+
+  submit(keyno: string, mobile?: string): Observable<EnrollmentRequest> {
+    const body: Record<string, string> = { keyno };
+    if (mobile) body['mobile'] = mobile;
+    return this.api.post<EnrollmentRequest>('energy/enrollments', body, { context: ONLINE_ONLY() });
+  }
+
+  verify(id: number, otp: string): Observable<EnrollmentRequest> {
+    return this.api.post<EnrollmentRequest>(`energy/enrollments/${id}/verify`, { otp }, { context: ONLINE_ONLY() });
+  }
+
+  resend(id: number): Observable<ResendResult> {
+    return this.api.post<ResendResult>(`energy/enrollments/${id}/resend`, {}, { context: ONLINE_ONLY() });
+  }
+
+  syncStatuses(): Observable<{ changed: number; skipped?: boolean }> {
+    return this.api.post<{ changed: number; skipped?: boolean }>('energy/enrollments/sync', {}, { context: ONLINE_ONLY() });
+  }
+
+  getAccount(): Observable<KarvarAccountState> {
+    return this.api.get<KarvarAccountState>('energy/karvar-account', undefined, { context: ONLINE_ONLY() });
+  }
+
+  saveAccount(body: { username: string; password?: string; is_active: boolean }): Observable<KarvarAccountState> {
+    return this.api.put<KarvarAccountState>('energy/karvar-account', body, { context: ONLINE_ONLY() });
+  }
+
+  testAccount(): Observable<KarvarAccountState> {
+    return this.api.post<KarvarAccountState>('energy/karvar-account/test', {}, { context: ONLINE_ONLY() });
+  }
+}
+
+const OFFLINE_MESSAGE = 'سرور در دسترس نیست؛ پس از برقراری اتصال دوباره تلاش کنید.';
+
+function firstText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value) && value.length) return firstText(value[0]);
+  return '';
+}
+
+/** خواندن یکسان خطای پاسخ سرور برای همه‌ی صفحه‌های ماژول */
+export function readEnergyError(err: unknown, fallback = 'انجام کار ناموفق بود؛ دوباره تلاش کنید.'): EnergyError {
+  const http = err instanceof HttpErrorResponse ? err : null;
+  if (!http) return { code: 'UNKNOWN', message: fallback, fields: {} };
+  if (isServerUnreachable(http.status)) return { code: 'OFFLINE', message: OFFLINE_MESSAGE, fields: {} };
+  const body = (http.error && typeof http.error === 'object') ? http.error as Record<string, unknown> : {};
+  const fields: Record<string, string> = {};
+  for (const [key, value] of Object.entries(body)) {
+    if (['error', 'message', 'detail', 'code', 'remaining_attempts', 'retry_after', 'request'].includes(key)) continue;
+    const text = firstText(value);
+    if (text) fields[key] = text;
+  }
+  const message = firstText(body['message']) || firstText(body['detail']) || Object.values(fields)[0] || fallback;
+  return {
+    code: firstText(body['error']) || firstText(body['code']) || `HTTP_${http.status}`,
+    message,
+    remainingAttempts: typeof body['remaining_attempts'] === 'number' ? body['remaining_attempts'] as number : undefined,
+    retryAfter: typeof body['retry_after'] === 'number' ? body['retry_after'] as number : undefined,
+    request: body['request'] && typeof body['request'] === 'object' ? body['request'] as EnrollmentRequest : undefined,
+    fields,
+  };
+}

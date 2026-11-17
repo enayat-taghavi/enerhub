@@ -1,0 +1,88 @@
+<div class="p-3 sm:p-5 flex flex-col gap-4" data-testid="energy-requests-page">
+  <app-command-center>
+    <div cc-tabs class="flex flex-col gap-2 min-w-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <svg [appIcon]="icons.requests" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 shrink-0 text-indigo-600" aria-hidden="true"></svg>
+        <h1 class="text-sm md:text-base font-black text-fg truncate">درخواست‌های ثبت</h1>
+      </div>
+      <app-tab-bar [tabs]="tabs" [active]="status()" (activeChange)="onTab($event)" idPrefix="energy-requests-tab" />
+    </div>
+    <div cc-actions class="flex items-center gap-2">
+      @if (canRegister()) {
+        <button appAction="sync" [icon]="icons.karvar" label="به‌روزرسانی وضعیت" [busy]="syncing()" [disabled]="loading()"
+                hint="خواندن وضعیت درخواست‌های باز از کاروران" (click)="syncFromKarvar()" data-testid="requests-sync"></button>
+        <button appAction="create" label="ثبت اشتراک" (click)="openEnroll()" data-testid="requests-new"></button>
+      }
+      <button appAction="refresh" label="تازه‌سازی" [busy]="loading()" (click)="load()" data-testid="requests-refresh"></button>
+    </div>
+  </app-command-center>
+
+  <div class="relative">
+    <label for="energy-requests-search" class="sr-only">جستجو با شماره‌ی اشتراک یا نام مشترک</label>
+    <svg [appIcon]="searchIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-fg-muted pointer-events-none" aria-hidden="true"></svg>
+    <input id="energy-requests-search" type="search" maxlength="50" autocomplete="off"
+           placeholder="جستجو با شماره‌ی اشتراک یا نام مشترک"
+           (input)="onSearchInput($any($event.target).value)"
+           class="w-full sm:w-80 min-h-[44px] rounded-xl border border-line bg-surface ps-9 pe-3 text-xs text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+           data-testid="requests-search" />
+  </div>
+
+  <app-data-table
+    [data]="rows()"
+    [totalCount]="total()"
+    [pageSize]="pageSize"
+    [currentPage]="page()"
+    itemLabel="درخواست"
+    emptyMessage="درخواستی با این فیلتر نیست."
+    [isLoading]="loading()"
+    [errorMessage]="error()"
+    [isOffline]="offline()"
+    [showGlobalSearch]="false"
+    [showFilters]="false"
+    [showClearFilters]="false"
+    trackByKey="id"
+    (pageChanged)="onPage($event)"
+    (retry)="load()">
+    <ng-template appTableCol="keyno" label="شماره‌ی اشتراک" [sortable]="false" [filterable]="false" let-r>
+      <span class="font-mono tabular-nums font-bold text-fg"><bdi dir="ltr">{{ r.keyno }}</bdi></span>
+    </ng-template>
+    <ng-template appTableCol="name" label="مشترک" [sortable]="false" [filterable]="false" let-r>
+      <div class="min-w-0">
+        <p class="font-bold text-fg truncate">{{ r.name || '—' }}</p>
+        <p class="text-[11px] text-fg-muted truncate">{{ r.province || '—' }}{{ r.city_name ? ' · ' + r.city_name : '' }}</p>
+      </div>
+    </ng-template>
+    <ng-template appTableCol="status" label="وضعیت" [sortable]="false" [filterable]="false" let-r>
+      <app-status-badge [label]="r.status_display" [color]="statusColor(r)" />
+    </ng-template>
+    <ng-template appTableCol="requested_at" label="زمان درخواست" [sortable]="false" [filterable]="false" let-r>
+      <span class="text-fg-muted">{{ r.requested_at | persianDate:'medium' }}</span>
+    </ng-template>
+    <ng-template appTableCol="created_by_name" label="ثبت‌کننده" [sortable]="false" [filterable]="false" let-r>
+      <span class="text-fg-muted">{{ r.channel === 'subscriber' ? 'خود مشترک' : (r.created_by_name || '—') }}</span>
+    </ng-template>
+    <ng-template appTableCol="actions" label="عملیات" align="center" [sortable]="false" [filterable]="false" let-r>
+      @if (r.status === 'pending' && canRegister()) {
+        <button appAction="forward" label="ادامه‌ی ثبت" size="sm" (click)="openEnroll(r)" data-testid="requests-continue"></button>
+      } @else {
+        <span class="text-fg-muted" aria-hidden="true">—</span>
+      }
+    </ng-template>
+
+    <ng-template #mobileCard let-r>
+      <div class="bg-surface rounded-2xl border border-line p-3 space-y-2" data-testid="requests-card">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-mono tabular-nums font-bold text-fg text-xs"><bdi dir="ltr">{{ r.keyno }}</bdi></span>
+          <app-status-badge [label]="r.status_display" [color]="statusColor(r)" />
+        </div>
+        <p class="text-xs font-bold text-fg truncate">{{ r.name || '—' }}</p>
+        <p class="text-[11px] text-fg-muted">{{ r.province || '—' }}{{ r.city_name ? ' · ' + r.city_name : '' }} · {{ r.requested_at | persianDate:'medium' }}</p>
+        @if (r.status === 'pending' && canRegister()) {
+          <div class="flex justify-end">
+            <button appAction="forward" label="ادامه‌ی ثبت" size="sm" display="label" (click)="openEnroll(r)"></button>
+          </div>
+        }
+      </div>
+    </ng-template>
+  </app-data-table>
+</div>

@@ -1,7 +1,20 @@
 import { Routes } from '@angular/router';
-import { EnergySamplePage } from './components/sample-page/sample-page';
+import { energyLeaveGuard } from './energy-leave.guard';
 
 export const ENERGY_ROUTES: Routes = [
-  { path: '', redirectTo: 'sample', pathMatch: 'full' },
-  { path: 'sample', component: EnergySamplePage },
+  { path: '', redirectTo: 'requests', pathMatch: 'full' },
+  {
+    path: 'requests',
+    loadComponent: () => import('./components/requests-page/requests-page').then(m => m.EnergyRequestsPage),
+  },
+  {
+    path: 'enroll',
+    loadComponent: () => import('./components/enroll-page/enroll-page').then(m => m.EnergyEnrollPage),
+    canDeactivate: [energyLeaveGuard],
+  },
+  {
+    path: 'karvar',
+    loadComponent: () => import('./components/karvar-account-page/karvar-account-page').then(m => m.EnergyKarvarAccountPage),
+    canDeactivate: [energyLeaveGuard],
+  },
 ];

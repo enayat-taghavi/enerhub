@@ -12,7 +12,7 @@ export const MODULE: WhFrontendModule = {
   descriptionFa: 'ماژول بهینه‌سازی مصرف گاز مبتنی بر معماری ماژولار پلتفرم.',
   icon: 'box',
   routePrefix: '/app/energy',
-  defaultRoute: '/app/energy/sample',
+  defaultRoute: '/app/energy/requests',
   scopeKind: 'energy',
   permissionMarkers: [
     'view_sys_energy'

@@ -5,8 +5,13 @@ import {
   financeOfflineDb,
   getScopeSyncProfile,
   DEFAULT_OFFLINE_SCOPE,
-  SyncQueueEntry
+  SyncQueueEntry,
+  getAllOfflineDbs,
+  getScopedDbName,
+  normalizeScope,
+  resolveScopeFromUrl
 } from '../offline-db';
+import { fakeModule, useFakeModules } from '../../modules/testing/fake-modules';
 import { buildScopedHeaders, runQueueSequential, getUnsentCountStrict, getPendingCount } from './offline-queue-runner';
 import { getModuleRegistry, WhFrontendModule } from '../../modules/module-registry.service';
 import { NetworkStatusService } from '../network-status.service';
@@ -184,5 +189,22 @@ describe('Scope sync profile from syncConfig (step 6, session 27)', () => {
     vi.spyOn(warehouseOfflineDb.syncQueue, 'count').mockRejectedValue(new Error('DB blocked'));
     vi.spyOn(financeOfflineDb.syncQueue, 'count').mockResolvedValue(3);
     await expect(getUnsentCountStrict()).rejects.toThrow('DB blocked');
+  });
+  it('7. a build whose modules declare no offline scope (single non-warehouse module) keeps every queued write in the locked default DB', () => {
+    const restore = useFakeModules(fakeModule('solo_mod'));
+    try {
+      const scope = resolveScopeFromUrl('/api/solo-mod/requests/');
+      expect(scope).toBe('warehouse');
+      expect(normalizeScope('solo_mod')).toBe('warehouse');
+      expect(getScopedDbName(scope)).toBe('WarehouseOfflineDB_warehouse');
+      expect(getScopeSyncProfile('solo_mod')).toEqual({ scope: 'warehouse', ...WH });
+      // the drain reads the two locked DBs, so nothing queued in the default DB is left behind
+      const dbs = getAllOfflineDbs();
+      expect(dbs).toContain(warehouseOfflineDb);
+      expect(dbs).toContain(financeOfflineDb);
+      expect(dbs.length).toBe(2);
+    } finally {
+      restore();
+    }
   });
 });

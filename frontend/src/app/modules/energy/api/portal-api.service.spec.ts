@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { PortalApiService, readPortalError } from './portal-api.service';
 import { readEnergyError } from './energy-api.service';
+import { solvePow } from './pow';
 
 describe('PortalApiService and the shared error reader', () => {
   let service: PortalApiService;
@@ -16,7 +17,6 @@ describe('PortalApiService and the shared error reader', () => {
   });
 
   it('1. calls api/portal/ with trailing slash and never sends a mobile on enrolment', () => {
-    service.requestCode('09171234567').subscribe();
     service.verifyCode('09171234567', '123456').subscribe();
     service.subscriptions().subscribe();
     service.submit('7123456789').subscribe();
@@ -26,7 +26,6 @@ describe('PortalApiService and the shared error reader', () => {
     service.logout().subscribe();
     const reqs = http.match(() => true);
     expect(reqs.map(r => `${r.request.method} ${r.request.url}`)).toEqual([
-      'POST /api/portal/auth/request-code/',
       'POST /api/portal/auth/verify-code/',
       'GET /api/portal/subscriptions/',
       'POST /api/portal/subscriptions/',
@@ -35,10 +34,37 @@ describe('PortalApiService and the shared error reader', () => {
       'POST /api/portal/requests/5/resend/',
       'POST /api/portal/auth/logout/',
     ]);
-    expect(reqs[0].request.body).toEqual({ mobile: '09171234567' });
-    expect(reqs[1].request.body).toEqual({ mobile: '09171234567', code: '123456' });
-    expect(reqs[3].request.body).toEqual({ keyno: '7123456789' });
-    expect(reqs[5].request.body).toEqual({ otp: '12345' });
+    expect(reqs[0].request.body).toEqual({ mobile: '09171234567', code: '123456' });
+    expect(reqs[2].request.body).toEqual({ keyno: '7123456789' });
+    expect(reqs[4].request.body).toEqual({ otp: '12345' });
+  });
+
+  it('1b. requestCode first gets and solves a puzzle, then sends the answer with the mobile', async () => {
+    const challenge = { algorithm: 'SHA-256', challenge: 'c'.repeat(64), salt: 's.1', signature: 'f'.repeat(64), max: 10 };
+    const answer = { challenge: challenge.challenge, salt: 's.1', signature: challenge.signature, number: 7 };
+    const solve = vi.spyOn(service, 'solve').mockResolvedValue(answer);
+    let sent: unknown;
+    service.requestCode('09171234567').subscribe(res => (sent = res));
+    const ask = http.expectOne('/api/portal/auth/challenge/');
+    expect(ask.request.method).toBe('POST');
+    ask.flush(challenge);
+    expect(solve).toHaveBeenCalledWith(challenge);
+    await Promise.resolve();
+    await Promise.resolve();
+    const req = http.expectOne('/api/portal/auth/request-code/');
+    expect(req.request.body).toEqual({ mobile: '09171234567', pow: answer });
+    req.flush({ expires_in: 120, resend_in: 120 });
+    expect(sent).toEqual({ expires_in: 120, resend_in: 120 });
+  });
+
+  it('1c. solvePow finds the number the server hashed and refuses an unknown algorithm', async () => {
+    const salt = 'abc.1';
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}777`));
+    const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+    const ch = { algorithm: 'SHA-256', challenge: hex, salt, signature: '0'.repeat(64), max: 1000 };
+    expect((await solvePow(ch)).number).toBe(777);
+    await expect(solvePow({ ...ch, algorithm: 'MD5' })).rejects.toThrow('POW_UNSUPPORTED');
+    await expect(solvePow({ ...ch, max: 100 })).rejects.toThrow('POW_UNSOLVED');
   });
 
   it('2. reads the login error format {code, detail, attempts_left}', () => {

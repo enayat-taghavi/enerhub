@@ -18,6 +18,7 @@ from energy.karvar import simulator as sim_mod
 from energy.models import EnrollmentRequest, KarvarCallLog, KarvarSimRequest
 
 from .models import PortalEnrollment
+from .test_login import solved
 
 OTP = '12345'
 OWNER = '09123456789'          # در شبیه‌ساز برای هر اشتراکی که ۷ رقم آخرش 3456789 است ثبت شده
@@ -27,7 +28,8 @@ OTHERS_KEY = '5111111111'      # موبایل ثبت‌شده‌اش 09121111111
 
 
 @override_settings(KARVAR_BACKEND='simulator', KARVAR_SIM_PROVINCES=(5,), KARVAR_SIM_OTP=OTP,
-                   PORTAL_SMS_BACKEND='test', PORTAL_SMS_TEST_CODE='123456', ENERGY_PORTAL_COMPANY='EN-P')
+                   PORTAL_SMS_BACKEND='test', PORTAL_SMS_TEST_CODE='123456', ENERGY_PORTAL_COMPANY='EN-P',
+                   PORTAL_POW_MAX=200)
 class PortalEnrollmentTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -45,8 +47,8 @@ class PortalEnrollmentTests(TestCase):
 
     def portal_client(self, mobile, ip='10.0.0.1'):
         client = APIClient(REMOTE_ADDR=ip)
-        self.assertEqual(client.post('/api/portal/auth/request-code/', {'mobile': mobile}, format='json').status_code,
-                         200)
+        self.assertEqual(client.post('/api/portal/auth/request-code/', {'mobile': mobile, 'pow': solved(client)},
+                                     format='json').status_code, 200)
         res = client.post('/api/portal/auth/verify-code/', {'mobile': mobile, 'code': '123456'}, format='json')
         self.assertEqual(res.status_code, 200, res.data)
         client.credentials(HTTP_AUTHORIZATION=f'Subscriber {res.data["token"]}')

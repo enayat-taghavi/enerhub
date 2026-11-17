@@ -17,21 +17,32 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from accounts.models import AuditLog
 
 from .models import LoginCode, SubscriberAccount, SubscriberSession
+from .pow import solve
 
 MOBILE = '09171234567'
 CODE = '123456'
 REQUEST = '/api/portal/auth/request-code/'
+CHALLENGE = '/api/portal/auth/challenge/'
 VERIFY = '/api/portal/auth/verify-code/'
 
 
-@override_settings(PORTAL_SMS_BACKEND='test', PORTAL_SMS_TEST_CODE=CODE, KARVAR_BACKEND='simulator')
+def solved(client):
+    """معمای تازه را از سرور می‌گیرد و حل می‌کند (همان کاری که مرورگر می‌کند)."""
+    res = client.post(CHALLENGE, {}, format='json')
+    assert res.status_code == 200, res.status_code
+    return solve(res.data)
+
+
+@override_settings(PORTAL_SMS_BACKEND='test', PORTAL_SMS_TEST_CODE=CODE, KARVAR_BACKEND='simulator',
+                   PORTAL_POW_MAX=200)
 class PortalLoginTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient(REMOTE_ADDR='10.0.0.1')
 
     def ask(self, mobile=MOBILE, client=None):
-        return (client or self.client).post(REQUEST, {'mobile': mobile}, format='json')
+        client = client or self.client
+        return client.post(REQUEST, {'mobile': mobile, 'pow': solved(client)}, format='json')
 
     def verify(self, code=CODE, mobile=MOBILE):
         return self.client.post(VERIFY, {'mobile': mobile, 'code': code}, format='json')

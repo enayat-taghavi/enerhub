@@ -16,6 +16,8 @@ ENERGY_SPEC = ModuleSpec(
     url_includes=(
         ('api/energy/', 'energy.urls'),
         ('api/portal/', 'energy_portal.urls'),
+        # حساب پیامک پرتال، از پنل کارکنان (JWT کارمند)
+        ('api/energy/portal-sms/', 'energy_portal.staff_urls'),
     ),
     audit_modules=(
         ('energy', 'بهینه‌سازی مصرف گاز'),
@@ -68,5 +70,7 @@ SUPERUSER_WRITE_FENCE = ('/api/energy/',)
 SUPERUSER_WRITE_ALLOWLIST = (
     r'^/api/energy/karvar-account/$',
     r'^/api/energy/karvar-account/test/$',
+    r'^/api/energy/portal-sms/$',
+    r'^/api/energy/portal-sms/test/$',
     r'^/api/energy/enrollments/sync/$',
 )

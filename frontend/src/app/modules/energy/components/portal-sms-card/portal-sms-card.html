@@ -1,0 +1,104 @@
+@if (loading() && !state()) {
+  <app-loading-skeleton type="card" [count]="1" />
+} @else if (loadError()) {
+  <div class="rounded-2xl border border-amber-200 bg-amber-50 text-amber-800 p-3 text-xs font-bold flex items-center justify-between gap-3" role="alert" data-testid="sms-load-error">
+    <span class="flex items-center gap-2">
+      <svg [appIcon]="loadOffline() ? statusIcons.offline : statusIcons.warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 shrink-0" aria-hidden="true"></svg>
+      {{ loadError() }}
+    </span>
+    <button appAction="refresh" label="تلاش دوباره" (click)="load()"></button>
+  </div>
+} @else if (state(); as s) {
+  @if (s.available) {
+    <form class="bg-surface rounded-2xl border border-line shadow-sm p-4 space-y-4" (ngSubmit)="save()" novalidate autocomplete="off"
+          aria-labelledby="sms-title" data-testid="sms-card">
+      <div class="flex items-center gap-2">
+        <svg [appIcon]="icons.sms" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 shrink-0 text-indigo-600" aria-hidden="true"></svg>
+        <h2 id="sms-title" class="text-sm font-black text-fg">پیامک کد ورود پرتال مشترکین</h2>
+      </div>
+      <p class="text-xs text-fg-muted leading-6">کد ورود مشترکین با سرویس «کد تأیید» کاوه‌نگار فرستاده می‌شود. کلید API و نام الگو را از پنل کاوه‌نگار بردارید.</p>
+
+      @if (s.configured) {
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs" data-testid="sms-status">
+          <div class="flex items-center gap-2">
+            <dt class="text-fg-muted shrink-0">آخرین بررسی:</dt>
+            <dd class="flex items-center gap-2 text-fg">
+              @if (s.last_check_at) {
+                <app-status-badge [label]="s.last_check_ok ? 'موفق' : 'ناموفق'" [color]="s.last_check_ok ? 'emerald' : 'rose'" />
+                <span class="text-fg-muted">{{ s.last_check_at | persianDate:'medium' }}</span>
+              } @else {
+                <span class="text-fg-muted">هنوز بررسی نشده</span>
+              }
+            </dd>
+          </div>
+          <div class="flex gap-2">
+            <dt class="text-fg-muted shrink-0">مانده‌ی اعتبار:</dt>
+            <dd class="text-fg" data-testid="sms-credit">{{ creditToman() ? creditToman() + ' تومان' : '—' }}</dd>
+          </div>
+          @if (s.last_error_code) {
+            <div class="flex gap-2 sm:col-span-2" data-testid="sms-last-error">
+              <dt class="text-fg-muted shrink-0">آخرین خطا:</dt>
+              <dd class="text-rose-700">
+                {{ errorText() }} <bdi dir="ltr" class="font-mono">({{ s.last_error_code }})</bdi>
+                @if (s.last_error_at) { <span class="ms-1 text-fg-muted">— {{ s.last_error_at | persianDate:'medium' }}</span> }
+              </dd>
+            </div>
+          }
+        </dl>
+        @if (lowCredit()) {
+          <p class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 p-3 text-xs font-bold" role="status" data-testid="sms-low-credit">
+            اعتبار کاوه‌نگار کم است؛ پیش از تمام شدن، حساب را شارژ کنید تا ورود مشترکین قطع نشود.
+          </p>
+        }
+      }
+
+      <div class="space-y-1.5">
+        <label for="sms-template" class="block text-xs font-bold text-fg">نام الگو</label>
+        <input id="sms-template" name="template" type="text" dir="ltr" autocomplete="off" maxlength="100" placeholder="enerhub-login"
+               [(ngModel)]="template" [attr.aria-invalid]="!!fieldErrors()['template']"
+               [attr.aria-describedby]="fieldErrors()['template'] ? 'sms-template-error' : null"
+               class="w-full min-h-[44px] rounded-xl border border-line bg-surface px-3 text-sm font-mono text-fg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+               data-testid="sms-template" />
+        @if (fieldErrors()['template']) {
+          <p id="sms-template-error" class="text-[11px] font-bold text-rose-700">{{ fieldErrors()['template'] }}</p>
+        }
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="sms-key" class="block text-xs font-bold text-fg">کلید API</label>
+        <input id="sms-key" name="api_key" type="password" dir="ltr" autocomplete="new-password" maxlength="200"
+               [(ngModel)]="apiKey" [attr.aria-invalid]="!!fieldErrors()['api_key']"
+               [attr.aria-describedby]="fieldErrors()['api_key'] ? 'sms-key-error' : 'sms-key-hint'"
+               class="w-full min-h-[44px] rounded-xl border border-line bg-surface px-3 text-sm font-mono text-fg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+               data-testid="sms-key" />
+        @if (fieldErrors()['api_key']) {
+          <p id="sms-key-error" class="text-[11px] font-bold text-rose-700">{{ fieldErrors()['api_key'] }}</p>
+        } @else {
+          <p id="sms-key-hint" class="text-[11px] text-fg-muted flex items-center gap-1" data-testid="sms-key-hint">
+            <svg [appIcon]="icons.password" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></svg>
+            {{ s.has_key ? 'کلید ذخیره شده است و نمایش داده نمی‌شود؛ برای تغییر، کلید تازه را بنویسید.' : 'کلید به‌صورت رمزشده روی سرور نگه داشته می‌شود.' }}
+          </p>
+        }
+      </div>
+
+      <div class="flex items-center justify-between gap-3">
+        <span class="text-xs font-bold text-fg" aria-hidden="true">ارسال پیامک فعال باشد</span>
+        <app-toggle-switch [checked]="isActive" (checkedChange)="isActive = $event" label="ارسال پیامک فعال باشد" data-testid="sms-active" />
+      </div>
+
+      @if (saveError()) {
+        <p class="text-xs font-bold text-rose-700" role="alert" data-testid="sms-save-error">{{ saveError() }}</p>
+      }
+
+      <div class="flex flex-wrap justify-end gap-2">
+        @if (s.has_key) {
+          <button appAction="sync" type="button" [icon]="icons.sms" label="بررسی اتصال" display="label" tone="slate" [busy]="busy() === 'test'"
+                  [disabled]="busy() === 'save'" [hint]="hasChanges() ? 'بررسی با کلید ذخیره‌شده انجام می‌شود' : 'خواندن مانده‌ی اعتبار؛ پیامکی نمی‌رود'"
+                  (click)="test()" data-testid="sms-test"></button>
+        }
+        <button appAction="save" type="submit" label="ذخیره" display="label" [busy]="busy() === 'save'"
+                [disabled]="busy() === 'test'" data-testid="sms-save"></button>
+      </div>
+    </form>
+  }
+}

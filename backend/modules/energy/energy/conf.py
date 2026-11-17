@@ -31,12 +31,19 @@ DEFAULTS = {
     # ---- پرتال مشترکین (energy_portal)
     # خالی (پیش‌فرض) یعنی ورود پیامکی بسته است. test فقط با تنظیم صریح روی دستگاه آزمایشی: کد ثابت
     # PORTAL_SMS_TEST_CODE، هیچ پیامکی نمی‌رود و کد هیچ‌جا چاپ نمی‌شود؛ با DJANGO_ENV=production یا
-    # KARVAR_BACKEND=real پذیرفته نمی‌شود. real در مرحله‌ی ه۵.
+    # KARVAR_BACKEND=real پذیرفته نمی‌شود. kavenegar: پیامک واقعی با کلید و الگویی که در پنل کارکنان ثبت شده
+    # (energy_portal.PortalSmsAccount، رمزدار).
     'PORTAL_SMS_BACKEND': '',
     'PORTAL_SMS_TEST_CODE': '123456',
+    'KAVENEGAR_BASE_URL': 'https://api.kavenegar.com/v1',
     'PORTAL_OTP_TTL_SECONDS': 120,
     'PORTAL_OTP_MAX_ATTEMPTS': 5,
-    'PORTAL_OTP_RESEND_SECONDS': 120,
+    # فاصله‌ی فزاینده‌ی کدهای پیاپی یک موبایل (ثانیه): کد دوم پس از اولی، سوم پس از دومی، ...؛ آخرین عدد برای
+    # بقیه. ورود موفق شمارش را صفر می‌کند.
+    'PORTAL_OTP_GAP_STEPS': (120, 300, 900, 3600),
+    # معمای محاسباتی پیش از هر درخواست کد (بیشینه‌ی عددی که مرورگر می‌جوید؛ میانگین کار نصف آن) و اعتبار معما
+    'PORTAL_POW_MAX': 300000,
+    'PORTAL_POW_TTL_SECONDS': 300,
     # سقف کد ورود در ۲۴ ساعت: هر موبایل، هر IP (کاربران اینترنت همراه IP مشترک دارند) و کل پیامک‌ها (هزینه)
     'PORTAL_OTP_DAILY_PER_MOBILE': 10,
     'PORTAL_OTP_DAILY_PER_IP': 100,

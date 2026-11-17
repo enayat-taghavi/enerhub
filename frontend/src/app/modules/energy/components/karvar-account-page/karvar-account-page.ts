@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CommandCenterComponent } from '../../../../shared/components/command-center';
@@ -14,13 +14,14 @@ import { PersianDatePipe } from '../../../../shared/pipes/persian-date.pipe';
 import { EnergyApiService, EnergyError, KarvarAccountState, readEnergyError } from '../../api/energy-api.service';
 import { ENERGY_ICONS } from '../../energy-icons';
 import { EnergyLeaveAware } from '../../energy-leave.guard';
+import { EnergyPortalSmsCard } from '../portal-sms-card/portal-sms-card';
 
 /** «اتصال کاروران»: نام کاربری و رمز حساب شرکت (رمز فقط‌نوشتنی) و آزمون اتصال */
 @Component({
   selector: 'app-energy-karvar-account-page',
   standalone: true,
   imports: [CommonModule, FormsModule, CommandCenterComponent, ActionButtonComponent, LoadingSkeletonComponent,
-    StatusBadgeComponent, ToggleSwitchComponent, SvgIconDirective, PersianDatePipe],
+    StatusBadgeComponent, ToggleSwitchComponent, SvgIconDirective, PersianDatePipe, EnergyPortalSmsCard],
   templateUrl: './karvar-account-page.html',
 })
 export class EnergyKarvarAccountPage implements OnInit, EnergyLeaveAware {
@@ -41,6 +42,8 @@ export class EnergyKarvarAccountPage implements OnInit, EnergyLeaveAware {
   username = '';
   password = '';
   isActive = true;
+
+  private readonly smsCard = viewChild(EnergyPortalSmsCard);
 
   readonly isSimulator = computed(() => this.account()?.backend === 'simulator');
   readonly isRealService = computed(() => this.account()?.backend === 'real');
@@ -72,6 +75,7 @@ export class EnergyKarvarAccountPage implements OnInit, EnergyLeaveAware {
   }
 
   hasChanges(): boolean {
+    if (this.smsCard()?.hasChanges()) return true;
     const acc = this.account();
     if (!acc) return false;
     return this.password !== '' || this.username.trim() !== (acc.username || '') || this.isActive !== (acc.is_active ?? true);
@@ -128,7 +132,7 @@ export class EnergyKarvarAccountPage implements OnInit, EnergyLeaveAware {
     if (!this.hasChanges()) return true;
     const result = await this.confirmDialog.open({
       title: 'تغییرات ذخیره نشده',
-      message: 'تغییرات حساب کاروران ذخیره نشده است. صفحه را ترک می‌کنید؟',
+      message: 'تغییرات این صفحه ذخیره نشده است. صفحه را ترک می‌کنید؟',
       type: 'warning',
       confirmText: 'ترک صفحه',
       cancelText: 'ماندن',

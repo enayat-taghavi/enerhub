@@ -1,8 +1,9 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, from, switchMap } from 'rxjs';
 import { ApiService } from '../../../core/api/api.service';
 import type { EnrollmentStatus } from './enrollment-status';
 import { EnergyError, readEnergyError } from './energy-error';
+import { PowChallenge, PowSolution, solvePow } from './pow';
 
 /** پاسخ درخواست کد ورود (ثانیه) */
 export interface PortalCodeSent {
@@ -58,8 +59,17 @@ export function readPortalError(err: unknown, fallback?: string): PortalError {
 export class PortalApiService {
   private api = inject(ApiService);
 
+  /** درخواست کد ورود: اول معمای محاسباتی تازه از سرور گرفته و حل می‌شود (api/pow.ts)، بعد درخواست کد */
   requestCode(mobile: string): Observable<PortalCodeSent> {
-    return this.api.post<PortalCodeSent>('portal/auth/request-code', { mobile });
+    return this.api.post<PowChallenge>('portal/auth/challenge', {}).pipe(
+      switchMap(challenge => from(this.solve(challenge))),
+      switchMap(pow => this.api.post<PortalCodeSent>('portal/auth/request-code', { mobile, pow })),
+    );
+  }
+
+  /** حل‌کننده‌ی معما؛ جدا تا آزمون‌ها بتوانند جایش را بگیرند */
+  solve(challenge: PowChallenge): Promise<PowSolution> {
+    return solvePow(challenge);
   }
 
   verifyCode(mobile: string, code: string): Observable<PortalLogin> {

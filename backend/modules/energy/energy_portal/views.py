@@ -22,6 +22,7 @@ from . import enrollment
 from .auth import IsSubscriber, SubscriberTokenAuthentication
 from .login import CODE_LENGTH, LoginError, network_of, request_code, verify_code
 from .models import SubscriberAccount, SubscriberSession
+from .pow import make_challenge
 
 
 def client_ip(request):
@@ -45,6 +46,10 @@ class _PortalThrottle(SimpleRateThrottle):
 
 class RequestCodeThrottle(_PortalThrottle):
     scope, rate = 'portal_request_code', '5/min'
+
+
+class ChallengeThrottle(_PortalThrottle):
+    scope, rate = 'portal_challenge', '30/min'
 
 
 class VerifyCodeThrottle(_PortalThrottle):
@@ -104,6 +109,16 @@ def _mobile(request):
 
 # ---------------------------------------------------------------- ورود
 
+class ChallengeView(PortalAPIView):
+    """معمای محاسباتی تازه برای درخواست کد (pow.py)؛ چیزی ذخیره نمی‌شود."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ChallengeThrottle]
+
+    def post(self, request):
+        return Response(make_challenge().as_dict())
+
+
 class RequestCodeView(PortalAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -114,7 +129,7 @@ class RequestCodeView(PortalAPIView):
         if mobile is None:
             return _bad('INVALID_MOBILE', 'شماره‌ی موبایل درست نیست؛ مثل ۰۹۱۲۳۴۵۶۷۸۹.')
         try:
-            sent = request_code(mobile, client_ip(request))
+            sent = request_code(mobile, client_ip(request), request.data.get('pow'))
         except LoginError as exc:
             return login_error_response(exc)
         return Response({'expires_in': sent.expires_in, 'resend_in': sent.resend_in})

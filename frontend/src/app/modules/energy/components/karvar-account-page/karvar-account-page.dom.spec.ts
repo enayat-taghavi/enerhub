@@ -42,6 +42,8 @@ describe('EnergyKarvarAccountPage (Karvar connection)', () => {
   beforeEach(() => {
     api = {
       getAccount: vi.fn().mockReturnValue(of(saved)),
+      // کارت پیامک پرتال جدا آزموده می‌شود (portal-sms-card.dom.spec.ts)
+      getPortalSms: vi.fn().mockReturnValue(of({ available: false })),
       saveAccount: vi.fn().mockImplementation((b: any) => of({ ...saved, username: b.username, is_active: b.is_active })),
       testAccount: vi.fn().mockReturnValue(of({ ...saved, last_check_ok: false, last_error_code: 'UNAUTHORIZED' })),
     };

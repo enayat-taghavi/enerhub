@@ -1,6 +1,7 @@
 """
 مدل‌های پرتال مشترکین. کد ورود و توکن نشست هرگز خام ذخیره نمی‌شوند (فقط درهم). همه‌ی پیوندها PROTECT است.
 """
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -42,6 +43,8 @@ class LoginCode(models.Model):
     expires_at = models.DateTimeField()
     attempts = models.PositiveSmallIntegerField(default=0)
     used_at = models.DateTimeField(null=True, blank=True)
+    # معمای محاسباتی‌ای که این کد را باز کرد (pow.py)؛ یکتا، تا هر معما فقط یک پیامک بسازد
+    challenge = models.CharField(max_length=64, unique=True, null=True, blank=True)
 
     class Meta:
         verbose_name = 'کد ورود مشترک'
@@ -81,3 +84,31 @@ class SubscriberSession(models.Model):
     class Meta:
         verbose_name = 'نشست مشترک'
         verbose_name_plural = 'نشست‌های مشترکین'
+
+
+class PortalSmsAccount(models.Model):
+    """
+    حساب سرویس پیامک کد ورود (کاوه‌نگار). یک ردیف برای کل سامانه (pk=1)، فقط از پنل کارکنان در شرکت پرتال
+    (ENERGY_PORTAL_COMPANY) ویرایش می‌شود. کلید API با همان رمزنگاری رمز کاروران ذخیره می‌شود و هرگز به مرورگر،
+    لاگ یا ممیزی نمی‌رود.
+    """
+    PROVIDER_KAVENEGAR = 'kavenegar'
+
+    provider = models.CharField(max_length=20, default=PROVIDER_KAVENEGAR)
+    api_key_encrypted = models.TextField(blank=True, null=True)
+    template = models.CharField(max_length=100, blank=True, default='')
+    is_active = models.BooleanField(default=True)
+    last_check_at = models.DateTimeField(null=True, blank=True)
+    last_check_ok = models.BooleanField(null=True, blank=True)
+    # مانده‌ی اعتبار به ریال، از آخرین «بررسی اتصال»
+    remain_credit = models.BigIntegerField(null=True, blank=True)
+    # آخرین خطای ارسال یا بررسی (کد بی‌محرمانه، مثل KAVENEGAR_418)
+    last_error_code = models.CharField(max_length=40, blank=True, default='')
+    last_error_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'حساب پیامک پرتال'
+        verbose_name_plural = 'حساب پیامک پرتال'

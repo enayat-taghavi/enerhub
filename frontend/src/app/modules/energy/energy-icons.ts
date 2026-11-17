@@ -13,6 +13,7 @@ export const ENERGY_ICONS = {
   targets: 'users',
   coverage: 'bar-chart-2',
   consumption: 'activity',
+  sms: 'message-square',
 } as const satisfies Record<string, IconName>;
 
 /** آیکون وضعیت ثبت مشترک هدف */

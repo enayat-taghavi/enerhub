@@ -117,5 +117,6 @@ Internal technical names inherited from comanager (`WH_MODULES`, `dist/warehouse
 - **Database:** PostgreSQL `enerhub_db`, test database `test_enerhub_db`, set in `backend/.env` (template: `backend/env.example`).
 - **Backend commands** (in `backend/`): `./venv/Scripts/python.exe manage.py check`; tests by app label, `./venv/Scripts/python.exe manage.py test <app> ...` (a bare `manage.py test` only finds `config` and `integration_tests`). On Windows the venv is installed from `requirements.txt`; `requirements.lock` is for the Linux server.
 - **Frontend build** (in `frontend/`): `node tools/build-for-modules.js --modules=energy --delete-output-path=false`. Install with `PUPPETEER_SKIP_DOWNLOAD=1 npm ci`.
-- **Running:** `scripts/dev/dev-manager.bat` for people; `.claude/launch.json` (`backend-daphne-8100`, `panel-built-4400`, `panel-dev-4500`) for Claude's preview.
+- **Test tunnel:** named Cloudflare tunnel `enerhub` (id `eecb83d3-…`), config `%USERPROFILE%\.cloudflared\enerhub.yml` outside git: `test-panel.enerhub.ir` → 4400, `test.enerhub.ir` → 4600. comanager's `cert.pem` was kept as `cert.pem.comanager` beside it (copy in `scratch/cloudflared_backup/`).
+- **Running:** `scripts/dev/dev-manager.bat` for people (copy of comanager's `dev-manager-modular.bat` for the energy profile; `[K]` stops only Enerhub); `.claude/launch.json` (`backend-daphne-8100`, `panel-built-4400`, `panel-dev-4500`) for Claude's preview.
 - **Local dev admin:** user `admin`; its generated password is in `scratch/dev_admin.txt` (outside git).

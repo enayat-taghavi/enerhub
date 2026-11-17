@@ -275,4 +275,16 @@ describe('ChatDrawerComponent (message reminders C5)', () => {
     expect(spy).toHaveBeenCalledWith('302');
     expect(comm.pendingJumpMessageId()).toBeNull();
   });
+  it('12. discarding an unsent message asks through the shared confirm dialog, never the browser dialog', async () => {
+    comm.discardOutgoing = vi.fn();
+    const browserConfirm = vi.spyOn(window, 'confirm');
+    mockConfirm.open.mockResolvedValueOnce(false);
+    await comp.discardMessage(localMsg);
+    expect(mockConfirm.open).toHaveBeenCalledWith(expect.objectContaining({ type: 'danger' }));
+    expect(comm.discardOutgoing).not.toHaveBeenCalled();
+    mockConfirm.open.mockResolvedValueOnce(true);
+    await comp.discardMessage(localMsg);
+    expect(comm.discardOutgoing).toHaveBeenCalledWith('tmp-1');
+    expect(browserConfirm).not.toHaveBeenCalled();
+  });
 });

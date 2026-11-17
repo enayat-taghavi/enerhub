@@ -1685,13 +1685,19 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   /** کنار گذاشتن پیام ارسال‌نشده، فقط پس از تأیید صریح کاربر */
-  public discardMessage(msg: ChatMessage): void {
+  public async discardMessage(msg: ChatMessage): Promise<void> {
     const tempId = msg.client_temp_id || msg.id;
     const hasFile = !!msg.pending_file_name;
     const question = hasFile
       ? 'این پیام ارسال‌نشده و فایل پیوستش حذف شود؟ این کار برگشت‌پذیر نیست.'
       : 'این پیام ارسال‌نشده حذف شود؟ این کار برگشت‌پذیر نیست.';
-    if (typeof window !== 'undefined' && !window.confirm(question)) return;
+    const ok = await this.confirmDialog.open({
+      title: 'حذف پیام ارسال‌نشده',
+      message: question,
+      confirmText: 'حذف',
+      type: 'danger',
+    });
+    if (ok !== true) return;
     this.commService.discardOutgoing(tempId);
   }
 

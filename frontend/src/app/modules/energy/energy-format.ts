@@ -20,3 +20,9 @@ export function faNumber(value: number | null | undefined): string {
 export function isIranMobile(value: string): boolean {
   return /^(?:\+98|0098|98|0)?9\d{9}$/.test(value);
 }
+
+/** موبایل ایران به شکل 09xxxxxxxxx (رقم فارسی و عربی، فاصله، خط تیره و پیشوند +98 پذیرفته)؛ نادرست null */
+export function toIranMobile(value: string | null | undefined): string | null {
+  const text = normalizeDigits(value || '').replace(/[\s()-]/g, '');
+  return isIranMobile(text) ? `0${text.slice(-10)}` : null;
+}

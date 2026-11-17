@@ -4,7 +4,7 @@ chcp 65001 >nul 2>nul
 title Enerhub run manager
 
 rem Enerhub run manager for this machine (local development and the test environment behind Cloudflare).
-rem Ports: backend 8100, staff panel 4400 (built) and 4500 (dev); subscriber portal 4600/4700 comes at stage "h".
+rem Ports: backend 8100, staff panel 4400 (built) and 4500 (dev), subscriber portal 4600 (built) and 4700 (dev).
 rem comanager keeps its own ports (8000, 4200, 4300) and its own tunnel, so both stacks run side by side;
 rem [K] stops only Enerhub processes.
 rem Tunnel: named tunnel "enerhub", config %USERPROFILE%\.cloudflared\enerhub.yml (outside git):
@@ -21,6 +21,8 @@ set "BACKEND_CMD=set WH_MODULES=%WH_MOD_VAL%&& set PORTAL_SMS_BACKEND=test&& set
 set "PANEL_BUILD_CMD=node tools/build-for-modules.js --modules=%WH_MOD_VAL% --delete-output-path=false"
 set "PANEL_SERVE_CMD=set WH_FRONT_PORT=4400&& set WH_BACKEND_URL=http://127.0.0.1:8100&& node server.js"
 set "PANEL_DEV_CMD=npm run start -- --port 4500"
+set "PORTAL_BUILD_CMD=npm run build:portal"
+set "PORTAL_SERVE_CMD=set WH_FRONT_PORT=4600&& set WH_BACKEND_URL=http://127.0.0.1:8100&& set WH_FRONT_DIST=dist/portal/browser&& node server.js"
 set "TUNNEL_CMD=npx cloudflared tunnel --config %USERPROFILE%\.cloudflared\enerhub.yml run --protocol http2 enerhub"
 
 :MENU
@@ -28,19 +30,19 @@ echo.
 echo ================================================================
 echo  Enerhub run manager   (modules: %WH_MOD_VAL%)
 echo ================================================================
-echo [1] Full Stack        : Backend 8100 + Panel 4400 + Cloudflare + Dev 4500 + workers
+echo [1] Full Stack        : Backend 8100 + Panel 4400 + Portal 4600 + Cloudflare + Dev 4500 + workers
 echo [2] Fast Dev Mode     : Backend 8100 + Panel Dev 4500
-echo [3] Built Preview     : Backend 8100 + Panel 4400 (build, then serve)
-echo [4] Built + Cloudflare: Backend 8100 + Panel 4400 + Cloudflare Tunnel
+echo [3] Built Preview     : Backend 8100 + Panel 4400 + Portal 4600 (build, then serve)
+echo [4] Built + Cloudflare: Backend 8100 + Panel 4400 + Portal 4600 + Cloudflare Tunnel
 echo [5] Backend Only      : Backend 8100
 echo [6] Panel Dev Only    : Panel Dev 4500
 echo [7] Panel Serve Only  : Panel 4400 (last build, no rebuild)
 echo [8] Tunnel Only       : Cloudflare Tunnel (test-panel.enerhub.ir, test.enerhub.ir)
 echo [W] Workers           : GDrive sync worker + workflow scheduler, auto-restart
-echo [B] Build Only        : Panel build
+echo [B] Build Only        : Panel and portal build
 echo [M] Database Migrate  : Backup, then apply migrations, then start backend
 echo [P] Database Backup   : Full database backup (nothing is deleted)
-echo [K] Stop ^& Clean      : Stop Enerhub only (ports 8100, 4400, 4500, tunnel, workers)
+echo [K] Stop ^& Clean      : Stop Enerhub only (ports 8100, 4400-4700, tunnel, workers)
 echo [0] Exit
 echo ================================================================
 choice /c 12345678WBMPK0 /n /m "Select an option [1-8,W,B,M,P,K,0]: "
@@ -85,7 +87,7 @@ exit /b 0
 :DO_FULL
 call :CHECK_VENV || goto MENU
 echo Launching Full Stack in a new tab...
-wt -w 0 new-tab -d "%BACKEND_DIR%" --title "Enerhub backend (8100)" cmd /k "%BACKEND_CMD%" ; split-pane -V -d "%FRONT_DIR%" --title "Enerhub panel (4400)" cmd /k "%PANEL_BUILD_CMD% && %PANEL_SERVE_CMD%" ; split-pane -H -d "%ROOT_DIR%" --title "Enerhub tunnel" cmd /k "%TUNNEL_CMD%" ; split-pane -H -d "%FRONT_DIR%" --title "Enerhub panel dev (4500)" cmd /k "%PANEL_DEV_CMD%"
+wt -w 0 new-tab -d "%BACKEND_DIR%" --title "Enerhub backend (8100)" cmd /k "%BACKEND_CMD%" ; split-pane -V -d "%FRONT_DIR%" --title "Enerhub panel (4400)" cmd /k "%PANEL_BUILD_CMD% && %PANEL_SERVE_CMD%" ; split-pane -H -d "%FRONT_DIR%" --title "Enerhub portal (4600)" cmd /k "%PORTAL_BUILD_CMD% && %PORTAL_SERVE_CMD%" ; split-pane -H -d "%ROOT_DIR%" --title "Enerhub tunnel" cmd /k "%TUNNEL_CMD%" ; split-pane -H -d "%FRONT_DIR%" --title "Enerhub panel dev (4500)" cmd /k "%PANEL_DEV_CMD%"
 call :START_WORKER
 goto MENU
 
@@ -96,12 +98,12 @@ goto MENU
 
 :DO_BUILT
 call :CHECK_VENV || goto MENU
-wt -w 0 new-tab -d "%BACKEND_DIR%" --title "Enerhub backend (8100)" cmd /k "%BACKEND_CMD%" ; split-pane -V -d "%FRONT_DIR%" --title "Enerhub panel (4400)" cmd /k "%PANEL_BUILD_CMD% && %PANEL_SERVE_CMD%"
+wt -w 0 new-tab -d "%BACKEND_DIR%" --title "Enerhub backend (8100)" cmd /k "%BACKEND_CMD%" ; split-pane -V -d "%FRONT_DIR%" --title "Enerhub panel (4400)" cmd /k "%PANEL_BUILD_CMD% && %PANEL_SERVE_CMD%" ; split-pane -H -d "%FRONT_DIR%" --title "Enerhub portal (4600)" cmd /k "%PORTAL_BUILD_CMD% && %PORTAL_SERVE_CMD%"
 goto MENU
 
 :DO_BUILT_TUNNEL
 call :CHECK_VENV || goto MENU
-wt -w 0 new-tab -d "%BACKEND_DIR%" --title "Enerhub backend (8100)" cmd /k "%BACKEND_CMD%" ; split-pane -V -d "%FRONT_DIR%" --title "Enerhub panel (4400)" cmd /k "%PANEL_BUILD_CMD% && %PANEL_SERVE_CMD%" ; split-pane -H -d "%ROOT_DIR%" --title "Enerhub tunnel" cmd /k "%TUNNEL_CMD%"
+wt -w 0 new-tab -d "%BACKEND_DIR%" --title "Enerhub backend (8100)" cmd /k "%BACKEND_CMD%" ; split-pane -V -d "%FRONT_DIR%" --title "Enerhub panel (4400)" cmd /k "%PANEL_BUILD_CMD% && %PANEL_SERVE_CMD%" ; split-pane -H -d "%FRONT_DIR%" --title "Enerhub portal (4600)" cmd /k "%PORTAL_BUILD_CMD% && %PORTAL_SERVE_CMD%" ; split-pane -H -d "%ROOT_DIR%" --title "Enerhub tunnel" cmd /k "%TUNNEL_CMD%"
 goto MENU
 
 :DO_BACKEND
@@ -132,7 +134,7 @@ call :START_WORKER
 goto MENU
 
 :DO_BUILD
-wt -w 0 new-tab -d "%FRONT_DIR%" --title "Enerhub panel build" cmd /k "%PANEL_BUILD_CMD%"
+wt -w 0 new-tab -d "%FRONT_DIR%" --title "Enerhub panel build" cmd /k "%PANEL_BUILD_CMD% && %PORTAL_BUILD_CMD%"
 goto MENU
 
 :DO_MIGRATE
@@ -164,8 +166,8 @@ exit /b %BACKUP_RC%
 
 :DO_CLEAN
 echo.
-echo Stopping Enerhub processes on ports 8100, 4400, 4500...
-for %%p in (8100 4400 4500) do (
+echo Stopping Enerhub processes on ports 8100, 4400, 4500, 4600, 4700...
+for %%p in (8100 4400 4500 4600 4700) do (
     for /f "tokens=5" %%a in ('netstat -aon ^| findstr /r /c:":%%p .*LISTENING"') do (
         echo Killing PID %%a on port %%p...
         taskkill /f /pid %%a >nul 2>&1

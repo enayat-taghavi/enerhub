@@ -31,3 +31,16 @@ export const ENROLLMENT_STATUS_ICONS = {
   expired: STATUS_ICONS.error,
   voided: STATUS_ICONS.rejected,
 } as const satisfies Record<string, IconName>;
+
+/** نمادهای پرتال مشترکین */
+export const PORTAL_ICONS = {
+  mobile: 'smartphone',
+  code: 'message-square',
+  subscription: 'file-text',
+  info: 'info',
+  secure: 'shield-check',
+  offline: STATUS_ICONS.offline,
+  error: STATUS_ICONS.error,
+  warning: STATUS_ICONS.warning,
+  next: 'chevron-left',
+} as const satisfies Record<string, IconName>;

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>انرهاب — پرتال مشترکین گاز</title>
+  <meta name="description" content="پرتال مشترکین انرهاب: ثبت اشتراک گاز در طرح بهینه‌سازی مصرف و دیدن وضعیت آن">
+  <base href="/">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <!-- توکن نشست در localStorage است؛ هیچ اسکریپتی جز فایل‌های خود پرتال اجرا نمی‌شود و درخواست فقط به همین مبدأ می‌رود.
+       برای همین CSS حیاتی درون‌خطی (که onload درون‌خطی می‌سازد) در angular.json خاموش است. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <link rel="icon" type="image/svg+xml" href="enerhub-symbol.svg">
+  <meta name="theme-color" content="#1e449c">
+  <!-- قلم Vazirmatn محلی است (src/styles.css)؛ دو زیرمجموعه‌ی لازم هر صفحه پیش‌بارگذاری می‌شوند -->
+  <link rel="preload" href="/fonts/vazirmatn/vazirmatn-arabic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/vazirmatn/vazirmatn-latin.woff2" as="font" type="font/woff2" crossorigin>
+</head>
+<body class="bg-surface-canvas text-fg antialiased">
+  <portal-root></portal-root>
+  <noscript>برای استفاده از پرتال، جاوااسکریپت مرورگر را روشن کنید.</noscript>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<main class="min-h-dvh flex flex-col items-center px-4 pt-8 sm:pt-14 portal-safe-bottom bg-gradient-to-b from-brand-50 to-surface-canvas">
+  <div class="w-full max-w-sm">
+    <div class="flex flex-col items-center text-center mb-6">
+      <img src="enerhub-logo.svg" width="128" height="128" class="w-28 h-28 sm:w-32 sm:h-32" alt="لوگوی انرهاب (EnerHub)">
+      <h1 class="mt-3 text-lg font-black text-fg">ورود به پرتال مشترکین</h1>
+      <p class="mt-1 text-sm text-fg-muted">ثبت اشتراک گاز در طرح بهینه‌سازی مصرف و پیگیری آن</p>
+    </div>
+
+    <section class="bg-surface rounded-3xl border border-line shadow-sm p-5" aria-labelledby="portal-login-step">
+      @if (step() === 'mobile') {
+        <form novalidate (submit)="$event.preventDefault(); sendCode()" data-testid="mobile-form">
+          <h2 id="portal-login-step" class="flex items-center gap-2 text-sm font-black text-fg mb-3">
+            <svg [appIcon]="icons.mobile" class="w-5 h-5 text-brand-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            گام ۱ از ۲: شماره‌ی موبایل
+          </h2>
+          <label for="portal-mobile" class="block text-sm font-bold text-fg mb-1.5">شماره‌ی موبایل</label>
+          <input #mobileInput id="portal-mobile" name="mobile" type="tel" inputmode="numeric" autocomplete="tel" dir="ltr"
+                 maxlength="20" placeholder="۰۹۱۲۳۴۵۶۷۸۹" [value]="mobile()" (input)="onMobileInput(mobileInput.value)"
+                 [attr.aria-invalid]="fieldError() ? 'true' : null"
+                 [attr.aria-describedby]="fieldError() ? 'portal-mobile-hint portal-mobile-error' : 'portal-mobile-hint'"
+                 class="w-full rounded-xl border border-line bg-surface px-4 py-3 text-base text-start tracking-wide placeholder:text-slate-500 focus:outline-none focus:border-brand-500 focus-visible:ring-2 focus-visible:ring-indigo-500"
+                 data-testid="mobile-input">
+          <p id="portal-mobile-hint" class="mt-1.5 text-xs text-fg-muted">همان موبایلی که برای اشتراک گاز در شرکت گاز ثبت شده است.</p>
+          @if (fieldError()) {
+            <p id="portal-mobile-error" class="mt-1.5 text-xs font-bold text-rose-700" role="alert" data-testid="field-error">{{ fieldError() }}</p>
+          }
+          @if (error(); as e) {
+            <div class="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert" data-testid="login-error">
+              <svg [appIcon]="e.code === 'OFFLINE' ? icons.offline : icons.error" class="w-5 h-5 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+              <span>{{ e.message }}</span>
+            </div>
+          }
+          <button type="submit" appAction="send" tone="primary" size="lg" display="label" class="mt-4 w-full"
+                  [label]="busy() === 'send' ? 'در حال ارسال کد…' : 'دریافت کد ورود'" [busy]="busy() === 'send'"
+                  data-testid="send-code"></button>
+        </form>
+      } @else {
+        <form novalidate (submit)="$event.preventDefault(); verify()" data-testid="code-form">
+          <h2 id="portal-login-step" class="flex items-center gap-2 text-sm font-black text-fg mb-3">
+            <svg [appIcon]="icons.code" class="w-5 h-5 text-brand-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            گام ۲ از ۲: کد پیامک
+          </h2>
+          @if (notice()) {
+            <p class="mb-3 rounded-xl bg-brand-50 border border-brand-100 p-3 text-sm text-brand-900" role="status" data-testid="login-notice">
+              {{ notice() }}
+              <span class="block mt-1 text-xs text-fg-muted">موبایل: <bdi class="portal-digits font-bold text-fg">{{ sentToText() }}</bdi></span>
+            </p>
+          }
+          <label for="portal-code" class="block text-sm font-bold text-fg mb-1.5">کد {{ faCodeLength }} رقمی</label>
+          <input #codeInput id="portal-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" dir="ltr"
+                 (input)="onCodeInput(codeInput)"
+                 [attr.aria-invalid]="fieldError() ? 'true' : null"
+                 [attr.aria-describedby]="fieldError() ? 'portal-code-error' : null"
+                 class="w-full rounded-xl border border-line bg-surface px-4 py-3 text-xl font-black text-center tracking-[0.5em] portal-digits focus:outline-none focus:border-brand-500 focus-visible:ring-2 focus-visible:ring-indigo-500"
+                 data-testid="code-input">
+          @if (fieldError()) {
+            <p id="portal-code-error" class="mt-1.5 text-xs font-bold text-rose-700" role="alert" data-testid="field-error">{{ fieldError() }}</p>
+          }
+          @if (error(); as e) {
+            <div class="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert" data-testid="login-error">
+              <svg [appIcon]="e.code === 'OFFLINE' ? icons.offline : icons.error" class="w-5 h-5 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+              <span>{{ e.message }}</span>
+            </div>
+          }
+          <button type="submit" appAction="confirm" tone="primary" size="lg" display="label" class="mt-4 w-full"
+                  [label]="busy() === 'verify' ? 'در حال ورود…' : 'ورود'" [busy]="busy() === 'verify'"
+                  data-testid="verify-code"></button>
+
+          <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <button type="button" appAction="edit" label="اصلاح شماره" display="label" size="sm" tone="slate"
+                    [disabled]="busy() !== null" (click)="editMobile()" data-testid="edit-mobile"></button>
+            @if (resend.seconds() > 0) {
+              <span class="text-xs text-fg-muted" aria-live="off" data-testid="resend-wait">
+                ارسال دوباره تا <bdi class="portal-digits font-bold">{{ resend.text() }}</bdi>
+              </span>
+            } @else {
+              <button type="button" appAction="send" label="ارسال دوباره‌ی کد" display="label" size="sm" tone="indigo"
+                      [busy]="busy() === 'send'" [disabled]="busy() !== null" (click)="sendCode()" data-testid="resend-code"></button>
+            }
+          </div>
+        </form>
+      }
+    </section>
+
+    <p class="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-fg-muted">
+      <svg [appIcon]="icons.secure" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+      {{ brand }} — بهینه‌سازی مصرف گاز
+    </p>
+  </div>
+</main>

@@ -1,0 +1,26 @@
+<div class="min-h-dvh flex flex-col">
+  <header class="sticky top-0 z-40 bg-surface border-b border-line portal-safe-top">
+    <div class="max-w-2xl mx-auto px-4 h-16 flex items-center gap-3">
+      <a routerLink="/" class="flex items-center gap-2.5 min-w-0 rounded-xl py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+        <img src="enerhub-symbol.svg" width="40" height="40" class="w-10 h-10 shrink-0" alt="">
+        <span class="min-w-0">
+          <span class="block text-base font-black text-brand-800 leading-tight">{{ brand }}</span>
+          <span class="block text-[11px] text-fg-muted leading-tight">پرتال مشترکین گاز</span>
+        </span>
+      </a>
+      <button type="button" appAction="logout" label="خروج" class="ms-auto" [busy]="leaving()" (click)="logout()"
+              data-testid="portal-logout"></button>
+    </div>
+    <div class="h-1 bg-gradient-to-l from-brand-600 via-teal-500 to-gold-400" aria-hidden="true"></div>
+  </header>
+
+  <main class="flex-1 w-full max-w-2xl mx-auto px-4 py-5 sm:py-8">
+    <router-outlet />
+  </main>
+
+  @if (mobile()) {
+    <footer class="portal-safe-bottom px-4 pt-2 text-center text-xs text-fg-muted">
+      واردشده با موبایل <bdi class="portal-digits">{{ mobile() }}</bdi>
+    </footer>
+  }
+</div>

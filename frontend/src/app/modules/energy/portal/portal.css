@@ -1,0 +1,19 @@
+/*
+ * پرتال مشترکین: افزوده بر src/styles.css پنل (قلم محلی Vazirmatn، توکن‌های معنایی، کاهش حرکت).
+ * رنگ‌های هویت انرهاب در tailwind.config.js همین پوشه است.
+ */
+
+/* حاشیه‌ی امن گوشی (بریدگی بالا و نوار پایین) */
+.portal-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.portal-safe-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+/* رقم‌های کد و شماره هم‌عرض و از چپ به راست */
+.portal-digits {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+}

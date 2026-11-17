@@ -20,6 +20,24 @@
       "port": 4400
     },
     {
+      "name": "portal-built-4600",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set WH_FRONT_PORT=4600&& set WH_BACKEND_URL=http://127.0.0.1:8100&& set WH_FRONT_DIST=dist/portal/browser&& node frontend\\server.js"
+      ],
+      "port": 4600
+    },
+    {
+      "name": "portal-dev-4700",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd frontend && node node_modules/@angular/cli/bin/ng.js serve portal --proxy-config proxy.conf.json --port 4700"
+      ],
+      "port": 4700
+    },
+    {
       "name": "panel-dev-4500",
       "runtimeExecutable": "cmd",
       "runtimeArgs": [

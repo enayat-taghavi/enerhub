@@ -6,6 +6,8 @@
     "start": "ng serve --proxy-config proxy.conf.json",
     "build": "node tools/sync-app-version.js && ng build && node tools/patch-ngsw-530.js",
     "build:modules": "node tools/build-for-modules.js",
+    "build:portal": "ng build portal && node tools/check-gzip-budget.js dist/portal/browser 250",
+    "start:portal": "ng serve portal --proxy-config proxy.conf.json --port 4700",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "build:mobile": "node tools/sync-app-version.js && ng build --configuration mobile && npx cap sync",

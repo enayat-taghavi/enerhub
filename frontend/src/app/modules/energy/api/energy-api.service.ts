@@ -1,13 +1,15 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { ApiService } from '../../../core/api/api.service';
 import { Paginated } from '../../../core/models/api-response.model';
 import { SKIP_OFFLINE } from '../../../core/interceptors/offline.interceptor';
 import { SKIP_GLOBAL_ERROR_TOAST } from '../../../core/error/error.interceptor';
-import { isServerUnreachable } from '../../../core/services/server-reachability';
+import { EnergyError as BaseEnergyError, readEnergyError as readError } from './energy-error';
 
-export type EnrollmentStatus = 'pending' | 'verified' | 'expired' | 'voided';
+import type { EnrollmentStatus } from './enrollment-status';
+
+export type { EnrollmentStatus };
 
 export interface EnrollmentRequest {
   id: number;
@@ -231,18 +233,6 @@ export function targetFilterParams(filters: TargetFilters): Record<string, strin
   return out;
 }
 
-/** خطای خوانده‌شده از پاسخ سرور: `{error, message, remaining_attempts?, retry_after?, request?}` یا خطای اعتبارسنجی DRF */
-export interface EnergyError {
-  /** کد خطای کاروران یا ما (مثلاً `WRONG_OTP`)؛ برای خطای شبکه `OFFLINE` */
-  code: string;
-  message: string;
-  remainingAttempts?: number;
-  retryAfter?: number;
-  request?: EnrollmentRequest;
-  /** پیام هر فیلد (خطای اعتبارسنجی) */
-  fields: Record<string, string>;
-}
-
 /**
  * همه‌ی کارهای این ماژول برخط‌اند: ثبت، تأیید و ارسال دوباره پیامک واقعی به مشترک می‌فرستند و نباید در صف آفلاین
  * بمانند تا ساعت‌ها بعد اجرا شوند؛ داده‌ی مشترکین هم در کش آفلاین دستگاه نگه داشته نمی‌شود.
@@ -347,33 +337,10 @@ export class EnergyApiService {
   }
 }
 
-const OFFLINE_MESSAGE = 'سرور در دسترس نیست؛ پس از برقراری اتصال دوباره تلاش کنید.';
-
-function firstText(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (Array.isArray(value) && value.length) return firstText(value[0]);
-  return '';
-}
+/** خطای سرور در صفحه‌های پنل؛ `request` همان درخواست کامل کارکنان است (energy-error.ts مشترک با پرتال) */
+export type EnergyError = BaseEnergyError<EnrollmentRequest>;
 
 /** خواندن یکسان خطای پاسخ سرور برای همه‌ی صفحه‌های ماژول */
-export function readEnergyError(err: unknown, fallback = 'انجام کار ناموفق بود؛ دوباره تلاش کنید.'): EnergyError {
-  const http = err instanceof HttpErrorResponse ? err : null;
-  if (!http) return { code: 'UNKNOWN', message: fallback, fields: {} };
-  if (isServerUnreachable(http.status)) return { code: 'OFFLINE', message: OFFLINE_MESSAGE, fields: {} };
-  const body = (http.error && typeof http.error === 'object') ? http.error as Record<string, unknown> : {};
-  const fields: Record<string, string> = {};
-  for (const [key, value] of Object.entries(body)) {
-    if (['error', 'message', 'detail', 'code', 'remaining_attempts', 'retry_after', 'request'].includes(key)) continue;
-    const text = firstText(value);
-    if (text) fields[key] = text;
-  }
-  const message = firstText(body['message']) || firstText(body['detail']) || Object.values(fields)[0] || fallback;
-  return {
-    code: firstText(body['error']) || firstText(body['code']) || `HTTP_${http.status}`,
-    message,
-    remainingAttempts: typeof body['remaining_attempts'] === 'number' ? body['remaining_attempts'] as number : undefined,
-    retryAfter: typeof body['retry_after'] === 'number' ? body['retry_after'] as number : undefined,
-    request: body['request'] && typeof body['request'] === 'object' ? body['request'] as EnrollmentRequest : undefined,
-    fields,
-  };
+export function readEnergyError(err: unknown, fallback?: string): EnergyError {
+  return readError<EnrollmentRequest>(err, fallback);
 }

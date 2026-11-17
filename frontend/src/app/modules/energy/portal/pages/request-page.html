@@ -1,0 +1,118 @@
+<button type="button" appAction="back" label="اشتراک‌های من" display="label" size="sm" tone="slate" class="mb-3" (click)="backToList()"></button>
+
+@if (loading()) {
+  <div class="bg-surface rounded-2xl border border-line shadow-sm p-4" aria-busy="true" data-testid="req-loading">
+    <span class="sr-only">در حال دریافت درخواست…</span>
+    <app-loading-skeleton type="text" [lines]="4" />
+  </div>
+} @else if (loadError(); as e) {
+  <div class="bg-surface rounded-2xl border border-line shadow-sm p-5 text-center" role="alert" data-testid="req-load-error">
+    <svg [appIcon]="e.code === 'OFFLINE' ? icons.offline : icons.error" class="w-8 h-8 mx-auto text-rose-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+    <p class="mt-2 text-sm text-fg">{{ e.message }}</p>
+    @if (e.code !== 'REQUEST_NOT_FOUND') {
+      <button type="button" appAction="refresh" label="تلاش دوباره" display="label" class="mt-3" (click)="load()"
+              data-testid="req-retry"></button>
+    }
+  </div>
+} @else if (request(); as r) {
+  <section class="bg-surface rounded-2xl border border-line shadow-sm p-4 sm:p-5" aria-labelledby="portal-req-title">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h1 id="portal-req-title">
+          <span class="block text-xs font-normal text-fg-muted">ثبت اشتراک</span>
+          <span class="block text-lg font-black text-fg"><bdi class="portal-digits">{{ fa(r.keyno) }}</bdi></span>
+        </h1>
+      </div>
+      <portal-status-chip [status]="r.status" [label]="r.status_display" />
+    </div>
+    <p class="mt-1 text-[11px] text-fg-muted">درخواست: {{ r.requested_at | persianDate }}</p>
+
+    @switch (r.status) {
+      @case ('pending') {
+        <form novalidate class="mt-4" (submit)="$event.preventDefault(); verify()" data-testid="otp-form">
+          <p class="flex items-start gap-2 rounded-xl bg-brand-50 border border-brand-100 p-3 text-sm text-brand-900 leading-7">
+            <svg [appIcon]="icons.code" class="w-5 h-5 shrink-0 mt-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            <span>شرکت گاز یک کد تأیید به موبایل شما پیامک کرد. آن را اینجا وارد کنید.</span>
+          </p>
+          @if (notice()) {
+            <p class="mt-3 text-sm font-bold text-emerald-700" role="status" data-testid="req-notice">{{ notice() }}</p>
+          }
+          <label for="portal-otp" class="block mt-4 text-sm font-bold text-fg mb-1.5">کد تأیید شرکت گاز</label>
+          <input #otpInput id="portal-otp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" dir="ltr"
+                 (input)="onOtpInput(otpInput)"
+                 [attr.aria-invalid]="fieldError() ? 'true' : null"
+                 [attr.aria-describedby]="fieldError() ? 'portal-otp-error portal-otp-hint' : 'portal-otp-hint'"
+                 class="w-full rounded-xl border border-line bg-surface px-4 py-3 text-xl font-black text-center tracking-[0.4em] portal-digits focus:outline-none focus:border-brand-500 focus-visible:ring-2 focus-visible:ring-indigo-500"
+                 data-testid="otp-input">
+          @if (fieldError()) {
+            <p id="portal-otp-error" class="mt-1.5 text-xs font-bold text-rose-700" role="alert" data-testid="field-error">{{ fieldError() }}</p>
+          }
+          <p id="portal-otp-hint" class="mt-1.5 text-xs text-fg-muted leading-6">
+            @if (r.remaining_attempts !== null) {
+              {{ faNumber(r.remaining_attempts) }} بار می‌توانید کد را امتحان کنید.
+            }
+            @if (r.expires_at) {
+              مهلت وارد کردن کد تا {{ r.expires_at | persianDate }}.
+            }
+          </p>
+          @if (error(); as e) {
+            <div class="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800 leading-6" role="alert" data-testid="req-error">
+              <svg [appIcon]="e.code === 'OFFLINE' ? icons.offline : icons.error" class="w-5 h-5 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+              <span>{{ e.message }}</span>
+            </div>
+          }
+          <button type="submit" appAction="confirm" tone="primary" size="lg" display="label" class="mt-4 w-full"
+                  [label]="busy() === 'verify' ? 'در حال تأیید…' : 'تأیید کد'" [busy]="busy() === 'verify'"
+                  [disabled]="busy() === 'resend'" data-testid="otp-submit"></button>
+
+          <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
+            @if (r.resends_left <= 0) {
+              <span data-testid="resend-none">سقف ارسال دوباره‌ی کد پر شده است.</span>
+            } @else if (resend.seconds() > 0) {
+              <span data-testid="resend-wait">ارسال دوباره تا <bdi class="portal-digits font-bold">{{ resend.text() }}</bdi></span>
+            } @else {
+              <button type="button" appAction="send" label="ارسال دوباره‌ی کد" display="label" size="sm" tone="indigo"
+                      [busy]="busy() === 'resend'" [disabled]="busy() !== null" (click)="resendCode()" data-testid="resend"></button>
+            }
+            @if (r.resends_left > 0) {
+              <span>{{ faNumber(r.resends_left) }} بار دیگر می‌توان کد را فرستاد.</span>
+            }
+          </div>
+        </form>
+      }
+      @case ('verified') {
+        <div class="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-center" role="status" data-testid="req-verified">
+          <svg [appIcon]="icons.secure" class="w-10 h-10 mx-auto text-emerald-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+          <p class="mt-2 text-base font-black text-emerald-800">اشتراک شما ثبت شد</p>
+          @if (r.name) {
+            <p class="mt-2 text-sm text-fg">{{ r.name }}@if (r.city_name) { <span class="text-fg-muted"> — {{ r.city_name }}</span> }</p>
+          }
+          @if (r.verified_at) {
+            <p class="mt-1 text-xs text-fg-muted">{{ r.verified_at | persianDate }}</p>
+          }
+          <p class="mt-2 text-xs text-emerald-900 leading-6">این اشتراک در طرح بهینه‌سازی مصرف گاز ثبت شد.</p>
+        </div>
+        <button type="button" appAction="forward" label="اشتراک‌های من" display="label" tone="primary" size="lg" class="mt-4 w-full"
+                (click)="backToList()" data-testid="req-done"></button>
+      }
+      @default {
+        <div class="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 leading-7" role="status" data-testid="req-closed">
+          @if (r.status === 'expired') {
+            مهلت وارد کردن کد تمام شد و این درخواست بسته شد.
+          } @else {
+            این درخواست باطل شد.
+          }
+          می‌توانید همین اشتراک را دوباره ثبت کنید.
+        </div>
+        @if (error(); as e) {
+          <div class="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800 leading-6" role="alert" data-testid="req-error">
+            <svg [appIcon]="icons.error" class="w-5 h-5 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            <span>{{ e.message }}</span>
+          </div>
+        }
+        <button type="button" appAction="create" label="ثبت دوباره" display="label" tone="primary" size="lg" class="mt-4 w-full"
+                (click)="registerAgain()" data-testid="req-again"></button>
+      }
+    }
+  </section>
+}

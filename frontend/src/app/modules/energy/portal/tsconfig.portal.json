@@ -1,0 +1,13 @@
+/* پروژه‌ی portal در angular.json (پرتال مشترکین) */
+{
+  "extends": "../../../../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../../../../out-tsc/portal",
+    "rootDir": "../../../../..",
+    "types": []
+  },
+  "files": [
+    "main.ts"
+  ],
+  "include": []
+}

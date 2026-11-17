@@ -151,6 +151,85 @@
           }
         }
       }
+    },
+    "portal": {
+      "projectType": "application",
+      "schematics": {},
+      "root": "src/app/modules/energy/portal",
+      "sourceRoot": "src/app/modules/energy/portal",
+      "prefix": "portal",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist/portal",
+            "index": "src/app/modules/energy/portal/index.html",
+            "browser": "src/app/modules/energy/portal/main.ts",
+            "tsConfig": "src/app/modules/energy/portal/tsconfig.portal.json",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "src/app/modules/energy/portal/public"
+              },
+              {
+                "glob": "*.woff2",
+                "input": "public/fonts/vazirmatn",
+                "output": "fonts/vazirmatn"
+              }
+            ],
+            "styles": [
+              "src/styles.css",
+              "src/app/modules/energy/portal/portal.css"
+            ],
+            "allowedCommonJsDependencies": [
+              "jalali-ts"
+            ]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "700kB",
+                  "maximumError": "900kB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
+                "fonts": false
+              }
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "portal:build:production"
+            },
+            "development": {
+              "buildTarget": "portal:build:development"
+            }
+          },
+          "defaultConfiguration": "development"
+        }
+      }
     }
   }
 }

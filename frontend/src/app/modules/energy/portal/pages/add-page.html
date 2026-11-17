@@ -1,0 +1,37 @@
+<button type="button" appAction="back" label="اشتراک‌های من" display="label" size="sm" tone="slate" class="mb-3" (click)="back()"></button>
+
+<section class="bg-surface rounded-2xl border border-line shadow-sm p-4 sm:p-5">
+  <h1 class="text-lg font-black text-fg">افزودن اشتراک</h1>
+  <p class="mt-1 text-sm text-fg-muted leading-7">
+    شماره‌ی اشتراک را از روی قبض گاز بردارید. شرکت گاز یک کد تأیید به موبایل ثبت‌شده برای همین اشتراک پیامک می‌کند.
+  </p>
+  @if (mobile()) {
+    <p class="mt-3 flex items-start gap-2 rounded-xl bg-brand-50 border border-brand-100 p-3 text-xs text-brand-900 leading-6">
+      <svg [appIcon]="icons.info" class="w-4 h-4 shrink-0 mt-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+      <span>ثبت فقط وقتی ممکن است که موبایل شما (<bdi class="portal-digits font-bold">{{ mobile() }}</bdi>) در شرکت گاز برای این اشتراک ثبت شده باشد.</span>
+    </p>
+  }
+
+  <form novalidate class="mt-4" (submit)="$event.preventDefault(); submit()" data-testid="add-form">
+    <label for="portal-keyno" class="block text-sm font-bold text-fg mb-1.5">شماره‌ی اشتراک گاز</label>
+    <input #keynoInput id="portal-keyno" name="keyno" type="text" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="40"
+           [value]="value()" (input)="onInput(keynoInput.value)"
+           [attr.aria-invalid]="fieldError() ? 'true' : null"
+           [attr.aria-describedby]="fieldError() ? 'portal-keyno-error' : null"
+           class="w-full rounded-xl border border-line bg-surface px-4 py-3 text-base font-bold tracking-wide portal-digits focus:outline-none focus:border-brand-500 focus-visible:ring-2 focus-visible:ring-indigo-500"
+           data-testid="keyno-input">
+    @if (fieldError()) {
+      <p id="portal-keyno-error" class="mt-1.5 text-xs font-bold text-rose-700" role="alert" data-testid="field-error">{{ fieldError() }}</p>
+    }
+    @if (error(); as e) {
+      <div class="mt-3 flex items-start gap-2 rounded-xl border p-3 text-sm leading-6" role="alert" data-testid="add-error"
+           [class]="e.code === 'CANNOT_REGISTER' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-rose-200 bg-rose-50 text-rose-800'">
+        <svg [appIcon]="e.code === 'OFFLINE' ? icons.offline : (e.code === 'CANNOT_REGISTER' ? icons.warning : icons.error)"
+             class="w-5 h-5 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        <span>{{ e.message }}</span>
+      </div>
+    }
+    <button type="submit" appAction="send" tone="primary" size="lg" display="label" class="mt-4 w-full"
+            [label]="busy() ? 'در حال ثبت…' : 'ثبت و دریافت کد'" [busy]="busy()" data-testid="add-submit"></button>
+  </form>
+</section>

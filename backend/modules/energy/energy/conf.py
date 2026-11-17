@@ -45,6 +45,8 @@ DEFAULTS = {
     'PORTAL_SESSION_DAYS': 30,
     # کد شرکت کاروری که همه‌ی ثبت‌های پرتال به آن می‌رود (مرحله‌ی ه۳)؛ خالی یعنی ثبت از پرتال بسته است
     'ENERGY_PORTAL_COMPANY': '',
+    # سقف ثبت اشتراک (submit-key، هر کدام یک پیامک کاروران) در ۲۴ ساعت برای هر حساب مشترک
+    'PORTAL_SUBMIT_DAILY_PER_ACCOUNT': 5,
 }
 
 

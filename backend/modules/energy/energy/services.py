@@ -116,8 +116,11 @@ def _check_submit_allowed(company, user, keyno):
         raise KarvarError('DAILY_LIMIT_EXCEEDED', 429)
 
 
-def submit(company, user, keyno, mobile=None, channel='staff') -> EnrollmentRequest:
-    """استعلام و ثبت اولیه (submit-key)؛ در موفقیت اشتراک و درخواست در انتظار ساخته یا به‌روز می‌شود."""
+def submit(company, user, keyno, mobile=None, channel='staff', on_created=None) -> EnrollmentRequest:
+    """
+    استعلام و ثبت اولیه (submit-key)؛ در موفقیت اشتراک و درخواست در انتظار ساخته یا به‌روز می‌شود.
+    on_created(req) در همان تراکنش ساخت درخواست اجرا می‌شود (پرتال پیوند مالکیت را با آن می‌نویسد).
+    """
     try:
         normalized = normalize_keyno(keyno)
     except ValueError:
@@ -146,11 +149,14 @@ def submit(company, user, keyno, mobile=None, channel='staff') -> EnrollmentRequ
         subscription.requests.filter(status=EnrollmentRequest.STATUS_PENDING).update(
             status=EnrollmentRequest.STATUS_VOIDED, last_error_code='REPLACED', updated_at=now)
         try:
-            return EnrollmentRequest.objects.create(
+            req = EnrollmentRequest.objects.create(
                 company=company, subscription=subscription, channel=channel,
                 created_by=user if getattr(user, 'pk', None) else None,
                 mobile=subscription.mobile, requested_at=now, expires_at=now + REQUEST_LIFETIME,
                 last_sent_at=now, remaining_attempts=MAX_ATTEMPTS)
+            if on_created is not None:
+                on_created(req)
+            return req
         except IntegrityError:
             raise KarvarError('REQUEST_STATE_CHANGED', 409) from None
 

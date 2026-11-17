@@ -53,6 +53,21 @@ class LoginCode(models.Model):
         ]
 
 
+class PortalEnrollment(models.Model):
+    """
+    درخواست ثبتی که مشترک خودش از پرتال فرستاده است (مرحله‌ی ه۳). فقط صاحب پیوند می‌تواند کد کاروران همان
+    درخواست را تأیید یا دوباره درخواست کند. درخواست ثبت خودش در اپ energy است و channel='subscriber' دارد.
+    """
+    account = models.ForeignKey(SubscriberAccount, on_delete=models.PROTECT, related_name='enrollments')
+    request = models.OneToOneField('energy.EnrollmentRequest', on_delete=models.PROTECT, related_name='portal_link')
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = 'ثبت از پرتال'
+        verbose_name_plural = 'ثبت‌های پرتال'
+        indexes = [models.Index(fields=['account', 'created_at'], name='portal_enroll_account_time')]
+
+
 class SubscriberSession(models.Model):
     """نشست مشترک؛ توکن تصادفی فقط به خود مشترک داده می‌شود و اینجا فقط درهم sha256 آن است."""
     account = models.ForeignKey(SubscriberAccount, on_delete=models.PROTECT, related_name='sessions')

@@ -70,7 +70,8 @@ def scan_tree():
         if len(entries) != ALLOWLIST.get(rel, 0):
             problems.extend(entries)
     for rel, allowed in sorted(ALLOWLIST.items()):
-        if rel not in found:
+        # فایل ماژولی که در این نصب نیست (مخزن تک‌ماژول) کهنه شمرده نمی‌شود
+        if rel not in found and (ROOT / rel).exists():
             problems.append(f'{rel}: ردیف ALLOWLIST کهنه است ({allowed} در فهرست، ۰ در کد) — ردیف را بردارید')
     return problems
 

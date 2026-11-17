@@ -107,6 +107,129 @@ export interface TargetImportPage extends Paginated<TargetImportBatch> {
   active: TargetImportBatch | null;
 }
 
+/** وضعیت ثبت مشترک هدف: تحت پوشش (ثبت تأییدشده)، درخواست در جریان، ثبت‌نشده */
+export type TargetRegistration = 'covered' | 'pending' | 'none';
+
+/** ردیف فهرست مشترکین هدف (بدون موبایل و نشانی) */
+export interface TargetRow {
+  id: number;
+  keyno: string;
+  name: string;
+  contract: TargetContract;
+  contract_display: string;
+  region_code: number | null;
+  region_name: string;
+  usage_code: number | null;
+  usage_type: string;
+  area_kind: '' | 'urban' | 'rural';
+  area_kind_display: string;
+  last_reading: string | null;
+  registration: TargetRegistration;
+}
+
+export interface TargetConsumption {
+  year: number;
+  month: number;
+  /** مترمکعب، رشته‌ی اعشاری سرور */
+  volume_m3: string;
+}
+
+export interface TargetRequestSummary {
+  id: number;
+  status: EnrollmentStatus;
+  status_display: string;
+  channel: 'staff' | 'subscriber';
+  requested_at: string;
+  verified_at: string | null;
+}
+
+export interface TargetDetail extends TargetRow {
+  mobile: string;
+  village: string;
+  read_frequency: string;
+  address: string;
+  unit_count: number | null;
+  meter_capacity: number | null;
+  max_hourly: string | null;
+  activity_type: string;
+  floor_area: number | null;
+  support_org: string;
+  gas_status: number | null;
+  bill_id: string;
+  zone: number | null;
+  consumption_start: string | null;
+  created_at: string;
+  updated_at: string;
+  consumptions: TargetConsumption[];
+  requests: TargetRequestSummary[];
+}
+
+/** فیلترهای فهرست و خروجی (همه اختیاری؛ رشته‌ی خالی یعنی بدون فیلتر) */
+export interface TargetFilters {
+  search?: string;
+  contract?: TargetContract | '';
+  region?: string;
+  usage?: string;
+  area?: 'urban' | 'rural' | '';
+  registration?: TargetRegistration | '';
+}
+
+export interface TargetOption {
+  code: number;
+  name: string;
+  count: number;
+}
+
+export interface TargetOptions {
+  regions: TargetOption[];
+  usages: TargetOption[];
+}
+
+export interface CoverageRow {
+  code: number;
+  name: string;
+  targets: number;
+  covered: number;
+  percent: number | null;
+}
+
+/** شاخص ۱ پیوست ۳ قرارداد (api/energy/targets/coverage/) */
+export interface Coverage {
+  until: string | null;
+  total: { targets: number; covered: number; percent: number | null };
+  contracts: { contract: TargetContract; label: string; targets: number; covered: number; percent: number | null }[];
+  regions: CoverageRow[];
+  usages: CoverageRow[];
+  registered_outside: number;
+}
+
+export type ExportStatus = 'pending' | 'running' | 'done' | 'failed';
+
+/** خروجی اکسل فهرست هدف در پس‌زمینه (فقط برای سازنده‌اش) */
+export interface TargetExportJob {
+  id: number;
+  status: ExportStatus;
+  status_display: string;
+  progress: number;
+  total_rows: number;
+  rows_written: number;
+  file_size: number;
+  error_message: string;
+  created_at: string;
+  finished_at: string | null;
+  file_available: boolean;
+}
+
+/** فقط فیلترهای پرشده، برای پارامتر درخواست */
+export function targetFilterParams(filters: TargetFilters): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(filters)) {
+    const text = String(value ?? '').trim();
+    if (text) out[key] = text;
+  }
+  return out;
+}
+
 /** خطای خوانده‌شده از پاسخ سرور: `{error, message, remaining_attempts?, retry_after?, request?}` یا خطای اعتبارسنجی DRF */
 export interface EnergyError {
   /** کد خطای کاروران یا ما (مثلاً `WRONG_OTP`)؛ برای خطای شبکه `OFFLINE` */
@@ -187,6 +310,39 @@ export class EnergyApiService {
 
   testAccount(): Observable<KarvarAccountState> {
     return this.api.post<KarvarAccountState>('energy/karvar-account/test', {}, { context: ONLINE_ONLY() });
+  }
+
+  // ---------------------------------------------------------------- مشترکین هدف و پوشش
+
+  listTargets(page: number, pageSize: number, filters: TargetFilters): Observable<Paginated<TargetRow>> {
+    return this.api.get<Paginated<TargetRow>>('energy/targets',
+      { page, page_size: pageSize, ...targetFilterParams(filters) }, { context: ONLINE_ONLY() });
+  }
+
+  targetOptions(): Observable<TargetOptions> {
+    return this.api.get<TargetOptions>('energy/targets/options', undefined, { context: ONLINE_ONLY() });
+  }
+
+  getTarget(id: number): Observable<TargetDetail> {
+    return this.api.get<TargetDetail>(`energy/targets/${id}`, undefined, { context: ONLINE_ONLY() });
+  }
+
+  /** until: تاریخ میلادی YYYY-MM-DD برای گزارش شش‌ماهه */
+  coverage(until?: string | null): Observable<Coverage> {
+    return this.api.get<Coverage>('energy/targets/coverage', until ? { until } : undefined, { context: ONLINE_ONLY() });
+  }
+
+  startTargetExport(filters: TargetFilters): Observable<TargetExportJob> {
+    return this.api.post<TargetExportJob>('energy/targets/exports', targetFilterParams(filters),
+      { context: ONLINE_ONLY() });
+  }
+
+  getTargetExport(id: number): Observable<TargetExportJob> {
+    return this.api.get<TargetExportJob>(`energy/targets/exports/${id}`, undefined, { context: ONLINE_ONLY() });
+  }
+
+  downloadTargetExport(id: number): Observable<Blob> {
+    return this.api.download(`energy/targets/exports/${id}/download`, undefined, { context: ONLINE_ONLY() });
   }
 }
 

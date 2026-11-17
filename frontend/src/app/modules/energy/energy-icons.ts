@@ -10,6 +10,17 @@ export const ENERGY_ICONS = {
   password: 'key',
   simulator: 'shield',
   targetImport: 'upload',
+  targets: 'users',
+  coverage: 'bar-chart-2',
+  consumption: 'activity',
+} as const satisfies Record<string, IconName>;
+
+/** آیکون وضعیت ثبت مشترک هدف */
+export const TARGET_REGISTRATION_ICONS = {
+  all: STATUS_ICONS.all,
+  covered: STATUS_ICONS.approved,
+  pending: STATUS_ICONS.pending,
+  none: 'circle',
 } as const satisfies Record<string, IconName>;
 
 /** آیکون هر وضعیت درخواست ثبت، از فرهنگ وضعیت‌های هسته */

@@ -1,0 +1,155 @@
+<div class="p-3 sm:p-5 flex flex-col gap-4" data-testid="energy-targets-page">
+  <app-command-center>
+    <div cc-tabs class="flex flex-col gap-2 min-w-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <svg [appIcon]="icons.targets" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 shrink-0 text-indigo-600" aria-hidden="true"></svg>
+        <h1 class="text-sm md:text-base font-black text-fg truncate">مشترکین هدف</h1>
+      </div>
+      <app-tab-bar [tabs]="tabs" [active]="registration()" (activeChange)="onTab($event)" idPrefix="energy-targets-tab" />
+    </div>
+    <div cc-actions class="flex items-center gap-2">
+      @if (canExport()) {
+        <button appAction="export-excel" label="خروجی اکسل" [busy]="exporting()" [disabled]="loading() || !total()"
+                [hint]="exporting() ? 'خروجی قبلی در حال ساخت است' : 'خروجی همه‌ی ردیف‌های همین فیلترها'"
+                (click)="startExport()" data-testid="targets-export"></button>
+      }
+      <button appAction="refresh" label="تازه‌سازی" [busy]="loading()" (click)="load()" data-testid="targets-refresh"></button>
+    </div>
+  </app-command-center>
+
+  <section class="bg-surface rounded-2xl border border-line shadow-sm p-3 grid grid-cols-2 lg:grid-cols-5 gap-2" aria-label="فیلترهای فهرست" data-testid="targets-filters">
+    <div class="relative col-span-2 lg:col-span-1">
+      <label for="energy-targets-search" class="block text-[11px] font-bold text-fg-muted mb-1">جستجو</label>
+      <svg [appIcon]="searchIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 absolute bottom-3.5 start-3 text-fg-muted pointer-events-none" aria-hidden="true"></svg>
+      <input #searchBox id="energy-targets-search" type="search" maxlength="50" autocomplete="off"
+             placeholder="شماره‌ی اشتراک، نام یا نشانی"
+             (input)="onSearchInput($any($event.target).value)"
+             class="w-full min-h-[44px] rounded-xl border border-line bg-surface ps-9 pe-3 text-xs text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+             data-testid="targets-search" />
+    </div>
+    <div>
+      <label for="energy-targets-contract" class="block text-[11px] font-bold text-fg-muted mb-1">قرارداد</label>
+      <select id="energy-targets-contract" [(ngModel)]="filters.contract" (ngModelChange)="reload()" data-testid="targets-contract"
+              class="w-full min-h-[44px] rounded-xl border border-line bg-surface px-2 text-xs text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+        <option value="">همه</option>
+        <option value="residential">طرح ۱۵۰ هزار مشترک</option>
+        <option value="greenhouse">گلخانه و صنایع کوچک</option>
+      </select>
+    </div>
+    <div>
+      <label for="energy-targets-region" class="block text-[11px] font-bold text-fg-muted mb-1">ناحیه</label>
+      <select id="energy-targets-region" [(ngModel)]="filters.region" (ngModelChange)="reload()" data-testid="targets-region"
+              class="w-full min-h-[44px] rounded-xl border border-line bg-surface px-2 text-xs text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+        <option value="">همه</option>
+        @for (r of options().regions; track r.code) {
+          <option [value]="'' + r.code">{{ r.name || ('کد ' + faNumber(r.code)) }} ({{ faNumber(r.count) }})</option>
+        }
+      </select>
+    </div>
+    <div>
+      <label for="energy-targets-usage" class="block text-[11px] font-bold text-fg-muted mb-1">نوع مصرف</label>
+      <select id="energy-targets-usage" [(ngModel)]="filters.usage" (ngModelChange)="reload()" data-testid="targets-usage"
+              class="w-full min-h-[44px] rounded-xl border border-line bg-surface px-2 text-xs text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+        <option value="">همه</option>
+        @for (u of options().usages; track u.code) {
+          <option [value]="'' + u.code">{{ u.name || ('کد ' + faNumber(u.code)) }} ({{ faNumber(u.count) }})</option>
+        }
+      </select>
+    </div>
+    <div>
+      <label for="energy-targets-area" class="block text-[11px] font-bold text-fg-muted mb-1">محل</label>
+      <select id="energy-targets-area" [(ngModel)]="filters.area" (ngModelChange)="reload()" data-testid="targets-area"
+              class="w-full min-h-[44px] rounded-xl border border-line bg-surface px-2 text-xs text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+        <option value="">همه</option>
+        <option value="urban">شهری</option>
+        <option value="rural">روستایی</option>
+      </select>
+    </div>
+    @if (optionsFailed()) {
+      <p class="col-span-2 lg:col-span-5 text-[11px] font-bold text-amber-800" role="status" data-testid="targets-options-failed">
+        فهرست ناحیه‌ها و نوع‌های مصرف دریافت نشد؛ با تازه‌سازی دوباره پرسیده می‌شود.
+      </p>
+    }
+  </section>
+
+  @if (exportJob(); as job) {
+    <section class="bg-surface rounded-2xl border shadow-sm p-3 flex flex-wrap items-center gap-3"
+             [class.border-blue-200]="job.status === 'pending' || job.status === 'running'"
+             [class.border-emerald-200]="job.status === 'done'" [class.border-rose-200]="job.status === 'failed'"
+             aria-labelledby="targets-export-title" data-testid="targets-export-job">
+      <div class="flex-1 min-w-[12rem] space-y-1.5">
+        <h2 id="targets-export-title" class="text-xs font-black text-fg">
+          خروجی اکسل: {{ job.status_display }} · {{ faNumber(job.rows_written) }} از {{ faNumber(job.total_rows) }} ردیف
+        </h2>
+        @if (job.status === 'pending' || job.status === 'running') {
+          <div class="h-2 rounded-full bg-surface-muted overflow-hidden" role="progressbar" aria-label="پیشرفت ساخت فایل خروجی"
+               aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="job.progress" [attr.aria-valuetext]="faNumber(job.progress) + '٪'">
+            <div class="h-full bg-blue-600 transition-[width] duration-300" [style.width.%]="job.progress"></div>
+          </div>
+        } @else if (job.status === 'failed') {
+          <p class="text-[11px] font-bold text-rose-700">{{ job.error_message || 'ساخت فایل انجام نشد؛ دوباره خروجی بگیرید.' }}</p>
+        } @else {
+          <p class="text-[11px] text-fg-muted">فایل فقط برای شما و تا ۲۴ ساعت نگه داشته می‌شود.</p>
+        }
+      </div>
+      @if (job.status === 'done' && job.file_available) {
+        <button appAction="export-excel" label="دریافت دوباره" display="label" size="sm" (click)="downloadExport()" data-testid="targets-export-download"></button>
+      }
+    </section>
+  }
+  <p class="sr-only" role="status" data-testid="targets-export-live">{{ exportJob() ? 'خروجی اکسل: ' + exportJob()!.status_display : '' }}</p>
+
+  <app-data-table
+    [data]="rows()"
+    [totalCount]="total()"
+    [pageSize]="pageSize"
+    [currentPage]="page()"
+    itemLabel="مشترک"
+    [emptyMessage]="hasFilters() ? 'مشترکی با این فیلترها نیست.' : 'فهرست هدف هنوز وارد نشده است؛ از «ورود فهرست هدف» فایل شرکت گاز را بفرستید.'"
+    [isLoading]="loading()"
+    [errorMessage]="error()"
+    [isOffline]="offline()"
+    [showGlobalSearch]="false"
+    [showFilters]="false"
+    [showClearFilters]="hasFilters()"
+    trackByKey="id"
+    (pageChanged)="onPage($event)"
+    (filtersCleared)="clearFilters()"
+    (retry)="load()">
+    <ng-template appTableCol="keyno" label="شماره‌ی اشتراک" [sortable]="false" [filterable]="false" let-r>
+      <span class="font-mono tabular-nums font-bold text-fg"><bdi dir="ltr">{{ r.keyno }}</bdi></span>
+    </ng-template>
+    <ng-template appTableCol="name" label="مشترک" [sortable]="false" [filterable]="false" let-r>
+      <div class="min-w-0">
+        <p [id]="'target-row-' + r.id" class="font-bold text-fg truncate">{{ r.name || '—' }}</p>
+        <p class="text-[11px] text-fg-muted truncate">{{ r.region_name || '—' }}{{ r.area_kind_display ? ' · ' + r.area_kind_display : '' }}</p>
+      </div>
+    </ng-template>
+    <ng-template appTableCol="contract" label="قرارداد" [sortable]="false" [filterable]="false" let-r>
+      <span class="text-fg-muted">{{ r.contract_display }}</span>
+    </ng-template>
+    <ng-template appTableCol="usage_type" label="نوع مصرف" [sortable]="false" [filterable]="false" let-r>
+      <span class="text-fg-muted">{{ r.usage_type || '—' }}</span>
+    </ng-template>
+    <ng-template appTableCol="registration" label="وضعیت ثبت" [sortable]="false" [filterable]="false" let-r>
+      <app-status-badge [label]="registrationLabel(r)" [color]="registrationColor(r)" />
+    </ng-template>
+    <ng-template appTableCol="actions" label="عملیات" align="center" [sortable]="false" [filterable]="false" let-r>
+      <button appAction="view" label="جزئیات" size="sm" [attr.aria-describedby]="'target-row-' + r.id" (click)="open(r)" data-testid="targets-open"></button>
+    </ng-template>
+
+    <ng-template #mobileCard let-r>
+      <div class="bg-surface rounded-2xl border border-line p-3 space-y-2" data-testid="targets-card">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-mono tabular-nums font-bold text-fg text-xs"><bdi dir="ltr">{{ r.keyno }}</bdi></span>
+          <app-status-badge [label]="registrationLabel(r)" [color]="registrationColor(r)" />
+        </div>
+        <p [id]="'target-card-' + r.id" class="text-xs font-bold text-fg truncate">{{ r.name || '—' }}</p>
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-[11px] text-fg-muted truncate">{{ r.region_name || '—' }} · {{ r.usage_type || '—' }}</p>
+          <button appAction="view" label="جزئیات" size="sm" display="label" [attr.aria-describedby]="'target-card-' + r.id" (click)="open(r)"></button>
+        </div>
+      </div>
+    </ng-template>
+  </app-data-table>
+</div>

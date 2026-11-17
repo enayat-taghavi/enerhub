@@ -1,0 +1,127 @@
+<div class="p-3 sm:p-5 flex flex-col gap-4" data-testid="energy-target-detail-page">
+  <app-command-center>
+    <div cc-tabs class="flex items-center gap-2 min-w-0">
+      <svg [appIcon]="icons.subscriber" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 shrink-0 text-indigo-600" aria-hidden="true"></svg>
+      <h1 class="text-sm md:text-base font-black text-fg truncate">
+        مشترک هدف
+        @if (target(); as t) { <bdi dir="ltr" class="font-mono tabular-nums">{{ t.keyno }}</bdi> }
+      </h1>
+    </div>
+    <div cc-actions class="flex items-center gap-2">
+      <button appAction="back" label="بازگشت به فهرست" (click)="back()" data-testid="target-back"></button>
+      <button appAction="refresh" label="تازه‌سازی" [busy]="loading()" (click)="load()" data-testid="target-refresh"></button>
+    </div>
+  </app-command-center>
+
+  @if (loading() && !target()) {
+    <app-loading-skeleton type="card" [count]="2" />
+  } @else if (error() && !target()) {
+    <div class="rounded-2xl border p-4 space-y-2" [class.border-amber-200]="offline()" [class.bg-amber-50]="offline()"
+         [class.border-rose-200]="!offline()" [class.bg-rose-50]="!offline()" role="alert" data-testid="target-error">
+      <p class="text-xs font-bold" [class.text-amber-800]="offline()" [class.text-rose-800]="!offline()">{{ error() }}</p>
+      <div class="flex gap-2">
+        <button appAction="refresh" label="تلاش دوباره" display="label" size="sm" (click)="load()"></button>
+        <button appAction="back" label="بازگشت به فهرست" display="label" size="sm" (click)="back()"></button>
+      </div>
+    </div>
+  } @else if (target(); as t) {
+    @if (error()) {
+      <p class="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800" role="alert" data-testid="target-stale">
+        آخرین اطلاعات دریافت‌شده نمایش داده می‌شود؛ تازه‌سازی انجام نشد. {{ error() }}
+      </p>
+    }
+    <section class="bg-surface rounded-2xl border border-line shadow-sm p-4 space-y-3" aria-labelledby="target-info-title" data-testid="target-info">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="target-info-title" class="text-sm font-black text-fg">{{ t.name || 'بی‌نام' }}</h2>
+        <app-status-badge [label]="registrationLabels[t.registration]" [color]="registrationColors[t.registration]" />
+      </div>
+      <dl class="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">قرارداد</dt><dd class="font-bold text-fg">{{ t.contract_display }}</dd></div>
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">موبایل</dt><dd class="font-bold text-fg font-mono tabular-nums"><bdi dir="ltr">{{ t.mobile || '—' }}</bdi></dd></div>
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">ناحیه</dt><dd class="font-bold text-fg">{{ t.region_name || '—' }}{{ t.zone !== null ? ' · حوزه ' + faNumber(t.zone) : '' }}</dd></div>
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">محل</dt><dd class="font-bold text-fg">{{ t.area_kind_display || '—' }}{{ t.village ? ' · ' + t.village : '' }}</dd></div>
+        <div class="rounded-xl bg-surface-muted p-2 col-span-2 lg:col-span-4"><dt class="text-fg-muted">نشانی</dt><dd class="font-bold text-fg">{{ t.address || '—' }}</dd></div>
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">نوع مصرف</dt><dd class="font-bold text-fg">{{ t.usage_type || '—' }}</dd></div>
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">نوع فعالیت</dt><dd class="font-bold text-fg">{{ t.activity_type || '—' }}</dd></div>
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">تعداد واحد / زیربنا</dt><dd class="font-bold text-fg tabular-nums">{{ faNumber(t.unit_count) }} / {{ faNumber(t.floor_area) }}</dd></div>
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">ظرفیت کنتور</dt><dd class="font-bold text-fg tabular-nums">{{ faNumber(t.meter_capacity) }}</dd></div>
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">شناسه‌ی قبض</dt><dd class="font-bold text-fg font-mono tabular-nums"><bdi dir="ltr">{{ t.bill_id || '—' }}</bdi></dd></div>
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">سازمان حمایتی</dt><dd class="font-bold text-fg">{{ t.support_org || '—' }}</dd></div>
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">شروع مصرف</dt><dd class="font-bold text-fg">{{ t.consumption_start ? (t.consumption_start | persianDate:'short') : '—' }}</dd></div>
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">آخرین قرائت</dt><dd class="font-bold text-fg">{{ t.last_reading ? (t.last_reading | persianDate:'short') : '—' }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="bg-surface rounded-2xl border border-line shadow-sm p-4 space-y-3" aria-labelledby="target-consumption-title" data-testid="target-consumption">
+      <div class="flex items-center gap-2">
+        <svg [appIcon]="icons.consumption" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 text-indigo-600" aria-hidden="true"></svg>
+        <h2 id="target-consumption-title" class="text-sm font-black text-fg">مصرف ماهانه (مترمکعب)</h2>
+      </div>
+      @if (!years().length) {
+        <p class="text-xs text-fg-muted">برای این مشترک مصرفی در فهرست نیامده است.</p>
+      } @else {
+        <!-- نمودار فقط برای دیدن روند است؛ همان اعداد در جدول زیر برای صفحه‌خوان آمده است -->
+        <div class="space-y-3" aria-hidden="true" data-testid="target-chart">
+          @for (y of years(); track y.year) {
+            <div class="flex items-end gap-2">
+              <span class="w-10 shrink-0 text-[11px] font-bold text-fg-muted tabular-nums">{{ faYear(y.year) }}</span>
+              <div class="flex-1 grid grid-cols-12 gap-1 items-end h-20 border-b border-line">
+                @for (v of y.months; track $index) {
+                  <div class="rounded-t" [class.bg-indigo-500]="v !== null" [style.height.%]="barHeight(v)"
+                       [attr.title]="monthNames[$index] + ': ' + volumeText(v)"></div>
+                }
+              </div>
+            </div>
+          }
+          <div class="flex gap-2">
+            <span class="w-10 shrink-0"></span>
+            <div class="flex-1 grid grid-cols-12 gap-1 text-center text-[10px] text-fg-muted">
+              @for (m of monthNames; track m) { <span>{{ faYear($index + 1) }}</span> }
+            </div>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+             tabindex="0" role="region" aria-label="جدول مصرف ماهانه" data-testid="target-consumption-table">
+          <table class="min-w-full text-[11px] tabular-nums">
+            <caption class="sr-only">مصرف ماهانه به مترمکعب؛ خط تیره یعنی ماهِ خوانده‌نشده</caption>
+            <thead class="bg-surface-muted text-fg-muted">
+              <tr>
+                <th scope="col" class="p-1.5 text-start font-bold sticky start-0 z-10 bg-surface-muted">سال</th>
+                @for (m of monthNames; track m) { <th scope="col" class="p-1.5 text-center font-bold">{{ m }}</th> }
+                <th scope="col" class="p-1.5 text-center font-bold">جمع</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-line-subtle text-fg">
+              @for (y of years(); track y.year) {
+                <tr>
+                  <th scope="row" class="p-1.5 text-start font-bold sticky start-0 z-10 bg-surface">{{ faYear(y.year) }}</th>
+                  @for (v of y.months; track $index) { <td class="p-1.5 text-center">{{ volumeText(v) }}</td> }
+                  <td class="p-1.5 text-center font-bold">{{ volumeText(y.total) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <section class="bg-surface rounded-2xl border border-line shadow-sm p-4 space-y-2" aria-labelledby="target-requests-title" data-testid="target-requests">
+      <h2 id="target-requests-title" class="text-sm font-black text-fg">درخواست‌های ثبت</h2>
+      @if (!t.requests.length) {
+        <p class="text-xs text-fg-muted">برای این اشتراک هنوز درخواست ثبتی نیست.</p>
+      } @else {
+        <ul class="divide-y divide-line-subtle">
+          @for (r of t.requests; track r.id) {
+            <li class="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+              <span class="text-fg-muted">{{ r.requested_at | persianDate:'medium' }} · {{ r.channel === 'subscriber' ? 'خود مشترک' : 'کارمند' }}</span>
+              <span class="flex items-center gap-2">
+                @if (r.verified_at) { <span class="text-[11px] text-fg-muted">تأیید: {{ r.verified_at | persianDate:'medium' }}</span> }
+                <app-status-badge [label]="r.status_display" [color]="requestColor(r.status)" />
+              </span>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+</div>

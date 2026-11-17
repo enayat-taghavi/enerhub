@@ -13,6 +13,18 @@ export const ENERGY_ROUTES: Routes = [
     canDeactivate: [energyLeaveGuard],
   },
   {
+    path: 'targets',
+    loadComponent: () => import('./components/targets-page/targets-page').then(m => m.EnergyTargetsPage),
+  },
+  {
+    path: 'targets/:id',
+    loadComponent: () => import('./components/target-detail-page/target-detail-page').then(m => m.EnergyTargetDetailPage),
+  },
+  {
+    path: 'coverage',
+    loadComponent: () => import('./components/coverage-page/coverage-page').then(m => m.EnergyCoveragePage),
+  },
+  {
     path: 'target-import',
     loadComponent: () => import('./components/target-import-page/target-import-page').then(m => m.EnergyTargetImportPage),
   },

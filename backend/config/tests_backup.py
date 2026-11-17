@@ -67,6 +67,18 @@ class DatabaseBackupAndRestoreTests(TestCase):
         self.create_url = '/api/backup/create/'
         self.restore_url = '/api/backup/restore/'
 
+        # The restore path closes the DB connection in two places: clean_public_schema
+        # (connections.close_all) and the view's finally block. A TestCase shares one
+        # connection and transaction across the class, so a real close breaks every
+        # later test with "connection already closed". Both are neutralised here.
+        for target in (
+            'config.views_backup.clean_public_schema',
+            'config.views_backup.django_connection.close',
+        ):
+            patcher = mock.patch(target)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
         self.superuser = BackupTestHelper.create_user('admin_root', is_superuser=True)
         self.regular_user = BackupTestHelper.create_user('regular_user', is_superuser=False)
         self.manage_user = BackupTestHelper.create_user('manage_user', perms=['perm_sys_backup_manage'])

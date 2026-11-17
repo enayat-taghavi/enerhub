@@ -1,7 +1,7 @@
 {
   "_readme": "One-way core sync from comanager (CLAUDE.md hard rule 6). Used by scripts/core_sync/core_sync.py. source_commit is the comanager commit the core here was last synced to. differences is the 'difference from core' list: every core file changed here, with the reason; the sync stops when comanager changes one of them. removed_here are core paths deleted here on purpose; the sync skips them.",
   "source_repo": "E:/comanager",
-  "source_commit": "9065a85beb0d49a6cec9e89806c09f6461ad6360",
+  "source_commit": "72b1efe0a3044c026f845efff0b89e3e714b1816",
   "core_paths": [
     ".gitattributes",
     "deploy.ps1",

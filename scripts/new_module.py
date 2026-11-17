@@ -43,6 +43,8 @@ RESERVED_CODES = {
     'con', 'prn', 'aux', 'nul', *(f'com{i}' for i in range(1, 10)), *(f'lpt{i}' for i in range(1, 10)),
 }
 FORBIDDEN_TITLE_CHARS = set('\'"\\`<>{}$')
+# نیم‌فاصله (ZWNJ) در نوشتار فارسی لازم است («بهینه‌سازی»)، ولی isprintable آن را چاپ‌نشدنی می‌شمارد.
+ALLOWED_FORMAT_CHARS = {'\u200c'}
 
 
 def existing_backend_packages(root: pathlib.Path) -> set[str]:
@@ -66,7 +68,10 @@ def validate_module_code(code: str, root: pathlib.Path) -> None:
 
 
 def validate_title(title_fa: str) -> None:
-    if not title_fa or any(ch in FORBIDDEN_TITLE_CHARS or not ch.isprintable() for ch in title_fa):
+    if not title_fa or any(
+        ch in FORBIDDEN_TITLE_CHARS or not (ch.isprintable() or ch in ALLOWED_FORMAT_CHARS)
+        for ch in title_fa
+    ):
         sys.exit("❌ خطا: عنوان فارسی خالی است یا نویسهٔ غیرمجاز دارد (کوتیشن، بک‌اسلش، بک‌تیک، < > { } $ یا نویسهٔ کنترلی).")
 
 

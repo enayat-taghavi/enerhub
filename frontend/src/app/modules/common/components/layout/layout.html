@@ -8,7 +8,7 @@
       </div>
       <div class="flex-1 min-w-0" [class.md:hidden]="isDesktopSidebarCollapsed">
         <h2 class="font-black text-white text-sm">{{ appTitle }}</h2>
-        <span class="text-[10px] text-slate-500">نسخه ۱.۰ · شیراز</span>
+        <span class="text-[10px] text-slate-500" data-testid="sidebar-subtitle">{{ sidebarSubtitle }}</span>
       </div>
       <button (click)="closeSidebar()" class="md:hidden p-1.5 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-white transition-colors cursor-pointer tap-target" title="بستن منو" aria-label="بستن منو">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="x"></svg>

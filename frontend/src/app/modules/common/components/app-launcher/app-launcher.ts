@@ -167,6 +167,7 @@ export interface RichLauncherCard {
 import { FirstBootWizardComponent } from '../operations/first-boot-wizard/first-boot-wizard';
 import { ChatDrawerComponent } from '../communications/chat-drawer/chat-drawer.component';
 import { SvgIconDirective } from '../../../../shared/icons/svg-icon.directive';
+import { BRANDING } from '../../../../core/branding';
 
 @Component({
   selector: 'app-launcher',
@@ -183,6 +184,7 @@ export class AppLauncherComponent implements OnInit {
   private store = inject(AuthStore);
   private activeCompany = inject(ActiveCompanyService);
   public commService = inject(CommunicationService);
+  public readonly branding = BRANDING;
 
   public showChatCard = computed<boolean>(() => this.commService.isChatAvailable());
 

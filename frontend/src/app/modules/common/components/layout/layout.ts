@@ -31,6 +31,9 @@ import { ActiveCompanyService } from '../../../../core/services/active-company.s
 import { PermissionService } from '../../../../core/services/permission.service';
 import { FirstBootWizardComponent } from '../operations/first-boot-wizard/first-boot-wizard';
 import { environment } from '../../../../../environments/environment';
+import { BRANDING } from '../../../../core/branding';
+import { APP_VERSION } from '../../../../core/platform/app-version';
+import { formatVersionFa } from '../../../../core/platform/release-notes';
 import { hasRoutePermission } from '../../../../core/auth/auth.guard';
 import { ModuleRegistryService } from '../../../../core/modules/module-registry.service';
 import { SectionToggleService } from '../../../../core/services/section-toggle.service';
@@ -104,6 +107,10 @@ export class Layout implements OnInit, OnDestroy {
     this.closeSidebar();
     this.router.navigate(['/app/companies']);
   }
+
+  /** زیرعنوان نوار کناری: «نسخهٔ x · نام سازمان» از BRANDING، نه متن ثابت */
+  readonly sidebarSubtitle = [`نسخهٔ ${formatVersionFa(APP_VERSION)}`, BRANDING.organizationName]
+    .filter(Boolean).join(' · ');
 
   get appTitle(): string {
     if (this.isCompaniesOnlyShell) {

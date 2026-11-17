@@ -27,6 +27,9 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { SwUpdate } from '@angular/service-worker';
 import { PwaUpdateService } from '../../../../core/services/pwa-update.service';
 import { By } from '@angular/platform-browser';
+import { BRANDING } from '../../../../core/branding';
+import { APP_VERSION } from '../../../../core/platform/app-version';
+import { formatVersionFa } from '../../../../core/platform/release-notes';
 /** نمونهٔ منوی اصلی (پوسته نباید از ماژول ایمپورت کند؛ نگهبان ۵۷) */
 const SAMPLE_PRIMARY_NAV_ITEMS = [
   { id: 'sample-a', label: 'نمونهٔ نخست با نام کامل', shortLabel: 'نخست', icon: 'box' },
@@ -526,6 +529,12 @@ describe('Layout Modular Extension Points & Shell Behavior Tests', () => {
 
       fixture = TestBed.createComponent(Layout);
       fixture.detectChanges();
+    });
+
+    it('sidebar subtitle comes from the app version and BRANDING, not fixed text', () => {
+      const el = fixture.nativeElement.querySelector('[data-testid="sidebar-subtitle"]') as HTMLElement;
+      const expected = [`نسخهٔ ${formatVersionFa(APP_VERSION)}`, BRANDING.organizationName].filter(Boolean).join(' · ');
+      expect(el?.textContent?.trim()).toBe(expected);
     });
 
     it('the template renders app-mobile-brand-bar and app-mobile-bottom-nav', () => {

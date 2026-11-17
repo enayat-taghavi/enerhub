@@ -14,6 +14,7 @@ import { ConfigApiService } from '../../../../core/api/config-api.service';
 import { CommunicationService } from '../../../../core/services/communication.service';
 import { Router } from '@angular/router';
 import { fakeModule } from '../../../../core/modules/testing/fake-modules';
+import { BRANDING } from '../../../../core/branding';
 
 function createStorageMock() {
   let store: Record<string, string> = {};
@@ -109,6 +110,10 @@ describe('AppLauncherComponent DOM & Modular Layout Tests', () => {
       localStorage.removeItem('wh_installed_modules');
     } catch {}
     vi.restoreAllMocks();
+  });
+
+  it('the launcher title is the system name from BRANDING, not fixed text', () => {
+    expect(component.branding.systemName).toBe(BRANDING.systemName);
   });
 
   it('حالت ۱: هر دو ماژول فعال — نمایش هر دو کارت غنی و ساختار دو ستونی', () => {

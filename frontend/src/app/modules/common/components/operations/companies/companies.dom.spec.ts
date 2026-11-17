@@ -22,6 +22,7 @@ import { AccountsHttpService } from '../../../../../core/http/accounts-http.serv
 import { WebSocketService } from '../../../../../core/http/websocket.service';
 import { Company } from '../../../../../core/models/company.model';
 import { ModuleRegistryService } from '../../../../../core/modules/module-registry.service';
+import { fakeModule, useFakeModules } from '../../../../../core/modules/testing/fake-modules';
 import { buildCompanyPayload } from './companies.helpers';
 import { ConfirmDialogService } from '../../../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { SvgIconDirective } from '../../../../../shared/icons/svg-icon.directive';
@@ -359,7 +360,8 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
 
       expect(firstRow.textContent).toContain('10101234565');
       expect(firstRow.textContent).toContain('مهندس پاینده');
-      expect(firstRow.textContent).toContain('۲ پروژه');
+      // ستون «پروژه‌ها» مشارکت ماژول است (listCells) و در آزمون خود ماژول سنجیده می‌شود:
+      // modules/accounting/components/companies-studio/company-finance-tabs.dom.spec.ts
     });
 
     it('ردیف دوم که شرکت فعال جاری نیست نباید نشان «فعال جاری» داشته باشد', async () => {
@@ -370,7 +372,6 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
       expect(secondRow.textContent).toContain('FA');
       expect(secondRow.textContent).toContain('فارس عالیش');
       expect(secondRow.textContent).not.toContain('فعال جاری');
-      expect(secondRow.textContent).toContain('۱ پروژه');
     });
   });
 
@@ -823,31 +824,16 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
       expect(component.companyModal.isOpen).toBe(true);
       expect(component.activeModalTab).toBe('identity');
 
-      // جابجایی بین تب‌های ۵گانه
+      // جابجایی بین تب‌های هسته (تب‌های مشارکتی ماژول‌ها: بخش ۱۴ همین فایل با مشارکت ساختگی، و آزمون خود ماژول)
       component.setModalTab('documents');
       expect(component.activeModalTab).toBe('documents');
 
-      component.setModalTab('governance');
-      expect(component.activeModalTab).toBe('governance');
+      component.setModalTab('projects');
+      expect(component.activeModalTab).toBe('projects');
 
-      component.setModalTab('fiscal_insurance');
-      expect(component.activeModalTab).toBe('fiscal_insurance');
-
-      component.setModalTab('treasury');
-      expect(component.activeModalTab).toBe('treasury');
-    });
-
-    it('باز کردن استودیوی شرکت، بخش بایگانی ماژول را می‌سازد و شمارندهٔ تب مدارک از آن می‌آید', async () => {
-      mockCompanyApi.getDocuments.mockReturnValue(of([
-        { id: 1, title: 'اساسنامه ثبتی', document_type: 'articles_of_association', file_url: '/media/test.pdf' }
-      ]));
-
-      component.openEditModal(sampleCompanies[0]);
-      fixture.detectChanges();
-      await flushLazy(fixture);
-
-      expect(mockCompanyApi.getDocuments).toHaveBeenCalledWith({ company_id: 1 });
-      expect(component.modalTabs.find(t => t.id === 'documents')?.count).toBe(1);
+      // شناسهٔ ناشناخته به تب هویتی برمی‌گردد
+      component.setModalTab('no_such_tab');
+      expect(component.activeModalTab).toBe('identity');
     });
 
     it('ستون وضعیت مدارک باید بر اساس documents_health_status برچسب مناسب نمایش دهد', () => {
@@ -1093,25 +1079,8 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
       fixture.detectChanges();
       expect(component.activeModalTab).toBe('documents');
 
-      // ساب‌تب هیئت‌مدیره
-      const boardTabBtn = subtabButtons.find(b => b.textContent?.includes('هیئت‌مدیره')) as HTMLButtonElement;
-      boardTabBtn?.click();
-      fixture.detectChanges();
-      expect(component.activeModalTab).toBe('governance');
-
-      // ساب‌تب کارگاه بیمه و مالیات (بیمه و مودیان)
-      const insuranceTabBtn = subtabButtons.find(b => b.textContent?.includes('بیمه') || b.textContent?.includes('مودیان')) as HTMLButtonElement;
-      expect(insuranceTabBtn).toBeDefined();
-      insuranceTabBtn?.click();
-      fixture.detectChanges();
-      expect(component.activeModalTab).toBe('fiscal_insurance');
-
-      // ساب‌تب حساب‌های بانکی (بانک و شبا)
-      const banksTabBtn = subtabButtons.find(b => b.textContent?.includes('بانک') || b.textContent?.includes('شبا')) as HTMLButtonElement;
-      expect(banksTabBtn).toBeDefined();
-      banksTabBtn?.click();
-      fixture.detectChanges();
-      expect(component.activeModalTab).toBe('treasury');
+      // ساب‌تب‌های مشارکتی ماژول‌ها (هیئت‌مدیره، بیمه و مالیات، خزانه‌داری) در آزمون خود ماژول سنجیده می‌شوند
+      // (modules/accounting/components/companies-studio/company-finance-tabs.dom.spec.ts)؛ این‌جا فقط تب‌های هسته.
 
       // ساب‌تب دسترسی کاربران
       const accessTabBtn = subtabButtons.find(b => b.textContent?.includes('دسترسی کاربران')) as HTMLButtonElement;
@@ -1524,14 +1493,17 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
   });
 
   describe('۱۳. ایزولاسیون کامل تک‌ماژول (Single-Module Zero-Trace Isolation - T2.5)', () => {
+    // دو ماژول ساختگی (alpha و beta): نتیجه به ماژول‌های نصب‌شده‌ی بیلد وابسته نیست
+    let restoreModules: () => void = () => {};
+
+    afterEach(() => restoreModules());
+
     it('نصب تک‌ماژول: ستون «ماژول‌ها» پنهان است و فرم مدیر کل فقط کلید همان ماژول را دارد', () => {
-      const registry = TestBed.inject(ModuleRegistryService);
-      registry.setInstalledModules(['platform', 'accounting']);
+      restoreModules = useFakeModules(fakeModule('alpha'));
       fixture.detectChanges();
 
-      expect(component.switchableModules.map(m => m.code)).toEqual(['accounting']);
+      expect(component.switchableModules.map(m => m.code)).toEqual(['alpha']);
       expect(component.showModulesColumn).toBe(false);
-      expect(component.tableColspan).toBe(10);
 
       const el: HTMLElement = fixture.nativeElement;
       const headers = Array.from(el.querySelectorAll('thead th')).map(th => th.textContent?.trim());
@@ -1539,53 +1511,55 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
 
       component.openCreateModal();
       fixture.detectChanges();
-      expect(el.querySelector('#co_module_warehouse')).toBeNull();
-      expect(el.querySelector('#co_module_accounting')).not.toBeNull();
+      expect(el.querySelector('#co_module_beta')).toBeNull();
+      expect(el.querySelector('#co_module_alpha')).not.toBeNull();
       expect(component.companyModal.data.disabled_modules).toEqual([]);
     });
 
     it('چندماژولی: ستون «ماژول‌ها» وضعیت enabled_modules هر شرکت را نشان می‌دهد و کلیدها disabled_modules را ویرایش می‌کنند (ت۸)', () => {
-      const registry = TestBed.inject(ModuleRegistryService);
-      registry.setInstalledModules(['platform', 'warehouse', 'accounting']);
-      component.companies = [{ ...sampleCompanies[0], enabled_modules: ['accounting'], disabled_modules: ['warehouse'] } as any];
+      restoreModules = useFakeModules(fakeModule('alpha'));
+      const colspanWithOneModule = component.tableColspan;
+      restoreModules();
+      restoreModules = useFakeModules(fakeModule('alpha'), fakeModule('beta'));
+      component.companies = [{ ...sampleCompanies[0], enabled_modules: ['beta'], disabled_modules: ['alpha'] } as any];
       component.filteredCompanies = component.companies;
       fixture.detectChanges();
 
       expect(component.showModulesColumn).toBe(true);
-      expect(component.tableColspan).toBe(11);
+      // ستون «ماژول‌ها» یک ستون به جدول می‌افزاید
+      expect(component.tableColspan).toBe(colspanWithOneModule + 1);
       const el: HTMLElement = fixture.nativeElement;
       const headers = Array.from(el.querySelectorAll('thead th')).map(th => th.textContent?.trim());
       expect(headers).toContain('ماژول‌ها');
       const state = component.companyModuleState(component.companies[0]);
-      expect(state.find(m => m.code === 'warehouse')?.enabled).toBe(false);
-      expect(state.find(m => m.code === 'accounting')?.enabled).toBe(true);
+      expect(state.find(m => m.code === 'alpha')?.enabled).toBe(false);
+      expect(state.find(m => m.code === 'beta')?.enabled).toBe(true);
 
       component.openEditModal(component.companies[0]);
       component.setModalTab('identity');
-      component.companyModal.data.disabled_modules = ['warehouse'];
+      component.companyModal.data.disabled_modules = ['alpha'];
       fixture.detectChanges();
-      const wh = el.querySelector('#co_module_warehouse') as HTMLInputElement;
-      const acc = el.querySelector('#co_module_accounting') as HTMLInputElement;
-      expect(wh).not.toBeNull();
-      expect(wh.checked).toBe(false);
-      expect(acc.checked).toBe(true);
-      expect(wh.getAttribute('aria-label')).toContain('برای این شرکت');
+      const alphaBox = el.querySelector('#co_module_alpha') as HTMLInputElement;
+      const betaBox = el.querySelector('#co_module_beta') as HTMLInputElement;
+      expect(alphaBox).not.toBeNull();
+      expect(alphaBox.checked).toBe(false);
+      expect(betaBox.checked).toBe(true);
+      expect(alphaBox.getAttribute('aria-label')).toContain('برای این شرکت');
 
-      wh.checked = true;
-      wh.dispatchEvent(new Event('change'));
+      alphaBox.checked = true;
+      alphaBox.dispatchEvent(new Event('change'));
       expect(component.companyModal.data.disabled_modules).toEqual([]);
-      acc.checked = false;
-      acc.dispatchEvent(new Event('change'));
-      expect(component.companyModal.data.disabled_modules).toEqual(['accounting']);
-      expect(buildCompanyPayload(component.companyModal.data)).toEqual(expect.objectContaining({ disabled_modules: ['accounting'] }));
+      betaBox.checked = false;
+      betaBox.dispatchEvent(new Event('change'));
+      expect(component.companyModal.data.disabled_modules).toEqual(['beta']);
+      expect(buildCompanyPayload(component.companyModal.data)).toEqual(expect.objectContaining({ disabled_modules: ['beta'] }));
       expect(buildCompanyPayload(component.companyModal.data)).not.toHaveProperty('has_warehouse_module');
     });
 
     it('حالت محدود استودیو کلید ماژول‌ها را نه نمایش می‌دهد و نه در بدنه می‌فرستد', () => {
-      const registry = TestBed.inject(ModuleRegistryService);
-      registry.setInstalledModules(['platform', 'warehouse', 'accounting']);
+      restoreModules = useFakeModules(fakeModule('alpha'), fakeModule('beta'));
       vi.spyOn(component, 'isRestricted', 'get').mockReturnValue(true);
-      component.populateStudioData({ ...sampleCompanies[0], disabled_modules: ['warehouse'] } as any);
+      component.populateStudioData({ ...sampleCompanies[0], disabled_modules: ['alpha'] } as any);
       expect(component.companyModal.data.disabled_modules).toBeUndefined();
       expect(buildCompanyPayload(component.companyModal.data)).not.toHaveProperty('disabled_modules');
     });

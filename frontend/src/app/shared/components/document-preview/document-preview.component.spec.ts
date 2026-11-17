@@ -47,13 +47,13 @@ describe('DocumentPreviewComponent (لایت‌باکس مشترک پیش‌نم
     expect(fixture.nativeElement.querySelector('div.fixed')).toBeNull();
   });
 
-  it('PDF: پرچم isPdf، عنوان و بوم رندر در لایه‌ای بالاتر از استودیو (z-[70])', () => {
+  it('PDF: پرچم isPdf، عنوان و بوم رندر در لایه‌ای بالاتر از استودیو (z-[100])', () => {
     component.open({ title: 'اساسنامه رسمی', url: '/media/documents/sample.pdf' });
     fixture.detectChanges();
     expect(component.previewModal.isOpen).toBe(true);
     expect(component.previewModal.isPdf).toBe(true);
     expect(component.previewModal.isImage).toBe(false);
-    const overlay = fixture.nativeElement.querySelector('div.fixed.z-\\[70\\]') as HTMLElement;
+    const overlay = fixture.nativeElement.querySelector('div.fixed.z-\\[100\\]') as HTMLElement;
     expect(overlay).not.toBeNull();
     expect(overlay.textContent).toContain('اساسنامه رسمی');
     expect(overlay.querySelector('canvas#pdf-render-canvas')).not.toBeNull();

@@ -11,6 +11,7 @@ import { AppPersonaService } from '../../../../core/services/app-persona.service
 import { AuthStore } from '../../../../core/stores/auth.store';
 import { ModuleRegistryService, getModuleRegistry } from '../../../../core/modules/module-registry.service';
 import { ConfigApiService } from '../../../../core/api/config-api.service';
+import { CommunicationService } from '../../../../core/services/communication.service';
 import { Router } from '@angular/router';
 
 function createStorageMock() {
@@ -77,7 +78,8 @@ describe('AppLauncherComponent DOM & Modular Layout Tests', () => {
         { provide: Router, useValue: mockRouter },
         { provide: AuthStore, useValue: mockStore },
         { provide: ModuleRegistryService, useValue: registry },
-        { provide: ActiveCompanyService, useValue: { manageableCompanies: signal([]), loadManageableCompanies: () => of([]) } }
+        { provide: ActiveCompanyService, useValue: { manageableCompanies: signal([]), loadManageableCompanies: () => of([]) } },
+        { provide: CommunicationService, useValue: { isChatAvailable: () => false, chatReturnUrl: signal(null) } }
       ]
     });
 

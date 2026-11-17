@@ -917,7 +917,7 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
       expect(component.docPreview!.previewModal.isImage).toBe(true);
     });
 
-    it('پاپ‌آپ پیش‌نمایش باید در DOM با z-index بالاتر از مودال استودیو (کلاس z-[70]) رندر شود', () => {
+    it('پاپ‌آپ پیش‌نمایش باید در DOM با z-index بالاتر از مودال استودیو (کلاس z-[100]) رندر شود', () => {
       component.companyModal.isOpen = true;
       fixture.detectChanges();
 
@@ -933,7 +933,7 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
       fixture.detectChanges();
 
       const el: HTMLElement = fixture.nativeElement;
-      const previewEl = el.querySelector('div.fixed.z-\\[70\\]') as HTMLElement;
+      const previewEl = el.querySelector('div.fixed.z-\\[100\\]') as HTMLElement;
       expect(previewEl).not.toBeNull();
       expect(previewEl.textContent).toContain('اساسنامه رسمی شرکت');
 

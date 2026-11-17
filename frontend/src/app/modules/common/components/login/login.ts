@@ -57,7 +57,8 @@ export class Login implements OnInit, OnDestroy {
     return this.moduleRegistry ?? getModuleRegistry();
   }
 
-  systemVersion: string = '۱.۰';
+  /** نسخهٔ واقعی برنامه (همان نوار کناری و منوی کاربر)، نه مقدار ثابت تنظیمات سرور */
+  readonly systemVersion: string = formatVersionFa(APP_VERSION);
 
   /**
    * وضعیت واقعی اتصال. قبلاً این نشان به‌صورت ثابت «سیستم آنلاین» بود و حتی
@@ -111,10 +112,6 @@ export class Login implements OnInit, OnDestroy {
     this.configSub = this.configApi.getPublicConfig().subscribe({
       next: (config) => {
         OfflineSyncService.getInstance().applyRemoteConfig(config);
-        if (config.system_version) {
-          this.systemVersion = config.system_version;
-          this.cdr.detectChanges();
-        }
       },
       error: (err) => console.error('Failed to load public config', err)
     });

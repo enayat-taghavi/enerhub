@@ -252,12 +252,15 @@
 1-ب. **تصمیم کاربر (۱۶ نوامبر ۲۰۲۶): آزمون‌های هسته‌ای که ماژول انبار یا مالی را فرض می‌کنند در comanager مستقل از ماژول شوند** (نه اینکه اینجا کنار بروند). این کار پیش از مرحله ج انجام می‌شود و هنوز شروع نشده است:
    - بک‌اند: ۱۱ شناسه در `platform_core.tests`، `accounts.test_permission_api` و `reports.tests` (فهرست در `scripts/automation/known_backend_failures.txt`).
    - فرانت: حدود ۲۰ فایل spec هسته (فهرست در بند ۳ پایین) و ۴ فایل پایگاه آفلاین که علتشان هنوز تأیید نشده.
-   - `config.tests_backup`: mock کردن `config.views_backup.clean_public_schema` در `setUp` آزموده شد و **کافی نبود** (همان ۱۰ خطا ماند؛ تغییر برگردانده شد). علت واقعی باید با خواندن ردپای اولین خطا پیدا شود.
+   - `config.tests_backup`: mock کردن `config.views_backup.clean_public_schema` در `setUp` آزموده شد و **کافی نبود** (همان ۱۰ خطا ماند؛ تغییر برگردانده شد).
+     - **علت پیدا شد (۱۷ نوامبر ۲۰۲۶):** مسیر بازیابی اتصال پایگاه داده را در **دو جا** می‌بندد: `connections.close_all()` در ابتدای `clean_public_schema` (`core/accounts/backup_service.py`) و `django_connection.close()` در بلوک `finally` نمای بازیابی (`config/views_backup.py`). آزمون‌ها `TestCase` هستند و همه روی یک اتصال و یک تراکنش کار می‌کنند؛ اولین آزمونی که به مرحله‌ی بازیابی می‌رسد (به ترتیب الفبا `test_reports_unavailable_when_no_rollback_taken`) خودش سبز می‌شود ولی اتصال را می‌بندد و هر ۱۰ آزمون بعدی در `setUp` با «connection already closed» می‌افتند. ایراد از آزمون است، نه از رفتار برنامه (در کار واقعی بستن اتصال درست است).
+     - **شاهد** (`scratch/probe/backup_variants.py`، روی همین مخزن؛ سه فایل مربوط با comanager یکی هستند): بدون تغییر ۱۰ خطا؛ فقط mock کردن `clean_public_schema` همان ۱۰ خطا؛ فقط خنثی کردن بستن اتصال ۱ خطا؛ هر دو با هم ۱۵ از ۱۵ سبز.
+     - **اصلاح لازم (هنوز انجام نشده، در comanager):** در `setUp` آزمون هر دو خنثی شوند: `config.views_backup.clean_public_schema` و `config.views_backup.django_connection.close`.
    - پس از هر اصلاح در comanager: `core_sync.py apply` در این مخزن، اجرای آزمون‌ها و خالی کردن ردیف‌های مربوط در فهرست شکست‌های شناخته‌شده.
 2. شروع مرحله ج (ثبت اشتراک توسط کارکنان) از ج۱ و ج۲: اتصال کاروران و شبیه‌ساز. مرحله د مستقل است و می‌تواند هم‌زمان پیش برود.
 3. دو بررسی باقی‌مانده با زیرعامل انجام شد (فقط خواندن؛ چیزی اصلاح نشد):
    - **آزمون‌های فرانت** (`npx ng test --watch=false`، گزارش در `scratch/logs/b_ng_test.log`): ۱۸۶ فایل، ۱۶۱ سبز و ۲۵ قرمز؛ ۲۱۵۰ آزمون، ۱۹۵۲ سبز و ۱۹۸ قرمز. هیچ‌کدام ایمپورت ماژول حذف‌شده نیست؛ حدود ۱۳۰ آزمون در ۲۰ فایل هسته فرض می‌کنند ماژول انبار یا مالی نصب است، حدود ۲۱ آزمون پایگاه آفلاین در ۴ فایل علتشان تأیید نشده، و یک آزمون `document-preview` نامشخص است. تصمیم لازم: این آزمون‌های هسته در comanager مستقل از ماژول شوند، یا اینجا در `removed_here` کنار بروند.
-   - **`config.tests_backup`:** در خود comanager هم همین ۱۰ خطا را می‌دهد. علت: آزمون `test_reports_unavailable_when_no_rollback_taken` تابع واقعی `clean_public_schema` را (بدون mock) اجرا می‌کند که اتصال را می‌بندد و جدول‌های پایگاه آزمون را پاک می‌کند. اصلاح کوچک (mock کردن `config.views_backup.clean_public_schema`) باید در comanager انجام شود.
+   - **`config.tests_backup`:** در خود comanager هم همین ۱۰ خطا را می‌دهد. علت: آزمون `test_reports_unavailable_when_no_rollback_taken` تابع واقعی `clean_public_schema` را (بدون mock) اجرا می‌کند که اتصال را می‌بندد و جدول‌های پایگاه آزمون را پاک می‌کند. اصلاح کوچک (mock کردن `config.views_backup.clean_public_schema`) باید در comanager انجام شود. **(این تشخیص ناقص بود؛ علت کامل در بند ۱-ب بالا.)**
 
 **مرحله ب بسته شد** (۱۶ نوامبر ۲۰۲۶)؛ مخزن: `enayat-taghavi/enerhub` (خصوصی)، شاخه‌ی `main`.
 

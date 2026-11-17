@@ -101,6 +101,43 @@ class IdempotencyLayerTests(TestCase):
         self.assertEqual(res.json()['code'], 'idempotency_key_invalid')
         self.assertEqual(Project.objects.filter(company=self.co).count(), 0)
 
+    def _make_legacy(self, data):
+        """ردیف ساخته‌شده با نسخهٔ پیشین (درهم sha256 بی‌کلید) را شبیه‌سازی می‌کند."""
+        from idempotency.middleware import legacy_request_fingerprint
+        req = RequestFactory().post(URL, data, content_type='application/json',
+                                    HTTP_X_COMPANY_ID=str(self.co.pk))
+        first = self.post(self.admin, data)
+        self.assertEqual(first.status_code, 201, first.content)
+        rec = IdempotencyRecord.objects.get(user=self.admin, key=KEY)
+        rec.body_hash = legacy_request_fingerprint(req)
+        rec.save(update_fields=['body_hash'])
+        return first
+
+    def test_stored_fingerprint_is_keyed_not_plain_sha256(self):
+        import hashlib
+        from idempotency.middleware import legacy_request_fingerprint
+        self.assertEqual(self.post(self.admin, self.body()).status_code, 201)
+        req = RequestFactory().post(URL, self.body(), content_type='application/json',
+                                    HTTP_X_COMPANY_ID=str(self.co.pk))
+        stored = IdempotencyRecord.objects.get(user=self.admin, key=KEY).body_hash
+        self.assertEqual(len(stored), 64)
+        self.assertNotEqual(stored, legacy_request_fingerprint(req))
+        self.assertNotEqual(stored, hashlib.sha256(b'').hexdigest())
+
+    def test_legacy_record_same_body_still_replays(self):
+        first = self._make_legacy(self.body())
+        again = self.post(self.admin, self.body())
+        self.assertEqual(again.status_code, 201, again.content)
+        self.assertEqual(again['Idempotent-Replay'], 'true')
+        self.assertEqual(again.json()['id'], first.json()['id'])
+        self.assertEqual(Project.objects.filter(company=self.co).count(), 1)
+
+    def test_legacy_record_other_body_is_still_conflict(self):
+        self._make_legacy(self.body())
+        res = self.post(self.admin, self.body(code='IDM-P9'))
+        self.assertEqual(res.status_code, 409, res.content)
+        self.assertEqual(res.json()['code'], 'idempotency_conflict')
+
     def test_anonymous_request_passes_through(self):
         res = APIClient().post(URL, self.body(), format='json', HTTP_IDEMPOTENCY_KEY=KEY)
         self.assertEqual(res.status_code, 401)

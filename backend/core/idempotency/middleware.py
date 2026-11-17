@@ -11,10 +11,12 @@
 این میان‌افزار پس از AuditContextMiddleware می‌نشیند که کاربر JWT و دسترسی سرتیتر X-Company-ID را پیش‌تر سنجیده است.
 """
 import hashlib
+import hmac
 import json
 import logging
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
@@ -53,13 +55,38 @@ def _body_fingerprint(request) -> str:
     return raw.decode('utf-8', errors='replace')
 
 
-def request_fingerprint(request) -> str:
+def _fingerprint_payload(request) -> bytes:
     # X-Active-Role/X-Active-App عمداً بیرون‌اند: کاربر ممکن است میان دو تلاش صف نقش فعالش را عوض کند و
     # آن نباید کار صف را به «تعارض» (۴۰۹ ⇒ صندوق خطا) بفرستد.
     company = (request.META.get('HTTP_X_COMPANY_ID') or '').strip()
     warehouse = (request.META.get('HTTP_X_WAREHOUSE_ID') or '').strip()
     parts = [request.method, request.get_full_path(), company, warehouse, _body_fingerprint(request)]
-    return hashlib.sha256('\n'.join(parts).encode('utf-8')).hexdigest()
+    return '\n'.join(parts).encode('utf-8')
+
+
+def request_fingerprint(request) -> str:
+    """
+    HMAC-SHA256 با کلید سرور: بدنه‌ای کوتاه و قابل حدس (کد تأیید پنج‌رقمی، رمز) از روی درهم ذخیره‌شده
+    بازسازی نمی‌شود.
+    """
+    key = settings.SECRET_KEY.encode('utf-8')
+    return hmac.new(key, _fingerprint_payload(request), hashlib.sha256).hexdigest()
+
+
+def legacy_request_fingerprint(request) -> str:
+    """
+    درهم sha256 بی‌کلید نسخه‌های پیشین. فقط برای مقایسه با ردیف‌های قدیمی خوانده می‌شود و دیگر ذخیره نمی‌شود،
+    تا کاری که پیش از به‌روزرسانی در صف آفلاین مانده با ارسال دوباره ۴۰۹ نگیرد و از صف حذف نشود.
+    پس از گذشت RETENTION از استقرار نسخهٔ HMAC، هیچ ردیف قدیمی نمانده و این تابع برداشتنی است.
+    """
+    return hashlib.sha256(_fingerprint_payload(request)).hexdigest()
+
+
+def _same_request(record, request, fingerprint) -> bool:
+    stored = record.body_hash or ''
+    if hmac.compare_digest(stored, fingerprint):
+        return True
+    return hmac.compare_digest(stored, legacy_request_fingerprint(request))
 
 
 def _replay_denied(request):
@@ -151,7 +178,7 @@ class IdempotencyMiddleware:
                     },
                 )
                 if not created:
-                    if record.body_hash != fingerprint:
+                    if not _same_request(record, request, fingerprint):
                         return _conflict()
                     return _replay_denied(request) or _replay(record)
 
@@ -179,6 +206,6 @@ class IdempotencyMiddleware:
                     status=429,
                     headers={'Retry-After': '2'},
                 )
-            if record.body_hash != fingerprint:
+            if not _same_request(record, request, fingerprint):
                 return _conflict()
             return _replay_denied(request) or _replay(record)

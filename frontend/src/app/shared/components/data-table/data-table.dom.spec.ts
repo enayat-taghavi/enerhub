@@ -14,6 +14,13 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { DataTableComponent, TableColumnDirective, SortState, PageEvent } from './data-table.component';
 import { TableViewApiService, TableViewState } from '../../../core/api/table-view-api.service';
 
+/** تایپ یک تاریخ شمسی کامل در خانهٔ `app-date-input` (همان مسیر انتخاب از تقویم برای مدل) */
+function dtPickDate(host: Element, shamsi: string): void {
+  const input = host.querySelector('input[type="text"]') as HTMLInputElement;
+  input.value = shamsi;
+  input.dispatchEvent(new Event('input'));
+}
+
 function createStorageMock() {
   let store: Record<string, string> = {};
   return {
@@ -2035,10 +2042,10 @@ describe('DataTableComponent DOM Suite', () => {
     triggerBtn.click();
     sFixture.detectChanges();
 
-    const pickers = sFixture.debugElement.queryAll(By.css('ng-persian-datepicker'));
+    const pickers = sFixture.debugElement.queryAll(By.css('app-date-input'));
     expect(pickers.length).toBe(2);
-    pickers[0].triggerEventHandler('dateOnSelect', { shamsi: '1405/02/10', gregorian: '2026-04-30' });
-    pickers[1].triggerEventHandler('dateOnSelect', { shamsi: '1405/02/20', gregorian: '2026-05-10' });
+    dtPickDate(pickers[0].nativeElement, '1405/02/10');
+    dtPickDate(pickers[1].nativeElement, '1405/02/20');
     sFixture.detectChanges();
 
     const applyBtn = Array.from(filterTh.querySelectorAll('button')).find(b => b.textContent?.trim() === 'اعمال') as HTMLButtonElement;
@@ -2076,9 +2083,9 @@ describe('DataTableComponent DOM Suite', () => {
     (filterTh.querySelector('button') as HTMLButtonElement).click();
     sFixture.detectChanges();
 
-    const pickers = sFixture.debugElement.queryAll(By.css('ng-persian-datepicker'));
-    pickers[0].triggerEventHandler('dateOnSelect', { shamsi: '1405/02/10', gregorian: '2026-04-30' });
-    pickers[1].triggerEventHandler('dateOnSelect', { shamsi: '1405/02/20', gregorian: '2026-05-10' });
+    const pickers = sFixture.debugElement.queryAll(By.css('app-date-input'));
+    dtPickDate(pickers[0].nativeElement, '1405/02/10');
+    dtPickDate(pickers[1].nativeElement, '1405/02/20');
     sFixture.detectChanges();
 
     const applyBtn = Array.from(filterTh.querySelectorAll('button')).find(b => b.textContent?.trim() === 'اعمال') as HTMLButtonElement;
@@ -2116,9 +2123,9 @@ describe('DataTableComponent DOM Suite', () => {
     const dateTh = el.querySelectorAll('thead tr:nth-child(2) th')[1] as HTMLElement;
     (dateTh.querySelector('button') as HTMLButtonElement).click();
     sFixture.detectChanges();
-    const pickers = sFixture.debugElement.queryAll(By.css('ng-persian-datepicker'));
-    pickers[0].triggerEventHandler('dateOnSelect', { shamsi: '1405/01/01', gregorian: '2026-03-21' });
-    pickers[1].triggerEventHandler('dateOnSelect', { shamsi: '1405/01/05', gregorian: '2026-03-25' });
+    const pickers = sFixture.debugElement.queryAll(By.css('app-date-input'));
+    dtPickDate(pickers[0].nativeElement, '1405/01/01');
+    dtPickDate(pickers[1].nativeElement, '1405/01/05');
     sFixture.detectChanges();
     (Array.from(dateTh.querySelectorAll('button')).find(b => b.textContent?.trim() === 'اعمال') as HTMLButtonElement).click();
     sFixture.detectChanges();
@@ -2369,9 +2376,9 @@ describe('DataTableComponent DOM Suite', () => {
 
     trigger.click();
     f.detectChanges();
-    const pickers = f.debugElement.queryAll(By.css('ng-persian-datepicker'));
+    const pickers = f.debugElement.queryAll(By.css('app-date-input'));
     expect(pickers.length).toBe(2);
-    pickers[0].triggerEventHandler('dateOnSelect', { shamsi: '1405/02/10', gregorian: '2026-04-30' });
+    dtPickDate(pickers[0].nativeElement, '1405/02/10');
     f.detectChanges();
     s3aBtn(th, 'اعمال')!.click();
     f.detectChanges();
@@ -2435,12 +2442,12 @@ describe('DataTableComponent DOM Suite', () => {
     const el = f.nativeElement as HTMLElement;
     const th = s3aTh(el, 1);
     const trigger = th.querySelector('button') as HTMLButtonElement;
-    const dateInputs = () => th.querySelectorAll('ng-persian-datepicker input') as NodeListOf<HTMLInputElement>;
+    const dateInputs = () => th.querySelectorAll('app-date-input input[type="text"]') as NodeListOf<HTMLInputElement>;
 
     trigger.click();
     f.detectChanges();
-    const pickers = f.debugElement.queryAll(By.css('ng-persian-datepicker'));
-    pickers[0].triggerEventHandler('dateOnSelect', { shamsi: '1405/02/10', gregorian: '2026-04-30' });
+    const pickers = f.debugElement.queryAll(By.css('app-date-input'));
+    dtPickDate(pickers[0].nativeElement, '1405/02/10');
     s3aType(dateInputs()[0], '1405/02/15');
     s3aType(dateInputs()[1], '1405/02/20');
     f.detectChanges();
@@ -2487,11 +2494,10 @@ describe('DataTableComponent DOM Suite', () => {
     f.detectChanges();
     trigger.click();
     f.detectChanges();
-    const inputs = th.querySelectorAll('ng-persian-datepicker input') as NodeListOf<HTMLInputElement>;
+    const inputs = th.querySelectorAll('app-date-input input[type="text"]') as NodeListOf<HTMLInputElement>;
     expect(inputs[0].value).toMatch(/^1405\/02\/\d{2}$/);
     expect(inputs[1].value).toBe('');
-    f.debugElement.queryAll(By.css('ng-persian-datepicker'))[1]
-      .triggerEventHandler('dateOnSelect', { shamsi: '1405/02/20', gregorian: '2026-05-10' });
+    dtPickDate(f.debugElement.queryAll(By.css('app-date-input'))[1].nativeElement, '1405/02/20');
     s3aBtn(th, 'اعمال')!.click();
     f.detectChanges();
     expect(s3aLast(h)['date_after']).toBe(raw);
@@ -2501,10 +2507,9 @@ describe('DataTableComponent DOM Suite', () => {
     f.detectChanges();
     trigger.click();
     f.detectChanges();
-    const inputs2 = th.querySelectorAll('ng-persian-datepicker input') as NodeListOf<HTMLInputElement>;
+    const inputs2 = th.querySelectorAll('app-date-input input[type="text"]') as NodeListOf<HTMLInputElement>;
     expect(inputs2[0].value).toBe('');
-    f.debugElement.queryAll(By.css('ng-persian-datepicker'))[1]
-      .triggerEventHandler('dateOnSelect', { shamsi: '1405/02/20', gregorian: '2026-05-10' });
+    dtPickDate(f.debugElement.queryAll(By.css('app-date-input'))[1].nativeElement, '1405/02/20');
     s3aBtn(th, 'اعمال')!.click();
     f.detectChanges();
     expect(s3aLast(h)['date_after']).toBeUndefined();
@@ -2552,7 +2557,7 @@ describe('DataTableComponent DOM Suite', () => {
     f.detectChanges();
     h.filters.set({ date_from: '1405/01/01', date_to: '1405/01/31' });
     f.detectChanges();
-    const dateInputs = dateTh.querySelectorAll('ng-persian-datepicker input') as NodeListOf<HTMLInputElement>;
+    const dateInputs = dateTh.querySelectorAll('app-date-input input[type="text"]') as NodeListOf<HTMLInputElement>;
     expect(dateInputs[0].value).toBe('1405/01/01');
     expect(dateInputs[1].value).toBe('1405/01/31');
     expect(h.filterEvents.length).toBe(0);

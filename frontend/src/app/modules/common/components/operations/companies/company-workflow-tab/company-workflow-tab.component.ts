@@ -41,6 +41,7 @@ export const COMPANY_POLICY_KEY = '';
 /** بیشترین دفعهٔ تکرار پیش‌نمایش پس از 409 preview_stale در یک ذخیره */
 const MAX_STALE_RETRIES = 3;
 import { OrgProjectSection } from '../../../../../../core/models/company.model';
+import { AmountInputComponent } from '../../../../../../shared/components/amount-input/amount-input.component';
 import { ConfirmDialogService } from '../../../../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../../../../../shared/components/toast/toast.component';
 import { SvgIconDirective } from '../../../../../../shared/icons/svg-icon.directive';
@@ -55,6 +56,7 @@ import { normalizeDigits } from '../../../../../../core/utils/date-utils';
     CommonModule,
     FormsModule,
     SvgIconDirective,
+    AmountInputComponent,
     ActionButtonComponent,
     LoadingSkeletonComponent
   ],
@@ -105,7 +107,7 @@ export class CompanyWorkflowTabComponent implements OnInit, OnChanges {
   selectedWorkflowKey: string = '';
   selectedStepKey: string = '';
   selectedSectionId: number | null = null;
-  thresholdAmount: string = '';
+  thresholdAmount: string | null = '';
   thresholdError: string = '';
 
   get amountWorkflows(): WorkflowDefinition[] {
@@ -499,7 +501,7 @@ export class CompanyWorkflowTabComponent implements OnInit, OnChanges {
       return;
     }
 
-    const cleanAmount = normalizeDigits(this.thresholdAmount).replace(/[,٬\s]/g, '');
+    const cleanAmount = normalizeDigits(this.thresholdAmount ?? '').replace(/[,٬\s]/g, '');
     const numAmount = Number(cleanAmount);
     if (isNaN(numAmount) || numAmount < 0 || cleanAmount.trim() === '') {
       this.thresholdError = 'مبلغ سقف باید یک عدد معتبر و نامنفی باشد.';

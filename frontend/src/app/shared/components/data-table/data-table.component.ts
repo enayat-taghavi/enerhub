@@ -25,9 +25,9 @@ import { FormsModule, ReactiveFormsModule, FormControl } from '@angular/forms';
 import { Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 
-import { NgPersianDatepickerModule } from 'ng-persian-datepicker';
+import { DateInputComponent } from '../date-input/date-input.component';
 import { TableViewApiService, TableViewState } from '../../../core/api/table-view-api.service';
-import { gregorianToJalali } from '../../../core/utils/date-utils';
+import { gregorianToJalali, toGregorianDay } from '../../../core/utils/date-utils';
 import { OfflinePendingBadgeComponent } from '../offline-pending-badge/offline-pending-badge.component';
 import { SvgIconDirective } from '../../icons/svg-icon.directive';
 import { ActionButtonComponent } from '../action-button/action-button.component';
@@ -147,7 +147,7 @@ export interface ActiveFilterChip {
 @Component({
   selector: 'app-data-table',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, NgPersianDatepickerModule, OfflinePendingBadgeComponent, SvgIconDirective, ActionButtonComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, DateInputComponent, OfflinePendingBadgeComponent, SvgIconDirective, ActionButtonComponent],
   templateUrl: './data-table.component.html',
 })
 export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, OnDestroy, AfterViewInit {
@@ -883,29 +883,21 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
   }
 
   /**
-   * تایپ یا پاک کردن مستقیم ورودی تاریخ، پیش‌نویس همان کران را به‌روز می‌کند تا
-   * رشتهٔ کهنهٔ `customDateStart`/`customDateEnd` جای مقدار تازه را نگیرد.
-   * در حالت `iso` تاریخ معتبر را `dateOnSelect` دیت‌پیکر دوباره مسلح می‌کند.
+   * انتخاب از تقویم، تایپ یا پاک کردن ورودی تاریخ، پیش‌نویس همان کران را به‌روز می‌کند
+   * (مقدار کنترل همیشه شمسی کامل یا خالی است). ستون `shamsi` همان متن شمسی را نگه می‌دارد؛
+   * ستون `iso` پیش‌نویس میلادی `YYYY-MM-DD` می‌سازد.
    */
   private onDateControlChange(bound: 'start' | 'end', value: unknown): void {
     const text = this.filterText(value);
     const col = this.activeFilterDropdown ? this.getColumnByKey(this.activeFilterDropdown) : undefined;
-    if (col?.dateRangeValue === 'shamsi') {
-      if (bound === 'start') {
-        this.customDateStart = text;
-      } else {
-        this.customDateEnd = text;
-      }
-      this.customDateDisplay[bound] = text;
-      return;
-    }
-    if (text && text === this.customDateDisplay[bound]) return;
+    const isShamsi = col?.dateRangeValue === 'shamsi';
+    const draft = isShamsi ? text : (text ? toGregorianDay(text) : '');
     if (bound === 'start') {
-      this.customDateStart = '';
+      this.customDateStart = draft;
     } else {
-      this.customDateEnd = '';
+      this.customDateEnd = draft;
     }
-    this.customDateDisplay[bound] = '';
+    this.customDateDisplay[bound] = isShamsi || draft ? text : '';
   }
 
   private syncRangeDraftsForColumn(col: TableColumnDirective): void {
@@ -982,26 +974,6 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
       } else if (dateCols.length > 0) {
         this.resetDateDrafts();
       }
-    }
-  }
-
-  onCustomDateSelect(bound: 'start' | 'end', col: TableColumnDirective, event: any): void {
-    const isShamsi = col.dateRangeValue === 'shamsi';
-    const shamsi = this.filterText(event?.shamsi);
-    const picked = isShamsi
-      ? (shamsi || this.filterText(event?.gregorian))
-      : this.filterText(event?.gregorian);
-    if (bound === 'start') {
-      this.customDateStart = picked;
-    } else {
-      this.customDateEnd = picked;
-    }
-    const display = isShamsi ? picked : shamsi;
-    this.customDateDisplay[bound] = display;
-    // دیت‌پیکر معمولاً خودش ورودی را پر می‌کند؛ فقط اگر خالی مانده بود هم‌گامش می‌کنیم (بدون رویداد تا حلقه نسازد).
-    const ctrl = bound === 'start' ? this.customDateStartControl : this.customDateEndControl;
-    if (display && !this.filterText(ctrl.value)) {
-      ctrl.setValue(display, { emitEvent: false });
     }
   }
 

@@ -23,7 +23,7 @@ import { NetworkStatusService } from '../../../../core/services/network-status.s
 import { WarehouseSelectorComponent } from '../../../../shared/components/warehouse-selector/warehouse-selector.component';
 import { BarcodeScannerComponent } from '../../../../shared/components/barcode-scanner/barcode-scanner.component';
 import { PersianDatePipe } from '../../../../shared/pipes/persian-date.pipe';
-import { parseSmartDate, formatToStandardShamsi } from '../../../../core/utils/date-utils';
+import { parseSmartDate, formatToStandardShamsi, toGregorianDay } from '../../../../core/utils/date-utils';
 import { BRANDING } from '../../../../core/branding';
 import { saveBlob } from '../../../../core/platform/file-output';
 import {
@@ -46,7 +46,7 @@ import {
   LockedUserItem
 } from '../../../../core/models/audit-log.model';
 
-import { NgPersianDatepickerModule } from 'ng-persian-datepicker';
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
 import { formatDeviceModelName } from '../../../../core/utils/device-detector';
 import { SvgIconDirective } from '../../../../shared/icons/svg-icon.directive';
 import { ActionButtonComponent } from '../../../../shared/components/action-button/action-button.component';
@@ -65,7 +65,7 @@ export interface AuditScopeView {
 @Component({
   selector: 'app-audit',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, WarehouseSelectorComponent, PersianDatePipe, NgPersianDatepickerModule, BarcodeScannerComponent, SvgIconDirective, ActionButtonComponent, ExportDialogComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, WarehouseSelectorComponent, PersianDatePipe, DateInputComponent, BarcodeScannerComponent, SvgIconDirective, ActionButtonComponent, ExportDialogComponent],
   providers: [AuditFacade],
   templateUrl: './audit.html',
   styleUrl: './audit.css'
@@ -671,20 +671,6 @@ export class Audit implements OnInit, OnDestroy {
     this.resetPageAndReload();
   }
 
-  onFromDateSelect(event: any): void {
-    if (event && event.gregorian) {
-      this.fromDate = event.gregorian;
-      this.onFilterChange();
-    }
-  }
-
-  onToDateSelect(event: any): void {
-    if (event && event.gregorian) {
-      this.toDate = event.gregorian;
-      this.onFilterChange();
-    }
-  }
-
   formatDateToShamsiString(date?: Date | string | null): string {
     return formatToStandardShamsi(date);
   }
@@ -696,59 +682,43 @@ export class Audit implements OnInit, OnDestroy {
   }
 
   // ── ماسک هوشمند ورود تاریخ شمسی (تبدیل خودکار 14050531 به 1405/05/31) ──
-  onDateInput(type: 'from' | 'to', event: Event): void {
-    const input = event.target as HTMLInputElement;
-    if (!input) return;
-    let val = input.value || '';
-    
-    // تبدیل ارقام فارسی و عربی به انگلیسی
-    val = val.replace(/[\u06F0-\u06F9]/g, d => String.fromCharCode(d.charCodeAt(0) - 1728))
-             .replace(/[\u0660-\u0669]/g, d => String.fromCharCode(d.charCodeAt(0) - 1584));
-    
-    const digitsOnly = val.replace(/\D/g, '');
+  onFromDateChange(v: string | null): void {
+    this.fromDate = this.shamsiToIso(v);
+    this.onFilterChange();
+  }
 
-    if (digitsOnly.length === 8) {
-      const y = digitsOnly.substring(0, 4);
-      const m = digitsOnly.substring(4, 6);
-      const d = digitsOnly.substring(6, 8);
-      const formatted = `${y}/${m}/${d}`;
-      input.value = formatted;
-      if (type === 'from') {
-        this.fromDateControl.setValue(formatted, { emitEvent: false });
-      } else {
-        this.toDateControl.setValue(formatted, { emitEvent: false });
-      }
+  onToDateChange(v: string | null): void {
+    this.toDate = this.shamsiToIso(v);
+    this.onFilterChange();
+  }
 
-      const gDate = this.parseShamsiStringToDate(formatted);
-      if (gDate) {
-        if (type === 'from') {
-          this.fromDate = gDate.toISOString();
-        } else {
-          this.toDate = gDate.toISOString();
-        }
-        this.onFilterChange();
-      }
-      return;
-    }
+  onExportFromDateChange(v: string | null): void {
+    this.exportFromDate = this.shamsiToIso(v);
+  }
 
-    if (val.length >= 10 && val.includes('/')) {
-      const gDate = this.parseShamsiStringToDate(val);
-      if (gDate) {
-        if (type === 'from') {
-          this.fromDate = gDate.toISOString();
-        } else {
-          this.toDate = gDate.toISOString();
-        }
-        this.onFilterChange();
-      }
-    } else if (val.trim() === '') {
-      if (type === 'from') {
-        this.fromDate = '';
-      } else {
-        this.toDate = '';
-      }
-      this.onFilterChange();
-    }
+  onExportToDateChange(v: string | null): void {
+    this.exportToDate = this.shamsiToIso(v);
+  }
+
+  onPurgeFromDateChange(v: string | null): void {
+    this.purgeFromDate = toGregorianDay(v);
+    this.fetchPurgePreview();
+  }
+
+  onPurgeToDateChange(v: string | null): void {
+    this.purgeToDate = toGregorianDay(v);
+    this.fetchPurgePreview();
+  }
+
+  onPitDateChange(v: string | null): void {
+    this.pitTargetDate = toGregorianDay(v);
+    this.fetchPointInTimePreview();
+  }
+
+  /** shamsi date (from app-date-input) to ISO UTC midnight; empty/invalid gives '' */
+  private shamsiToIso(v: string | null): string {
+    const d = v ? this.parseShamsiStringToDate(v) : null;
+    return d ? d.toISOString() : '';
   }
 
   // ── همگام‌سازی دوطرفه آدرس URL و QueryParams ──
@@ -1409,67 +1379,6 @@ export class Audit implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  onExportFromDateSelect(event: any): void {
-    if (event && event.gregorian) {
-      this.exportFromDate = event.gregorian;
-    }
-  }
-
-  onExportToDateSelect(event: any): void {
-    if (event && event.gregorian) {
-      this.exportToDate = event.gregorian;
-    }
-  }
-
-  onExportDateInput(type: 'from' | 'to', event: Event): void {
-    const input = event.target as HTMLInputElement;
-    if (!input) return;
-    let val = input.value || '';
-    val = val.replace(/[\u06F0-\u06F9]/g, d => String.fromCharCode(d.charCodeAt(0) - 1728))
-             .replace(/[\u0660-\u0669]/g, d => String.fromCharCode(d.charCodeAt(0) - 1584));
-    const digitsOnly = val.replace(/\D/g, '');
-
-    if (digitsOnly.length === 8) {
-      const y = digitsOnly.substring(0, 4);
-      const m = digitsOnly.substring(4, 6);
-      const d = digitsOnly.substring(6, 8);
-      const formatted = `${y}/${m}/${d}`;
-      input.value = formatted;
-      if (type === 'from') {
-        this.exportFromDateControl.setValue(formatted, { emitEvent: false });
-      } else {
-        this.exportToDateControl.setValue(formatted, { emitEvent: false });
-      }
-
-      const gDate = this.parseShamsiStringToDate(formatted);
-      if (gDate) {
-        if (type === 'from') {
-          this.exportFromDate = gDate.toISOString();
-        } else {
-          this.exportToDate = gDate.toISOString();
-        }
-      }
-      return;
-    }
-
-    if (val.length >= 10 && val.includes('/')) {
-      const gDate = this.parseShamsiStringToDate(val);
-      if (gDate) {
-        if (type === 'from') {
-          this.exportFromDate = gDate.toISOString();
-        } else {
-          this.exportToDate = gDate.toISOString();
-        }
-      }
-    } else if (val.trim() === '') {
-      if (type === 'from') {
-        this.exportFromDate = '';
-      } else {
-        this.exportToDate = '';
-      }
-    }
-  }
-
   // ─── User Lockout & Unlock Methods ─────────────────────────────────────────
   loadLockedUsers(): void {
     if (this.activeTab !== 'login') return;
@@ -1885,20 +1794,6 @@ export class Audit implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  onPurgeFromDateSelect(event: any): void {
-    if (event && event.gregorian) {
-      this.purgeFromDate = event.gregorian.split('T')[0];
-      this.fetchPurgePreview();
-    }
-  }
-
-  onPurgeToDateSelect(event: any): void {
-    if (event && event.gregorian) {
-      this.purgeToDate = event.gregorian.split('T')[0];
-      this.fetchPurgePreview();
-    }
-  }
-
   fetchPurgePreview(): void {
     this.isLoadingPurgePreview = true;
     this.cdr.markForCheck();
@@ -1997,81 +1892,6 @@ export class Audit implements OnInit, OnDestroy {
     this.isExecutingPit = false;
     this.updateScrollLock();
     this.cdr.markForCheck();
-  }
-
-  onPitDateSelect(event: any): void {
-    if (event && event.gregorian) {
-      this.pitTargetDate = event.gregorian.split('T')[0];
-      this.fetchPointInTimePreview();
-    }
-  }
-
-  onModalDateInput(modal: 'pit' | 'purgeFrom' | 'purgeTo', event: Event): void {
-    const input = event.target as HTMLInputElement;
-    if (!input) return;
-    let val = input.value || '';
-    val = val.replace(/[\u06F0-\u06F9]/g, d => String.fromCharCode(d.charCodeAt(0) - 1728))
-             .replace(/[\u0660-\u0669]/g, d => String.fromCharCode(d.charCodeAt(0) - 1584));
-    const digitsOnly = val.replace(/\D/g, '');
-
-    if (digitsOnly.length === 8) {
-      const y = digitsOnly.substring(0, 4);
-      const m = digitsOnly.substring(4, 6);
-      const d = digitsOnly.substring(6, 8);
-      const formatted = `${y}/${m}/${d}`;
-      input.value = formatted;
-      if (modal === 'pit') {
-        this.pitTargetDateControl.setValue(formatted, { emitEvent: false });
-      } else if (modal === 'purgeFrom') {
-        this.purgeFromDateControl.setValue(formatted, { emitEvent: false });
-      } else {
-        this.purgeToDateControl.setValue(formatted, { emitEvent: false });
-      }
-
-      const gDate = this.parseShamsiStringToDate(formatted);
-      if (gDate) {
-        const iso = gDate.toISOString().split('T')[0];
-        if (modal === 'pit') {
-          this.pitTargetDate = iso;
-          this.fetchPointInTimePreview();
-        } else if (modal === 'purgeFrom') {
-          this.purgeFromDate = iso;
-          this.fetchPurgePreview();
-        } else {
-          this.purgeToDate = iso;
-          this.fetchPurgePreview();
-        }
-      }
-      return;
-    }
-
-    if (val.length >= 10 && val.includes('/')) {
-      const gDate = this.parseShamsiStringToDate(val);
-      if (gDate) {
-        const iso = gDate.toISOString().split('T')[0];
-        if (modal === 'pit') {
-          this.pitTargetDate = iso;
-          this.fetchPointInTimePreview();
-        } else if (modal === 'purgeFrom') {
-          this.purgeFromDate = iso;
-          this.fetchPurgePreview();
-        } else {
-          this.purgeToDate = iso;
-          this.fetchPurgePreview();
-        }
-      }
-    } else if (val.trim() === '') {
-      if (modal === 'pit') {
-        this.pitTargetDate = '';
-        this.fetchPointInTimePreview();
-      } else if (modal === 'purgeFrom') {
-        this.purgeFromDate = '';
-        this.fetchPurgePreview();
-      } else {
-        this.purgeToDate = '';
-        this.fetchPurgePreview();
-      }
-    }
   }
 
   private buildPitIsoDateTime(): string | null {

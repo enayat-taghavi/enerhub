@@ -245,3 +245,32 @@ export function formatToStandardShamsi(val: Date | string | null | undefined, in
   }
   return datePart;
 }
+
+/** تاریخ روز از هر ورودی: Date، شمسی یا میلادی با `/` یا `-`، ۸ رقم بی‌جداکننده، ارقام فارسی/عربی، ISO */
+function parseDay(val: Date | string | null | undefined): Date | null {
+  if (val === null || val === undefined) return null;
+  if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
+  let s = normalizeDigits(String(val));
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/.test(s)) {
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  const iso = /^(\d{4}-\d{2}-\d{2})[T\s]/.exec(s);
+  if (iso) s = iso[1];
+  return parseSmartDate(s, { strict: false });
+}
+
+const pad2 = (n: number) => (n < 10 ? '0' + n : String(n));
+
+/** هر ورودی تاریخ → `YYYY/MM/DD` شمسی با رقم لاتین؛ خالی یا نامعتبر: '' */
+export function toShamsiDay(val: Date | string | null | undefined): string {
+  const d = parseDay(val);
+  return d ? formatToStandardShamsi(d) : '';
+}
+
+/** هر ورودی تاریخ → `YYYY-MM-DD` میلادی؛ خالی یا نامعتبر: '' */
+export function toGregorianDay(val: Date | string | null | undefined): string {
+  const d = parseDay(val);
+  return d ? `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}` : '';
+}

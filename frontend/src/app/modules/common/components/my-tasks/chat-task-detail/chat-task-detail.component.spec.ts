@@ -138,7 +138,7 @@ describe('ChatTaskDetailComponent', () => {
 
   it('set_due rejects a past time', async () => {
     const c = await setup(task({ is_creator: true }));
-    c.onDateSelect({ shamsi: '1400/01/01', gregorian: '2021-03-21' });
+    c.dateCtrl.setValue('2021-03-21');
     c.dueTime.set('10:00');
     await c.saveDue();
     expect(act).not.toHaveBeenCalled();

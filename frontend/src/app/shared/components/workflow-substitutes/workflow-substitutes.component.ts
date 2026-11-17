@@ -10,7 +10,7 @@ import {
 import { SearchSelectComponent, SearchSelectOption } from '../search-select/search-select.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormControl } from '@angular/forms';
-import { NgPersianDatepickerModule } from 'ng-persian-datepicker';
+import { DateInputComponent } from '../date-input/date-input.component';
 import { WorkflowApiService } from '../../../core/api/workflow-api.service';
 import { ActiveCompanyService } from '../../../core/services/active-company.service';
 import {
@@ -21,19 +21,11 @@ import { ConfirmDialogService } from '../confirm-dialog/confirm-dialog.component
 import { ToastService } from '../toast/toast.component';
 import { SvgIconDirective } from '../../icons/svg-icon.directive';
 import { ActionButtonComponent } from '../action-button/action-button.component';
-import { normalizeDigits, jalaliToGregorian } from '../../../core/utils/date-utils';
+import { toGregorianDay } from '../../../core/utils/date-utils';
 
+/** تاریخ شمسی (هر قالب پشتیبانی‌شده) → `YYYY-MM-DD` میلادی؛ نادرست: null */
 export function parseShamsiToGregorianIso(val: string | null | undefined): string | null {
-  if (!val) return null;
-  const clean = normalizeDigits(val).trim();
-  const parts = clean.split(/[/.-]/).map((p) => Number(p));
-  if (parts.length >= 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
-    const { gy, gm, gd } = jalaliToGregorian(parts[0], parts[1], parts[2]);
-    const mm = String(gm).padStart(2, '0');
-    const dd = String(gd).padStart(2, '0');
-    return `${gy}-${mm}-${dd}`;
-  }
-  return null;
+  return toGregorianDay(val ?? null) || null;
 }
 
 @Component({
@@ -43,7 +35,7 @@ export function parseShamsiToGregorianIso(val: string | null | undefined): strin
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
-    NgPersianDatepickerModule,
+    DateInputComponent,
     SvgIconDirective,
     ActionButtonComponent,
     SearchSelectComponent
@@ -71,8 +63,6 @@ export class WorkflowSubstitutesComponent implements OnInit, OnChanges {
   companyId: number | null = null;
   startControl = new FormControl('');
   endControl = new FormControl('');
-  isStartDatePickerOpen = false;
-  isEndDatePickerOpen = false;
   isCreating = false;
 
   fieldErrors: { substitute?: string; dates?: string } = {};
@@ -158,14 +148,6 @@ export class WorkflowSubstitutesComponent implements OnInit, OnChanges {
         this.cdr?.markForCheck();
       }
     });
-  }
-
-  onStartDateSelect(date: any): void {
-    this.isStartDatePickerOpen = false;
-  }
-
-  onEndDateSelect(date: any): void {
-    this.isEndDatePickerOpen = false;
   }
 
   validate(): boolean {

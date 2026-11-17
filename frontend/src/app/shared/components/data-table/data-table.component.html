@@ -524,13 +524,9 @@
                                 <div class="text-[10px] font-bold text-slate-500 mb-1">یا بازه دلخواه:</div>
                               }
                               <div class="text-[10px] font-bold text-slate-600 mb-1">از تاریخ:</div>
-                              <ng-persian-datepicker [dateInitValue]="false" (dateOnSelect)="onCustomDateSelect('start', col, $event)" class="w-full relative block">
-                                <input type="text" [formControl]="customDateStartControl" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-indigo-400 outline-none mb-1 shadow-sm" placeholder="انتخاب تاریخ">
-                              </ng-persian-datepicker>
+                              <app-date-input class="mb-1" [formControl]="customDateStartControl" [compact]="true" placeholder="انتخاب تاریخ" ariaLabel="از تاریخ" />
                               <div class="text-[10px] font-bold text-slate-600 mb-1">تا تاریخ:</div>
-                              <ng-persian-datepicker [dateInitValue]="false" (dateOnSelect)="onCustomDateSelect('end', col, $event)" class="w-full relative block">
-                                <input type="text" [formControl]="customDateEndControl" class="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-indigo-400 outline-none mb-2 shadow-sm" placeholder="انتخاب تاریخ">
-                              </ng-persian-datepicker>
+                              <app-date-input class="mb-2" [formControl]="customDateEndControl" [compact]="true" placeholder="انتخاب تاریخ" ariaLabel="تا تاریخ" />
                               <div class="flex items-center gap-1.5 pt-1">
                                 <button (click)="applyCustomDateRange(col.key)" class="flex-1 bg-indigo-600 text-white text-xs font-bold py-1.5 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm">اعمال</button>
                                 <button (click)="clearCustomDateRange(col.key)" class="flex-1 bg-slate-100 text-rose-600 text-xs font-bold py-1.5 rounded-lg hover:bg-rose-50 transition-colors">پاک کردن</button>

@@ -1,7 +1,7 @@
 import { AfterViewInit, Component, ElementRef, HostListener, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormControl } from '@angular/forms';
-import { NgPersianDatepickerModule } from 'ng-persian-datepicker';
+import { DateInputComponent } from '../../../../../shared/components/date-input/date-input.component';
 import { firstValueFrom } from 'rxjs';
 import { ChatMessage, chatOnlineOnlyText } from '../../../../../core/services/communication.service';
 import { ChatTask, ChatTaskPriority, ChatTasksService, chatTaskErrorText } from '../../../../../core/services/chat-tasks.service';
@@ -54,7 +54,7 @@ export function chatTaskDefaultTitle(text: string | null | undefined): string {
 @Component({
   selector: 'app-chat-task-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, NgPersianDatepickerModule, SvgIconDirective, LoadingSkeletonComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, DateInputComponent, SvgIconDirective, LoadingSkeletonComponent],
   template: `
   <div data-back-closes data-testid="chat-task-form"
        class="absolute inset-0 z-[80] bg-surface-canvas/80 flex items-center justify-center p-4">
@@ -113,12 +113,7 @@ export function chatTaskDefaultTitle(text: string | null | undefined): string {
       </div>
 
       <div class="flex items-start gap-2">
-        <ng-persian-datepicker [(uiIsVisible)]="datePickerOpen" [dateInitValue]="false"
-                               (dateOnSelect)="onDateSelect($event)" class="datepicker-inline flex-1 block relative cursor-pointer">
-          <input type="text" [formControl]="dateCtrl" (click)="datePickerOpen = true" readonly
-                 placeholder="مهلت (اختیاری)" aria-label="تاریخ مهلت" data-testid="chat-task-due-date"
-                 class="w-full min-h-[40px] px-3 rounded-xl border border-line bg-surface text-xs font-bold text-fg cursor-pointer" />
-        </ng-persian-datepicker>
+        <app-date-input [formControl]="dateCtrl" valueType="gregorian" [inline]="true" ariaLabel="تاریخ مهلت" data-testid="chat-task-due-date" class="flex-1"></app-date-input>
         <input type="time" [ngModel]="dueTime()" (ngModelChange)="dueTime.set($event)" aria-label="ساعت مهلت"
                data-testid="chat-task-due-time" dir="ltr"
                class="min-h-[40px] px-2 rounded-xl border border-line bg-surface text-xs font-bold text-fg" />
@@ -170,8 +165,6 @@ export class ChatTaskFormComponent implements OnInit, AfterViewInit {
   readonly busy = signal(false);
   readonly serverError = signal('');
   readonly dateCtrl = new FormControl('');
-  datePickerOpen = false;
-  private dueGregorian: string | null = null;
 
   readonly visiblePeople = computed(() => {
     const q = this.search().trim();
@@ -233,14 +226,7 @@ export class ChatTaskFormComponent implements OnInit, AfterViewInit {
     this.selected.set(next);
   }
 
-  onDateSelect(event: any): void {
-    const shamsi = typeof event === 'string' ? event : (event?.shamsi || '');
-    this.dueGregorian = typeof event === 'string' ? null : (event?.gregorian || null);
-    this.dateCtrl.setValue(shamsi, { emitEvent: false });
-  }
-
   close(): void {
-    this.datePickerOpen = false;
     this.closed.emit();
   }
 
@@ -254,7 +240,7 @@ export class ChatTaskFormComponent implements OnInit, AfterViewInit {
     }
     let dueAt: Date | null = null;
     if (this.dateCtrl.value) {
-      dueAt = pickedDateTime(this.dueGregorian, this.dueTime());
+      dueAt = pickedDateTime(this.dateCtrl.value, this.dueTime());
       if (!dueAt) {
         this.serverError.set('تاریخ و ساعت مهلت را درست وارد کنید');
         return;

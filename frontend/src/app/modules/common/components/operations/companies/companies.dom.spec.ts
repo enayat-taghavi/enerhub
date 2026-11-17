@@ -861,20 +861,6 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
     });
   });
 
-  describe('۹. انتخابگر تقویم شمسی جلالی (Jalali Shamsi Datepicker Integration)', () => {
-    it('متد onRegDateSelect باید تاریخ ثبت شرکت را با تاریخ جلالی به‌روز کند', () => {
-      component.openCreateModal();
-      component.onRegDateSelect('1402/05/18');
-      expect(component.companyModal.data.registration_date).toBe('1402/05/18');
-    });
-
-    it('متد onBoardExpiryDateSelect باید تاریخ اتمام دوره هیئت‌مدیره را تنظیم کند', () => {
-      component.openCreateModal();
-      component.onBoardExpiryDateSelect('1405/08/30');
-      expect(component.companyModal.data.board_term_expiry).toBe('1405/08/30');
-    });
-  });
-
   describe('۱۰. پیش‌نمایش درجا (In-Place Lightbox Preview) و فیلتر اسناد', () => {
     // پیش‌نمایش سند مادر (اساسنامه) در لایت‌باکس مشترک
     const openCoreDoc = (doc: any) => {
@@ -981,37 +967,22 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
       component.companyModal.data.ceo_name = 'دکتر مهندس پاینده';
       component.companyModal.data.phone = '02188776655';
 
-      // ۳. تست دکمه تقویم تاریخ ثبت شرکت (جلالی)
-      const dateButtons = el.querySelectorAll('button[title="انتخاب از تقویم شمسی"]');
-      expect(dateButtons.length).toBeGreaterThanOrEqual(1);
-
-      const regDateBtn = dateButtons[0] as HTMLButtonElement;
-      regDateBtn.click();
+      // ۳. تایپ مستقیم در ورودی تاریخ ثبت شرکت (جلالی)
+      const regInput = el.querySelector('#company_registration_date') as HTMLInputElement;
+      expect(regInput).not.toBeNull();
+      regInput.value = '1403/04/10';
+      regInput.dispatchEvent(new Event('input'));
       fixture.detectChanges();
-      expect(component.isRegDatePickerOpen).toBe(true);
-
-      // انتخاب تاریخ شمسی
-      component.onRegDateSelect('1403/04/10');
-      fixture.detectChanges();
-      expect(component.isRegDatePickerOpen).toBe(false);
       expect(component.companyModal.data.registration_date).toBe('1403/04/10');
-      expect(component.regDateControl.value).toBe('1403/04/10');
-
-      // تایپ مستقیم در کنترل تاریخ ثبت شرکت
-      component.regDateControl.setValue('1405/12/25');
+      regInput.value = '1405/12/25';
+      regInput.dispatchEvent(new Event('input'));
       fixture.detectChanges();
       expect(component.companyModal.data.registration_date).toBe('1405/12/25');
 
-      // ۴. تست انتخابگر تاریخ پایان تصدی هیئت‌مدیره
+      // 4. board term expiry (model only, no picker in the template)
       component.setModalTab('governance');
       fixture.detectChanges();
-
-      component.isBoardDatePickerOpen = true;
-      fixture.detectChanges();
-      component.onBoardExpiryDateSelect('1405/04/10');
-      fixture.detectChanges();
-      expect(component.isBoardDatePickerOpen).toBe(false);
-      expect(component.companyModal.data.board_term_expiry).toBe('1405/04/10');
+      component.companyModal.data.board_term_expiry = '1405/04/10';
 
       // ۵. کلیک روی دکمه «ثبت شرکت» در استودیو
       const submitBtn = Array.from(el.querySelectorAll('button')).find(b => b.textContent?.includes('ثبت شرکت')) as HTMLButtonElement;
@@ -1389,7 +1360,7 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
       expect(el.querySelector('#co-studio-tab-identity')?.getAttribute('aria-controls')).toBe('co-studio-panel-identity');
     });
 
-    it('A20: سرمایهٔ ثبتی با جداکنندهٔ فارسی نمایش داده و عدد در مدل ذخیره می‌شود؛ ورودی غیرعددی مدل را خراب نمی‌کند', () => {
+    it('A20: سرمایهٔ ثبتی با جداکنندهٔ هزارگان نمایش داده و عدد در مدل ذخیره می‌شود؛ ورودی غیرعددی مدل را خراب نمی‌کند', () => {
       component.openCreateModal();
       component.setModalTab('identity');
       fixture.detectChanges();
@@ -1397,7 +1368,7 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
       input.value = '۱۲۳۴۵۶7';
       input.dispatchEvent(new Event('input'));
       expect(component.companyModal.data.registered_capital).toBe(1234567);
-      expect(input.value).toBe(new Intl.NumberFormat('fa-IR').format(1234567));
+      expect(input.value).toBe('1,234,567');
       input.value = input.value + 'abc';
       input.dispatchEvent(new Event('input'));
       expect(component.companyModal.data.registered_capital).toBe(1234567);
@@ -1473,7 +1444,7 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
       input.setSelectionRange(2, 2);
       input.dispatchEvent(new Event('input'));
       // «۱٬۲۳۴»: پس از دو رقم نخست، نشانگر پس از «۲» (جایگاه ۳) می‌ماند
-      expect(input.value).toBe(new Intl.NumberFormat('fa-IR').format(1234));
+      expect(input.value).toBe('1,234');
       expect(input.selectionStart).toBe(3);
     });
 

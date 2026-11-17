@@ -5,8 +5,8 @@ import {
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, HostListener, Type, ViewChild } from '@angular/core';
 import { CommonModule, NgOptimizedImage } from '@angular/common';
 import { Router, ActivatedRoute, NavigationEnd } from '@angular/router';
-import { FormsModule, ReactiveFormsModule, FormControl } from '@angular/forms';
-import { NgPersianDatepickerModule } from 'ng-persian-datepicker';
+import { FormsModule } from '@angular/forms';
+import { DateInputComponent } from '../../../../../shared/components/date-input/date-input.component';
 import { forkJoin, Observable, of, Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged, filter, map, takeUntil } from 'rxjs/operators';
 import { CompanyApiService } from '../../../../../core/api/company-api.service';
@@ -14,6 +14,7 @@ import { ActiveCompanyService } from '../../../../../core/services/active-compan
 import { AccountsHttpService, User } from '../../../../../core/http/accounts-http.service';
 import { resolveServerUrl } from '../../../../../core/platform/server-origin';
 import { saveBlob, saveUrl } from '../../../../../core/platform/file-output';
+import { AmountInputComponent } from '../../../../../shared/components/amount-input/amount-input.component';
 import { ToastService } from '../../../../../shared/components/toast/toast.component';
 import { WebSocketService } from '../../../../../core/http/websocket.service';
 import { OfflineSyncService } from '../../../../../core/services/offline-sync.service';
@@ -58,7 +59,7 @@ import { ExportColumnDef, ExportRequestPayload } from '../../../../../shared/com
 @Component({
   selector: 'app-companies-management',
   standalone: true,
-  imports: [CommonModule, NgOptimizedImage, FormsModule, ReactiveFormsModule, NgPersianDatepickerModule, SvgIconDirective, ActionButtonComponent, TabBarComponent, ServerUrlPipe, PersianDatePipe, LoadingSkeletonComponent, OfflinePendingBadgeComponent, DocumentPreviewComponent, CommandCenterComponent, SmartDeleteModalComponent, ExcelImportModal, CompanyProjectsTabComponent, CompanyWorkflowTabComponent, CompanyChatScopeCardComponent, CompanySettingsTabComponent, CompanyNumberingTabComponent, ExportDialogComponent],
+  imports: [CommonModule, NgOptimizedImage, FormsModule, DateInputComponent, SvgIconDirective, ActionButtonComponent, TabBarComponent, ServerUrlPipe, PersianDatePipe, LoadingSkeletonComponent, OfflinePendingBadgeComponent, DocumentPreviewComponent, CommandCenterComponent, AmountInputComponent, SmartDeleteModalComponent, ExcelImportModal, CompanyProjectsTabComponent, CompanyWorkflowTabComponent, CompanyChatScopeCardComponent, CompanySettingsTabComponent, CompanyNumberingTabComponent, ExportDialogComponent],
   providers: [CompanyStudioContextService],
   templateUrl: './companies.html',
   styleUrls: ['./companies.css']
@@ -140,13 +141,6 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
   // تب فعال در استودیوی مودال به ترتیب استاندارد حقوقی و مالی
   // شناسهٔ تب هسته یا تب مشارکتی ماژول‌ها (studioTabs)
   activeModalTab: string = 'identity';
-
-  // مدیریت باز/بسته بودن پاپ‌اورهای تقویم جلالی
-  isRegDatePickerOpen = false;
-  isBoardDatePickerOpen = false;
-
-  // کنترل‌های فرم تقویم شمسی جلالی (Reactive FormControls برای عملکرد بی‌نقص ng-persian-datepicker)
-  regDateControl = new FormControl('');
 
   // مدیریت دسترسی‌های استودیو (تب ششم)
   studioAccesses: UserCompanyAccess[] = [];
@@ -257,7 +251,6 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     if (navState?.pendingLogo instanceof File) {
       this.pendingLogoFromNavigation = navState.pendingLogo;
     }
-    this.setupDateControls();
     this.setupSearch();
     // مسیر نخست خوانده می‌شود تا در حالت استودیو فهرست شرکت‌ها بی‌دلیل دریافت نشود
     this.setupRouteNavigation();
@@ -405,12 +398,6 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
           this.cdr.markForCheck();
         }
       }
-    });
-  }
-
-  private setupDateControls(): void {
-    this.regDateControl.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((val) => {
-      this.companyModal.data.registration_date = val || '';
     });
   }
 
@@ -912,22 +899,6 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     this.openEditModal(company, 'access');
   }
 
-  // انتخاب تاریخ‌های تقویم شمسی جلالی
-  onRegDateSelect(event: any): void {
-    const val = typeof event === 'string' ? event : (event?.shamsi || event?.gregorian || '');
-    this.companyModal.data.registration_date = val;
-    this.regDateControl.setValue(val, { emitEvent: false });
-    this.isRegDatePickerOpen = false;
-    this.cdr.markForCheck();
-  }
-
-  onBoardExpiryDateSelect(event: any): void {
-    const val = typeof event === 'string' ? event : (event?.shamsi || event?.gregorian || '');
-    this.companyModal.data.board_term_expiry = val;
-    this.isBoardDatePickerOpen = false;
-    this.cdr.markForCheck();
-  }
-
   private setupRouteNavigation(): void {
     if (!this.route || !this.router) return;
 
@@ -1052,7 +1023,6 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     this.isLogoCleared = false;
     this.activeModalTab = 'identity';
     this.studioAccesses = [];
-    this.regDateControl.setValue('', { emitEvent: false });
     this.companyModal = {
       isOpen: true,
       isEdit: false,
@@ -1117,7 +1087,6 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
       this.companyModal = { ...this.companyModal, isEdit: true, errors: {} };
     } else {
       this.companyModal = { ...this.companyModal, isEdit: true, data: serverData, errors: {} };
-      this.regDateControl.setValue(company.registration_date || '', { emitEvent: false });
       this.takeStudioSnapshot();
     }
     if (!this.selectedLogoFile) {
@@ -1141,7 +1110,6 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     this.isQueuedCreate = false;
     this.isQueuedSave = false;
     this.tabLoadError = {};
-    this.regDateControl.setValue(company.registration_date || '', { emitEvent: false });
 
     this.companyModal = {
       isOpen: true,
@@ -1214,8 +1182,6 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     this.studioSelectedUserId = null;
     this.userSearchQuery = '';
     this.isUserListOpen = false;
-    this.isRegDatePickerOpen = false;
-    this.isBoardDatePickerOpen = false;
     this.cdr.markForCheck();
   }
 
@@ -1678,31 +1644,6 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     if (!this.companyModal.isEdit) return 'ثبت شرکت جدید';
     if (this.studioLoading) return 'در حال بارگذاری شرکت…';
     return this.companyModal.data.name || 'شرکت';
-  }
-
-  /** مبلغ و شمار سهام: نمایش با جداکنندهٔ فارسی، مقدار عددی در مدل (A20) */
-  formatAmount(value: number | null | undefined): string {
-    return value === null || value === undefined ? '' : CompaniesManagementComponent.FA_NUMBER.format(value);
-  }
-
-  onAmountInput(field: 'registered_capital' | 'shares_count' | 'share_nominal_value', event: Event): void {
-    const el = event.target as HTMLInputElement;
-    const caret = el.selectionStart ?? el.value.length;
-    const digitsBeforeCaret = normalizeDigits(el.value.slice(0, caret)).replace(/[^0-9]/g, '').length;
-    const digits = normalizeDigits(el.value || '').replace(/[^0-9]/g, '');
-    const value = digits ? Number(digits) : null;
-    // عدد بزرگ‌تر از دقت ممیز شناور پذیرفته نمی‌شود و مقدار پیشین می‌ماند
-    if (value === null || Number.isSafeInteger(value)) {
-      this.companyModal.data[field] = value;
-    }
-    const formatted = this.formatAmount(this.companyModal.data[field]);
-    el.value = formatted;
-    // نشانگر پس از همان شمار رقم بماند تا ویرایش وسط عدد آن را به انتها نبرد
-    let pos = 0;
-    for (let seen = 0; pos < formatted.length && seen < digitsBeforeCaret; pos++) {
-      if (/[0-9\u06F0-\u06F9]/.test(formatted[pos])) seen++;
-    }
-    if (document.activeElement === el) el.setSelectionRange(pos, pos);
   }
 
   userDisplayName(u: User): string {

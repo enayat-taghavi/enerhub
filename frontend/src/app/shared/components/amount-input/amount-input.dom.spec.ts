@@ -113,6 +113,94 @@ describe('AmountInputComponent DOM Spec', () => {
     expect(selectSpy).toHaveBeenCalled();
   });
 
+  function type(value: string): HTMLInputElement {
+    const inputEl = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    inputEl.value = value;
+    inputEl.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    return inputEl;
+  }
+
+  it('opens numeric keyboard and drops letters', () => {
+    const onChange = vi.fn();
+    component.registerOnChange(onChange);
+    const inputEl = type('12a3b');
+    expect(inputEl.getAttribute('inputmode')).toBe('numeric');
+    expect(onChange).toHaveBeenLastCalledWith('123');
+    expect(inputEl.value).toBe('123');
+  });
+
+  it('integer mode ignores decimal point', () => {
+    const onChange = vi.fn();
+    component.registerOnChange(onChange);
+    type('12.5');
+    expect(onChange).toHaveBeenLastCalledWith('125');
+  });
+
+  it('valueType number emits numbers and null', () => {
+    fixture.componentRef.setInput('valueType', 'number');
+    fixture.detectChanges();
+    const onChange = vi.fn();
+    component.registerOnChange(onChange);
+    type('۲۵۰۰۰۰');
+    expect(onChange).toHaveBeenLastCalledWith(250000);
+    type('');
+    expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('valueType number keeps the previous value beyond safe integer', () => {
+    fixture.componentRef.setInput('valueType', 'number');
+    fixture.detectChanges();
+    const onChange = vi.fn();
+    component.registerOnChange(onChange);
+    type('9007199254740991');
+    expect(onChange).toHaveBeenLastCalledWith(9007199254740991);
+    const inputEl = type('90071992547409919');
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(inputEl.value).toBe('9,007,199,254,740,991');
+  });
+
+  it('fractionDigits allows one decimal mark, limited digits', () => {
+    fixture.componentRef.setInput('fractionDigits', 2);
+    fixture.detectChanges();
+    const onChange = vi.fn();
+    component.registerOnChange(onChange);
+    const inputEl = type('1234٫567.8');
+    expect(inputEl.getAttribute('inputmode')).toBe('decimal');
+    expect(inputEl.value).toBe('1,234.56');
+    expect(onChange).toHaveBeenLastCalledWith('1234.56');
+    type('12.');
+    expect(onChange).toHaveBeenLastCalledWith('12');
+    type('.5');
+    expect(onChange).toHaveBeenLastCalledWith('0.5');
+  });
+
+  it('fractionDigits writeValue keeps decimals and strips commas', () => {
+    fixture.componentRef.setInput('fractionDigits', 2);
+    fixture.detectChanges();
+    component.writeValue('1,234.50');
+    fixture.detectChanges();
+    const inputEl = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    expect(inputEl.value).toBe('1,234.50');
+  });
+
+  it('server decimal string shows integer rial', () => {
+    component.writeValue('3500000.00');
+    fixture.detectChanges();
+    const inputEl = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    expect(inputEl.value).toBe('3,500,000');
+  });
+
+  it('compact centered cell', () => {
+    fixture.componentRef.setInput('compact', true);
+    fixture.componentRef.setInput('align', 'center');
+    fixture.detectChanges();
+    const inputEl = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    expect(inputEl.classList).toContain('text-center');
+    expect(inputEl.classList).toContain('text-xs');
+    expect(inputEl.classList).not.toContain('text-end');
+  });
+
   it('showWords defaults to false and wordsText is empty', () => {
     component.writeValue(12500000);
     fixture.detectChanges();

@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, inject, input, signal, computed, effect, ViewChild, ElementRef, AfterViewChecked, HostListener, Injector, afterNextRender, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormControl } from '@angular/forms';
-import { NgPersianDatepickerModule } from 'ng-persian-datepicker';
+import { DateInputComponent } from '../../../../../shared/components/date-input/date-input.component';
 import { Router, ActivatedRoute, NavigationEnd } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { Subscription, firstValueFrom } from 'rxjs';
@@ -126,7 +126,7 @@ export function formatLastSeen(isOnline: boolean, lastSeenIso?: string | null, n
 @Component({
   selector: 'app-chat-drawer',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, NgPersianDatepickerModule, SvgIconDirective, ActionButtonComponent, DocumentPreviewComponent, ChatEmojiPickerComponent, ChatMessageMenuComponent, ChatForwardModalComponent, ChatPinnedBarComponent, ChatTaskFormComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, DateInputComponent, SvgIconDirective, ActionButtonComponent, DocumentPreviewComponent, ChatEmojiPickerComponent, ChatMessageMenuComponent, ChatForwardModalComponent, ChatPinnedBarComponent, ChatTaskFormComponent],
   templateUrl: './chat-drawer.component.html',
   styleUrls: ['./chat-drawer.component.css']
 })
@@ -2949,8 +2949,6 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
   public reminderNote = signal<string>('');
   public reminderTime = signal<string>('09:00');
   public reminderDateCtrl = new FormControl('');
-  public reminderDatePickerOpen = false;
-  private reminderGregorian: string | null = null;
 
   public remindersOpen = signal<boolean>(false);
   public remindersLoading = signal<boolean>(false);
@@ -2976,25 +2974,16 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.reminderNote.set('');
     this.reminderTime.set('09:00');
     this.reminderDateCtrl.setValue('');
-    this.reminderDatePickerOpen = false;
-    this.reminderGregorian = null;
   }
 
   public closeReminderDialog(): void {
     this.reminderTarget.set(null);
     this.reminderSnoozeTarget.set(null);
-    this.reminderDatePickerOpen = false;
-  }
-
-  public onReminderDateSelect(event: any): void {
-    const shamsi = typeof event === 'string' ? event : (event?.shamsi || '');
-    this.reminderGregorian = typeof event === 'string' ? null : (event?.gregorian || null);
-    this.reminderDateCtrl.setValue(shamsi, { emitEvent: false });
   }
 
   /** تاریخ میلادی انتخاب‌شده در تقویم + ساعت وارد‌شده؛ نامعتبر ⇒ null */
   private customReminderDate(): Date | null {
-    return pickedDateTime(this.reminderGregorian, this.reminderTime());
+    return pickedDateTime(this.reminderDateCtrl.value, this.reminderTime());
   }
 
   public confirmCustomReminder(): void {

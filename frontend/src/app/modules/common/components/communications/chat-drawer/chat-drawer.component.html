@@ -1403,12 +1403,7 @@
       </div>
       <div *ngIf="reminderCustom()" data-testid="reminder-custom" class="mt-3 space-y-2">
         <div class="flex items-start gap-2">
-          <ng-persian-datepicker [(uiIsVisible)]="reminderDatePickerOpen" [dateInitValue]="false"
-                                 (dateOnSelect)="onReminderDateSelect($event)" class="datepicker-inline flex-1 block relative cursor-pointer">
-            <input type="text" [formControl]="reminderDateCtrl" (click)="reminderDatePickerOpen = true" readonly
-                   placeholder="تاریخ" aria-label="تاریخ یادآوری"
-                   class="w-full min-h-[40px] px-3 rounded-xl border border-line bg-surface text-xs font-bold text-fg cursor-pointer" />
-          </ng-persian-datepicker>
+          <app-date-input [formControl]="reminderDateCtrl" valueType="gregorian" [inline]="true" ariaLabel="تاریخ یادآوری" class="flex-1"></app-date-input>
           <input type="time" [ngModel]="reminderTime()" (ngModelChange)="reminderTime.set($event)" aria-label="ساعت یادآوری"
                  data-testid="reminder-time" dir="ltr"
                  class="min-h-[40px] px-2 rounded-xl border border-line bg-surface text-xs font-bold text-fg" />

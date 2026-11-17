@@ -95,40 +95,19 @@
         </div>
       </div>
 
-      <!-- بازهٔ زمانی با ng-persian-datepicker -->
+      <!-- بازهٔ زمانی -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <!-- تاریخ شروع -->
         <div>
           <label for="wfsub-start-date" class="block text-[11px] font-bold text-slate-700 mb-1">
             تاریخ شروع (شمسی) *
           </label>
-          <div class="flex items-center border border-slate-200 rounded-xl ps-2.5 pe-0.5 py-0.5 bg-white focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500 transition-all relative">
-            <ng-persian-datepicker
-              [(uiIsVisible)]="isStartDatePickerOpen"
-              [dateInitValue]="false"
-              (dateOnSelect)="onStartDateSelect($event)"
-              class="w-full block relative cursor-pointer"
-            >
-              <input
-                type="text"
-                id="wfsub-start-date"
-                [formControl]="startControl"
-                (click)="isStartDatePickerOpen = true"
-                placeholder="۱۴۰۵/۰۱/۰۱"
-                aria-label="تاریخ شروع جانشینی"
-                class="w-full text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer"
-              />
-            </ng-persian-datepicker>
-            <button
-              type="button"
-              (click)="isStartDatePickerOpen = !isStartDatePickerOpen; $event.stopPropagation()"
-              title="انتخاب تقویم شمسی"
-              aria-label="انتخاب تاریخ شروع"
-              class="w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-500 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="calendar"></svg>
-            </button>
-          </div>
+          <app-date-input
+            inputId="wfsub-start-date"
+            ariaLabel="تاریخ شروع جانشینی"
+            placeholder="۱۴۰۵/۰۱/۰۱"
+            [formControl]="startControl">
+          </app-date-input>
         </div>
 
         <!-- تاریخ پایان (سمت چپ ستون در RTL) -->
@@ -136,33 +115,13 @@
           <label for="wfsub-end-date" class="block text-[11px] font-bold text-slate-700 mb-1">
             تاریخ پایان (شمسی) *
           </label>
-          <div class="flex items-center border border-slate-200 rounded-xl ps-2.5 pe-0.5 py-0.5 bg-white focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500 transition-all relative">
-            <ng-persian-datepicker
-              [(uiIsVisible)]="isEndDatePickerOpen"
-              [dateInitValue]="false"
-              (dateOnSelect)="onEndDateSelect($event)"
-              class="w-full block relative cursor-pointer datepicker-left to-datepicker"
-            >
-              <input
-                type="text"
-                id="wfsub-end-date"
-                [formControl]="endControl"
-                (click)="isEndDatePickerOpen = true"
-                placeholder="۱۴۰۵/۰۱/۱۵"
-                aria-label="تاریخ پایان جانشینی"
-                class="w-full text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer"
-              />
-            </ng-persian-datepicker>
-            <button
-              type="button"
-              (click)="isEndDatePickerOpen = !isEndDatePickerOpen; $event.stopPropagation()"
-              title="انتخاب تقویم شمسی"
-              aria-label="انتخاب تاریخ پایان"
-              class="w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-500 hover:text-indigo-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="calendar"></svg>
-            </button>
-          </div>
+          <app-date-input
+            inputId="wfsub-end-date"
+            ariaLabel="تاریخ پایان جانشینی"
+            placeholder="۱۴۰۵/۰۱/۱۵"
+            popupAlign="end"
+            [formControl]="endControl">
+          </app-date-input>
         </div>
       </div>
 

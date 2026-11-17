@@ -345,7 +345,7 @@
     </div>
     
     <!-- ردیف فیلدهای فیلتر (یک خطی متوازن در دسکتاپ) -->
-    <div class="flex flex-wrap lg:flex-nowrap items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       <!-- انتخاب قلمرو سامانه (همه / انبارداری / مالی) -->
       <div class="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs font-bold shrink-0" *ngIf="activeTab === 'audit' && !isFinanceRouteLocked && auditScopes.length > 1">
         <button (click)="setAppScope('all')" type="button" [class.bg-white]="selectedAppScope === 'all'" [class.text-indigo-600]="selectedAppScope === 'all'" [class.shadow-sm]="selectedAppScope === 'all'" class="px-2.5 py-1 rounded-lg transition-all cursor-pointer font-bold">همه</button>
@@ -444,19 +444,14 @@
       </ng-container>
 
       <!-- انتخابگر بازه تاریخی شمسی با پشتیبانی از تایپ مستقیم 8 رقمی (14050531) -->
-      <div class="w-full sm:w-auto lg:w-[250px] xl:w-[260px] shrink-0 flex items-center bg-slate-50 border border-slate-200 rounded-xl focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-400/10 focus-within:bg-white transition-all shadow-sm relative z-20">
-        <div class="flex-1 flex items-center pr-2 pl-1 group relative min-w-0">
-          <span class="text-[10px] font-black text-slate-400 ml-1 shrink-0">از:</span>
-          <ng-persian-datepicker (dateOnSelect)="onFromDateSelect($event)" class="w-full from-datepicker">
-            <input type="text" [formControl]="fromDateControl" (input)="onDateInput('from', $event)" placeholder="14050531" title="تاریخ شروع (تایپ ۸ رقمی یا انتخاب تقویم)" class="w-full bg-transparent py-2 text-[11px] font-bold text-slate-800 outline-none cursor-pointer placeholder:text-slate-400 font-mono">
-          </ng-persian-datepicker>
+      <div class="w-full sm:w-auto sm:flex-1 sm:min-w-[280px] sm:max-w-[360px] flex items-center gap-1.5 relative z-20">
+        <div class="flex-1 flex items-center gap-1 min-w-0">
+          <label for="audit_from_date" class="text-[10px] font-black text-fg-muted shrink-0">از:</label>
+          <app-date-input class="flex-1" inputId="audit_from_date" [formControl]="fromDateControl" (dateChange)="onFromDateChange($event)" [compact]="true"></app-date-input>
         </div>
-        <div class="w-px h-5 bg-slate-300 shrink-0"></div>
-        <div class="flex-1 flex items-center pr-2 pl-1 group relative min-w-0">
-          <span class="text-[10px] font-black text-slate-400 ml-1 shrink-0">تا:</span>
-          <ng-persian-datepicker (dateOnSelect)="onToDateSelect($event)" class="w-full to-datepicker">
-            <input type="text" [formControl]="toDateControl" (input)="onDateInput('to', $event)" placeholder="14050531" title="تاریخ پایان (تایپ ۸ رقمی یا انتخاب تقویم)" class="w-full bg-transparent py-2 text-[11px] font-bold text-slate-800 outline-none cursor-pointer placeholder:text-slate-400 font-mono">
-          </ng-persian-datepicker>
+        <div class="flex-1 flex items-center gap-1 min-w-0">
+          <label for="audit_to_date" class="text-[10px] font-black text-fg-muted shrink-0">تا:</label>
+          <app-date-input class="flex-1" inputId="audit_to_date" [formControl]="toDateControl" (dateChange)="onToDateChange($event)" popupAlign="end" [compact]="true"></app-date-input>
         </div>
       </div>
     </div>
@@ -1138,21 +1133,13 @@
         <!-- فیلترهای بازه زمانی -->
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-[11px] font-bold text-slate-700 mb-1">از تاریخ (شمسی):</label>
-            <div class="relative flex items-center bg-white border border-slate-200 rounded-xl px-3 py-1.5 focus-within:border-rose-400 focus-within:ring-2 focus-within:ring-rose-400/20 shadow-sm">
-              <ng-persian-datepicker (dateOnSelect)="onPurgeFromDateSelect($event)" class="w-full">
-                <input type="text" [formControl]="purgeFromDateControl" (input)="onModalDateInput('purgeFrom', $event)" placeholder="مثال: 14050531 یا تقویم" class="w-full bg-transparent text-xs outline-none font-bold text-slate-800 font-mono">
-              </ng-persian-datepicker>
-            </div>
+            <label for="audit_purge_from" class="block text-[11px] font-bold text-slate-700 mb-1">از تاریخ (شمسی):</label>
+            <app-date-input inputId="audit_purge_from" label="از تاریخ" [formControl]="purgeFromDateControl" (dateChange)="onPurgeFromDateChange($event)"></app-date-input>
             <span *ngIf="purgeFromDate" class="text-[10px] text-rose-700 font-bold mt-1 block font-mono">معادل میلادی: {{purgeFromDate}}</span>
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-slate-700 mb-1">تا تاریخ (شمسی):</label>
-            <div class="relative flex items-center bg-white border border-slate-200 rounded-xl px-3 py-1.5 focus-within:border-rose-400 focus-within:ring-2 focus-within:ring-rose-400/20 shadow-sm">
-              <ng-persian-datepicker (dateOnSelect)="onPurgeToDateSelect($event)" class="w-full">
-                <input type="text" [formControl]="purgeToDateControl" (input)="onModalDateInput('purgeTo', $event)" placeholder="مثال: 14050531 یا تقویم" class="w-full bg-transparent text-xs outline-none font-bold text-slate-800 font-mono">
-              </ng-persian-datepicker>
-            </div>
+            <label for="audit_purge_to" class="block text-[11px] font-bold text-slate-700 mb-1">تا تاریخ (شمسی):</label>
+            <app-date-input inputId="audit_purge_to" label="تا تاریخ" [formControl]="purgeToDateControl" (dateChange)="onPurgeToDateChange($event)"></app-date-input>
             <span *ngIf="purgeToDate" class="text-[10px] text-rose-700 font-bold mt-1 block font-mono">معادل میلادی: {{purgeToDate}}</span>
           </div>
         </div>
@@ -1233,12 +1220,8 @@
           <span class="text-xs font-black text-purple-900 block">نقطه زمانی هدف (سیستم به این لحظه برگردانده می‌شود):</span>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label class="block text-[11px] font-bold text-slate-700 mb-1">تاریخ مقصد (شمسی):</label>
-              <div class="relative flex items-center bg-white border border-purple-200 rounded-xl px-3 py-1.5 focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-400/20 shadow-sm">
-                <ng-persian-datepicker (dateOnSelect)="onPitDateSelect($event)" class="w-full">
-                  <input type="text" [formControl]="pitTargetDateControl" (input)="onModalDateInput('pit', $event)" placeholder="مثال: 14050531 یا تقویم" class="w-full bg-transparent text-xs outline-none font-bold text-slate-800 font-mono">
-                </ng-persian-datepicker>
-              </div>
+              <label for="audit_pit_date" class="block text-[11px] font-bold text-slate-700 mb-1">تاریخ مقصد (شمسی):</label>
+              <app-date-input inputId="audit_pit_date" label="تاریخ مقصد" [formControl]="pitTargetDateControl" (dateChange)="onPitDateChange($event)"></app-date-input>
               <span *ngIf="pitTargetDate" class="text-[10px] text-purple-700 font-bold mt-1 block font-mono">معادل میلادی: {{pitTargetDate}}</span>
             </div>
             <div>
@@ -1565,20 +1548,15 @@
 
         <!-- بازه تاریخی -->
         <div>
-          <label class="block text-[10px] font-bold text-slate-600 mb-1">بازه زمانی شمسی:</label>
-          <div class="flex items-center bg-white border border-slate-200 rounded-xl focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/10 transition-all shadow-sm">
-            <div class="flex-1 flex items-center pr-2 pl-1 min-w-0">
-              <span class="text-[10px] font-black text-slate-400 ml-1 shrink-0">از:</span>
-              <ng-persian-datepicker (dateOnSelect)="onExportFromDateSelect($event)" class="w-full">
-                <input type="text" [formControl]="exportFromDateControl" (input)="onExportDateInput('from', $event)" placeholder="14050531" class="w-full bg-transparent py-1.5 text-xs font-bold text-slate-800 outline-none font-mono">
-              </ng-persian-datepicker>
+          <span class="block text-[10px] font-bold text-slate-600 mb-1">بازه زمانی شمسی:</span>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="flex items-center gap-1 min-w-0">
+              <label for="audit_export_from" class="text-[10px] font-black text-fg-muted shrink-0">از:</label>
+              <app-date-input class="flex-1" inputId="audit_export_from" [formControl]="exportFromDateControl" (dateChange)="onExportFromDateChange($event)" [compact]="true"></app-date-input>
             </div>
-            <div class="w-px h-5 bg-slate-200 shrink-0"></div>
-            <div class="flex-1 flex items-center pr-2 pl-1 min-w-0">
-              <span class="text-[10px] font-black text-slate-400 ml-1 shrink-0">تا:</span>
-              <ng-persian-datepicker (dateOnSelect)="onExportToDateSelect($event)" class="w-full">
-                <input type="text" [formControl]="exportToDateControl" (input)="onExportDateInput('to', $event)" placeholder="14050531" class="w-full bg-transparent py-1.5 text-xs font-bold text-slate-800 outline-none font-mono">
-              </ng-persian-datepicker>
+            <div class="flex items-center gap-1 min-w-0">
+              <label for="audit_export_to" class="text-[10px] font-black text-fg-muted shrink-0">تا:</label>
+              <app-date-input class="flex-1" inputId="audit_export_to" [formControl]="exportToDateControl" (dateChange)="onExportToDateChange($event)" popupAlign="end" [compact]="true"></app-date-input>
             </div>
           </div>
         </div>

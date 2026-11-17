@@ -115,9 +115,12 @@ def check_rule_2_tab_min_widths(templates):
         for m in elem_re.finditer(text):
             tag, attrs = m.group(1), m.group(2)
             if re.search(r'min-w-\[\d+px\]', attrs):
-                attrs_lower = attrs.lower()
-                # 'tab' must start a word, so 'selectable' / 'table' don't count
-                if re.search(r'(?<![a-z])tab|subtab|currenttab|activetab', attrs_lower):
+                # A structural directive only decides whether the element shows
+                # (*ngIf="activeTab() !== 'x'"); it does not make it a tab.
+                attrs_lower = re.sub(r'\*ng\w+\s*=\s*"[^"]*"', '', attrs).lower()
+                # 'tab' must start a word, so 'selectable' / 'table' don't count,
+                # and the Tailwind class 'tabular-nums' (digit badges) is not a tab
+                if re.search(r'(?<![a-z])tab(?!ular)|subtab|currenttab|activetab', attrs_lower):
                     line_no = text[:m.start()].count('\n') + 1
                     violations.append({
                         'file': rel,

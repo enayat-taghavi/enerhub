@@ -3,6 +3,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from . import views
+
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -13,4 +15,11 @@ def ping_view(request):
 
 urlpatterns = [
     path('ping/', ping_view, name='energy_ping'),
+    path('karvar-account/', views.KarvarAccountView.as_view(), name='energy_karvar_account'),
+    path('karvar-account/test/', views.KarvarAccountTestView.as_view(), name='energy_karvar_account_test'),
+    path('enrollments/', views.EnrollmentListView.as_view(), name='energy_enrollments'),
+    path('enrollments/sync/', views.EnrollmentSyncView.as_view(), name='energy_enrollments_sync'),
+    path('enrollments/<int:pk>/', views.EnrollmentDetailView.as_view(), name='energy_enrollment_detail'),
+    path('enrollments/<int:pk>/verify/', views.EnrollmentVerifyView.as_view(), name='energy_enrollment_verify'),
+    path('enrollments/<int:pk>/resend/', views.EnrollmentResendView.as_view(), name='energy_enrollment_resend'),
 ]

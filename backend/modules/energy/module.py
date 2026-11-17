@@ -43,9 +43,22 @@ PERMISSION_CATEGORIES = ENERGY_PERMISSION_CATEGORIES
 #   قالب قدیم ('code', 'نام') همچنان پذیرفته است و سامانه‌ای حساب می‌شود.
 ENERGY_PERMISSIONS = (
     {'code': 'view_sys_energy', 'label_fa': 'بهینه‌سازی مصرف گاز', 'category': 'main',
-     'scope': 'section', 'defaults': ('energy_member',)},
+     'scope': 'section', 'defaults': ('energy_member', 'energy_admin')},
     {'code': 'manage_energy_settings', 'label_fa': 'تنظیمات بهینه‌سازی مصرف گاز', 'category': 'main',
-     'scope': 'system'},
+     'scope': 'section', 'defaults': ('energy_admin',)},
+    {'code': 'register_energy_subscription', 'label_fa': 'ثبت اشتراک در کاروران', 'category': 'main',
+     'scope': 'section', 'defaults': ('energy_member', 'energy_admin')},
+    {'code': 'view_energy_requests', 'label_fa': 'دیدن درخواست‌های ثبت اشتراک', 'category': 'main',
+     'scope': 'section', 'defaults': ('energy_member', 'energy_admin')},
 )
 
 PERMISSIONS = ENERGY_PERMISSIONS
+
+# مدیر کل سامانه اشتراک ثبت و تأیید نمی‌کند (کار کسب‌وکار شرکت است)؛ تنظیم حساب کاروران و به‌روزرسانی
+# فقط‌خواندنی وضعیت از کاروران برایش باز است (نگهبان ۶۰).
+SUPERUSER_WRITE_FENCE = ('/api/energy/',)
+SUPERUSER_WRITE_ALLOWLIST = (
+    r'^/api/energy/karvar-account/$',
+    r'^/api/energy/karvar-account/test/$',
+    r'^/api/energy/enrollments/sync/$',
+)

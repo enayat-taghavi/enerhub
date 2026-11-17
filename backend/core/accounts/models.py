@@ -221,6 +221,7 @@ class AuditLog(models.Model):
         ('EXPORT', 'خروجی اکسل/CSV'),
         ('IMPORT', 'تزریق / ایمپورت داده'),
         ('ROLLBACK', 'بازگردانی اطلاعات'),
+        ('VIEW', 'مشاهده‌ی داده‌ی حساس'),
     ]
 
     SEVERITY_CHOICES = [

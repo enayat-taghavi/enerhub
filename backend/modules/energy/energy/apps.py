@@ -5,6 +5,7 @@ from django.apps import AppConfig
 # داشته باشد (وگرنه ValueError)؛ کلید نقش حداکثر ۳۰ نویسه است. defaults مجوزهای بخشی module.py به این کلیدها اشاره می‌کند.
 SECTION_ROLES = (
     ('energy_member', 'عضو بهینه‌سازی مصرف گاز', 10),
+    ('energy_admin', 'مدیر بهینه‌سازی مصرف گاز', 20),
 )
 
 
@@ -21,6 +22,15 @@ class EnergyConfig(AppConfig):
             register_module(MODULE_CATALOG['energy'])
         from platform_core.registry import contribute
         contribute('section_roles', SECTION_ROLES)
+
+        # هم‌خوان‌سازی وضعیت درخواست‌ها با key-list کاروران (هر حساب هر KARVAR_SYNC_MINUTES دقیقه)
+        from .services import scheduler_step
+        contribute('workflow_scheduler_steps', ('energy_karvar_sync', scheduler_step))
+
+        # شرکتی که حساب، اشتراک یا درخواست کاروران دارد حذف نمی‌شود (داده‌ی مشترکین از دست نمی‌رود)
+        contribute('company_delete_blockers', (60, 'karvar_account', 'این شرکت حساب کاروران دارد.'))
+        contribute('company_delete_blockers', (61, 'energy_subscriptions', 'این شرکت اشتراک گاز ثبت‌شده دارد.'))
+        contribute('company_delete_blockers', (62, 'energy_requests', 'این شرکت درخواست ثبت اشتراک دارد.'))
 
         # نمونهٔ اعلام گردش کار روی موتور هسته (طرح ۲.۳؛ نمونهٔ کامل: personnel/workflows.py حسابداری).
         # هسته مرحله، دریافت‌کننده (نقش انتساب + مجوز بخشی مرحله)، سابقه و «کارهای من» را نگه می‌دارد؛

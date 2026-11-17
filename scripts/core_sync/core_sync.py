@@ -9,9 +9,12 @@ changes made in comanager between that commit and a newer one.
 
     python scripts/core_sync/core_sync.py status [--to COMMIT]     what would change; touches nothing
     python scripts/core_sync/core_sync.py apply  [--to COMMIT]     apply to the working tree; never commits
+    ... [--merged PATH]    a "difference from core" file that changed in comanager and was already merged here by
+                           hand; it is left untouched and no longer stops the run (repeatable)
 
 Safety (nothing is ever overwritten blindly):
-  * a changed file that is on the "difference from core" list stops the whole run before anything is written;
+  * a changed file that is on the "difference from core" list stops the whole run before anything is written,
+    until it is merged here by hand and named with --merged;
   * a changed file whose content here is not exactly the source content at the last synced commit
     (an unrecorded local change) stops the run too;
   * a changed file with uncommitted changes here stops the run;
@@ -71,13 +74,13 @@ def blob(repo, commit, path):
     return proc.stdout if proc.returncode == 0 else None
 
 
-def plan(config, target):
+def plan(config, target, merged=()):
     source = pathlib.Path(config['source_repo'])
     base = config['source_commit']
     raw = git(source, 'diff', '--name-status', '--no-renames', base, target, '--', *config['core_paths'])
     difference_paths = [d['path'] for d in config['differences']]
 
-    actions, skipped, conflicts = [], [], []
+    actions, skipped, conflicts, hand_merged = [], [], [], []
     for line in raw.splitlines():
         if not line.strip():
             continue
@@ -86,6 +89,9 @@ def plan(config, target):
             skipped.append((status, path))
             continue
         if matches(path, difference_paths):
+            if path in merged:
+                hand_merged.append((status, path))
+                continue
             conflicts.append((path, 'is on the "difference from core" list; merge it by hand'))
             continue
         local = REPO_ROOT / path
@@ -105,10 +111,13 @@ def plan(config, target):
                 conflicts.append((path, 'differs here from the source at the last synced commit (unrecorded local change)'))
                 continue
         actions.append((status, path))
-    return actions, skipped, conflicts
+    unused = sorted(set(merged) - {path for _status, path in hand_merged})
+    if unused:
+        raise SystemExit('--merged names a path that is not a changed "difference from core" file: ' + ', '.join(unused))
+    return actions, skipped, conflicts, hand_merged
 
 
-def report(actions, skipped, conflicts, base, target):
+def report(actions, skipped, conflicts, hand_merged, base, target):
     print(f'core sync: {base[:8]} -> {target[:8]}')
     print(f'  to apply: {len(actions)}   skipped (removed here): {len(skipped)}   conflicts: {len(conflicts)}')
     for status, path in actions:
@@ -116,6 +125,10 @@ def report(actions, skipped, conflicts, base, target):
     if skipped:
         print('skipped because the path is removed here on purpose:')
         for status, path in skipped:
+            print(f'  {status} {path}')
+    if hand_merged:
+        print('left untouched, merged here by hand (--merged):')
+        for status, path in hand_merged:
             print(f'  {status} {path}')
     if conflicts:
         print('CONFLICTS (nothing is applied until these are resolved):')
@@ -132,6 +145,8 @@ def main():
     parser = argparse.ArgumentParser(description='One-way core sync from comanager.')
     parser.add_argument('command', choices=('status', 'apply'))
     parser.add_argument('--to', default='HEAD', help='target commit in the source repository (default: HEAD)')
+    parser.add_argument('--merged', action='append', default=[], metavar='PATH',
+                        help='a changed "difference from core" file already merged here by hand (repeatable)')
     args = parser.parse_args()
 
     config = load_config()
@@ -143,8 +158,8 @@ def main():
     if subprocess.run(['git', '-C', str(source), 'merge-base', '--is-ancestor', base, target]).returncode != 0:
         raise SystemExit(f'{target[:8]} does not descend from the last synced commit {base[:8]}')
 
-    actions, skipped, conflicts = plan(config, target)
-    report(actions, skipped, conflicts, base, target)
+    actions, skipped, conflicts, hand_merged = plan(config, target, [pathlib.PurePath(m).as_posix() for m in args.merged])
+    report(actions, skipped, conflicts, hand_merged, base, target)
     if args.command == 'status':
         return 1 if conflicts else 0
     if conflicts:

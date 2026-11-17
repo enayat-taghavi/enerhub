@@ -1,7 +1,7 @@
 {
   "_readme": "One-way core sync from comanager (CLAUDE.md hard rule 6). Used by scripts/core_sync/core_sync.py. source_commit is the comanager commit the core here was last synced to. differences is the 'difference from core' list: every core file changed here, with the reason; the sync stops when comanager changes one of them. removed_here are core paths deleted here on purpose; the sync skips them.",
   "source_repo": "E:/comanager",
-  "source_commit": "d67a8649b85cdd4a13b61030a5625c8caf31b7ea",
+  "source_commit": "2af66863e7a6d75d2ff51e256ea31425ad89822d",
   "core_paths": [
     ".gitattributes",
     "deploy.ps1",
@@ -34,6 +34,7 @@
     "frontend/src/app/modules/letters",
     "frontend/src/app/modules/showcase",
     "frontend/src/app/app.legacy-redirects.spec.ts",
+    "frontend/src/app/cross-module-specs",
     "frontend/tools/dom-verify.js",
     "frontend/tools/dom-test-results.json",
     "frontend/audit_report.json",
@@ -130,7 +131,7 @@
     },
     {
       "path": "frontend/tsconfig.companies.spec.json",
-      "reason": "Removed the accounting spec and the deleted legacy-redirects spec."
+      "reason": "Removed the accounting spec, the deleted legacy-redirects spec and the cross-module-specs folder (not present here)."
     },
     {
       "path": "scripts/e2e/guardian_all.py",

@@ -58,6 +58,55 @@ export interface EnrollmentListQuery {
   search?: string;
 }
 
+export type TargetContract = 'residential' | 'greenhouse';
+export type ImportStatus = 'pending' | 'running' | 'done' | 'failed';
+
+/** یک بار ورود فایل فهرست مشترکین هدف (api/energy/targets/imports/) */
+export interface TargetImportBatch {
+  id: number;
+  contract: TargetContract;
+  contract_display: string;
+  file_name: string;
+  file_size: number;
+  status: ImportStatus;
+  status_display: string;
+  progress: number;
+  attempts: number;
+  rows_total: number;
+  rows_ok: number;
+  rows_error: number;
+  warnings_count: number;
+  targets_created: number;
+  targets_updated: number;
+  targets_unchanged: number;
+  consumption_created: number;
+  consumption_updated: number;
+  consumption_unchanged: number;
+  unknown_columns: string[];
+  error_message: string;
+  created_by_name: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  /** فقط در پاسخ بارگذاری: شماره‌ی دسته‌ی پیشینِ همین فایل */
+  same_file_batch?: number | null;
+}
+
+export interface ImportRowIssue {
+  row: number;
+  keyno: string;
+  level: 'error' | 'warning';
+  message: string;
+}
+
+export interface TargetImportDetail extends TargetImportBatch {
+  errors: ImportRowIssue[];
+}
+
+export interface TargetImportPage extends Paginated<TargetImportBatch> {
+  active: TargetImportBatch | null;
+}
+
 /** خطای خوانده‌شده از پاسخ سرور: `{error, message, remaining_attempts?, retry_after?, request?}` یا خطای اعتبارسنجی DRF */
 export interface EnergyError {
   /** کد خطای کاروران یا ما (مثلاً `WRONG_OTP`)؛ برای خطای شبکه `OFFLINE` */
@@ -116,6 +165,24 @@ export class EnergyApiService {
 
   saveAccount(body: { username: string; password?: string; is_active: boolean }): Observable<KarvarAccountState> {
     return this.api.put<KarvarAccountState>('energy/karvar-account', body, { context: ONLINE_ONLY() });
+  }
+
+  /** سابقه‌ی دسته‌ها؛ active دسته‌ی در جریان شرکت است، جدا از صفحه‌بندی */
+  listTargetImports(page: number, pageSize: number): Observable<TargetImportPage> {
+    return this.api.get<TargetImportPage>('energy/targets/imports', { page, page_size: pageSize },
+      { context: ONLINE_ONLY() });
+  }
+
+  getTargetImport(id: number): Observable<TargetImportDetail> {
+    return this.api.get<TargetImportDetail>(`energy/targets/imports/${id}`, undefined, { context: ONLINE_ONLY() });
+  }
+
+  /** بارگذاری فایل اکسل فهرست هدف؛ پردازش در پس‌زمینه‌ی سرور است (پاسخ ۲۰۲ با دسته‌ی در صف) */
+  uploadTargets(contract: TargetContract, file: File): Observable<TargetImportBatch> {
+    const form = new FormData();
+    form.append('contract', contract);
+    form.append('file', file, file.name);
+    return this.api.post<TargetImportBatch>('energy/targets/imports', form, { context: ONLINE_ONLY() });
   }
 
   testAccount(): Observable<KarvarAccountState> {

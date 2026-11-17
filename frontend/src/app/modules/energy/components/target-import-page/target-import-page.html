@@ -1,0 +1,204 @@
+<div class="p-3 sm:p-5 flex flex-col gap-4" data-testid="energy-target-import-page">
+  <app-command-center>
+    <div cc-tabs class="flex items-center gap-2 min-w-0">
+      <svg [appIcon]="icons.targetImport" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 shrink-0 text-indigo-600" aria-hidden="true"></svg>
+      <h1 class="text-sm md:text-base font-black text-fg truncate">ورود فهرست هدف</h1>
+    </div>
+    <div cc-actions class="flex items-center gap-2">
+      <button appAction="refresh" label="تازه‌سازی" [busy]="loading()" (click)="load()" data-testid="import-refresh"></button>
+    </div>
+  </app-command-center>
+
+  <form class="bg-surface rounded-2xl border border-line shadow-sm p-4 space-y-4" (ngSubmit)="upload()" novalidate data-testid="import-form">
+    <h2 class="text-sm font-black text-fg">فایل تازه</h2>
+    <p class="text-xs text-fg-muted">
+      فایل اکسل شرکت گاز را بفرستید. ستون‌ها با نام سرستون شناخته می‌شوند و ستون «اشتراک» لازم است.
+      ورود دوباره‌ی همان فایل ردیف تکراری نمی‌سازد و هیچ مشترکی حذف نمی‌شود.
+    </p>
+
+    <fieldset class="space-y-2" [attr.aria-describedby]="fieldErrors()['contract'] ? 'import-contract-error' : null">
+      <legend class="text-xs font-bold text-fg mb-1">قرارداد</legend>
+      <div class="flex flex-col sm:flex-row gap-2">
+        @for (c of contracts; track c.id) {
+          <label class="flex items-center gap-2 min-h-[44px] rounded-xl border px-3 cursor-pointer text-xs font-bold"
+                 [class.border-indigo-500]="contract === c.id" [class.bg-indigo-50]="contract === c.id"
+                 [class.text-indigo-800]="contract === c.id" [class.border-line]="contract !== c.id" [class.text-fg]="contract !== c.id">
+            <input type="radio" name="contract" [value]="c.id" [(ngModel)]="contract"
+                   class="w-4 h-4 accent-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                   [attr.data-testid]="'import-contract-' + c.id" />
+            {{ c.label }}
+          </label>
+        }
+      </div>
+      @if (fieldErrors()['contract']) {
+        <p id="import-contract-error" class="text-[11px] font-bold text-rose-700">{{ fieldErrors()['contract'] }}</p>
+      }
+    </fieldset>
+
+    <div class="space-y-1.5">
+      <span id="import-file-label" class="block text-xs font-bold text-fg">فایل اکسل</span>
+      <div class="flex items-center gap-3 min-w-0" role="group" aria-labelledby="import-file-label"
+           [attr.aria-describedby]="fieldErrors()['file'] ? 'import-file-error' : null" data-testid="import-file">
+        @for (k of [fileInputKey()]; track k) {
+          <app-file-upload [compact]="true" accept=".xlsx" [maxSizeMB]="maxMb" label="انتخاب فایل اکسل"
+                           [selectedFile]="file()" (fileSelected)="onFile($event)" (fileRemoved)="onFileRemoved()" />
+        }
+        @if (!file()) {
+          <span class="text-[11px] text-fg-muted">فقط <bdi dir="ltr">xlsx</bdi>، حداکثر {{ faNumber(maxMb) }} مگابایت</span>
+        } @else {
+          <span class="text-[11px] text-fg-muted tabular-nums">{{ sizeText(file()!.size) }}</span>
+        }
+      </div>
+      @if (fieldErrors()['file']) {
+        <p id="import-file-error" class="text-[11px] font-bold text-rose-700" role="alert" data-testid="import-file-error">{{ fieldErrors()['file'] }}</p>
+      }
+    </div>
+
+    @if (uploadError()) {
+      <p class="text-xs font-bold text-rose-700" role="alert" data-testid="import-upload-error">{{ uploadError() }}</p>
+    }
+
+    <div class="flex flex-wrap items-center justify-end gap-2">
+      @if (active()) {
+        <p class="text-[11px] font-bold text-amber-800" data-testid="import-submit-wait">تا پایان ورود فایل قبلی صبر کنید.</p>
+      }
+      <button appAction="import-excel" type="submit" label="شروع ورود" display="label" [busy]="uploading()"
+              [disabled]="!!active()" [hint]="active() ? 'تا پایان ورود فایل قبلی صبر کنید' : ''"
+              data-testid="import-submit"></button>
+    </div>
+  </form>
+
+  <p class="sr-only" role="status" data-testid="import-live">{{ active() ? 'ورود فایل ' + active()!.file_name + ' در جریان است.' : '' }}</p>
+
+  @if (active(); as a) {
+    <section class="bg-surface rounded-2xl border border-blue-200 shadow-sm p-4 space-y-2" aria-labelledby="import-active-title" data-testid="import-active">
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="import-active-title" class="text-sm font-black text-fg truncate">در حال ورود: <bdi>{{ a.file_name }}</bdi></h2>
+        <app-status-badge [label]="a.status_display" [color]="statusColor(a)" />
+      </div>
+      <div class="h-2 rounded-full bg-surface-muted overflow-hidden" role="progressbar" aria-label="پیشرفت ورود فایل"
+           aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="a.progress" [attr.aria-valuetext]="faNumber(a.progress) + '٪'">
+        <div class="h-full bg-blue-600 transition-[width] duration-300" [style.width.%]="a.progress"></div>
+      </div>
+      <p class="text-[11px] text-fg-muted tabular-nums">
+        {{ faNumber(a.progress) }}٪ · {{ faNumber(a.rows_total) }} ردیف خوانده شد · {{ faNumber(a.rows_error) }} ردیف خطادار
+      </p>
+    </section>
+  }
+
+  <section class="flex flex-col gap-2" aria-labelledby="import-history-title">
+    <h2 id="import-history-title" class="text-sm font-black text-fg">سابقه‌ی ورود</h2>
+    <app-data-table
+      [data]="rows()"
+      [totalCount]="total()"
+      [pageSize]="pageSize"
+      [currentPage]="page()"
+      itemLabel="فایل"
+      emptyMessage="هنوز فایلی وارد نشده است. فایل اکسل شرکت گاز را از بالا بفرستید."
+      [isLoading]="loading() && !rows().length"
+      [errorMessage]="error()"
+      [isOffline]="offline()"
+      [showGlobalSearch]="false"
+      [showFilters]="false"
+      [showClearFilters]="false"
+      trackByKey="id"
+      (pageChanged)="onPage($event)"
+      (retry)="load()">
+      <ng-template appTableCol="file_name" label="فایل" [sortable]="false" [filterable]="false" let-r>
+        <div class="min-w-0">
+          <p [id]="'import-row-file-' + r.id" class="font-bold text-fg truncate"><bdi>{{ r.file_name }}</bdi></p>
+          <p class="text-[11px] text-fg-muted truncate">{{ r.contract_display }}</p>
+        </div>
+      </ng-template>
+      <ng-template appTableCol="status" label="وضعیت" [sortable]="false" [filterable]="false" let-r>
+        <app-status-badge [label]="r.status_display" [color]="statusColor(r)" />
+      </ng-template>
+      <ng-template appTableCol="rows_total" label="ردیف‌ها" [sortable]="false" [filterable]="false" let-r>
+        <span class="text-fg">{{ faNumber(r.rows_ok) }} سالم</span>
+        @if (r.rows_error) {
+          <span class="text-rose-700 font-bold"> · {{ faNumber(r.rows_error) }} خطادار</span>
+        }
+      </ng-template>
+      <ng-template appTableCol="targets_created" label="مشترک تازه / تغییر" [sortable]="false" [filterable]="false" let-r>
+        <span class="text-fg-muted">{{ faNumber(r.targets_created) }} / {{ faNumber(r.targets_updated) }}</span>
+      </ng-template>
+      <ng-template appTableCol="created_at" label="زمان" [sortable]="false" [filterable]="false" let-r>
+        <span class="text-fg-muted">{{ r.created_at | persianDate:'medium' }}</span>
+      </ng-template>
+      <ng-template appTableCol="created_by_name" label="فرستنده" [sortable]="false" [filterable]="false" let-r>
+        <span class="text-fg-muted">{{ r.created_by_name || '—' }}</span>
+      </ng-template>
+      <ng-template appTableCol="actions" label="عملیات" align="center" [sortable]="false" [filterable]="false" let-r>
+        <button appAction="view" label="جزئیات" size="sm" [attr.aria-describedby]="'import-row-file-' + r.id" (click)="openDetail(r)" data-testid="import-detail-open"></button>
+      </ng-template>
+
+      <ng-template #mobileCard let-r>
+        <div class="bg-surface rounded-2xl border border-line p-3 space-y-2" data-testid="import-card">
+          <div class="flex items-center justify-between gap-2">
+            <p [id]="'import-card-file-' + r.id" class="text-xs font-bold text-fg truncate"><bdi>{{ r.file_name }}</bdi></p>
+            <app-status-badge [label]="r.status_display" [color]="statusColor(r)" />
+          </div>
+          <p class="text-[11px] text-fg-muted">{{ r.contract_display }} · {{ r.created_at | persianDate:'medium' }}</p>
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-[11px] text-fg tabular-nums">
+              {{ faNumber(r.rows_ok) }} سالم
+              @if (r.rows_error) { <span class="text-rose-700 font-bold"> · {{ faNumber(r.rows_error) }} خطادار</span> }
+            </p>
+            <button appAction="view" label="جزئیات" size="sm" display="label" [attr.aria-describedby]="'import-card-file-' + r.id" (click)="openDetail(r)"></button>
+          </div>
+        </div>
+      </ng-template>
+    </app-data-table>
+  </section>
+
+  @if (detailLoading()) {
+    <app-loading-skeleton type="card" [count]="1" />
+  } @else if (detailError()) {
+    <p id="import-detail-error" tabindex="-1" class="rounded-2xl border border-rose-200 bg-rose-50 text-rose-800 p-3 text-xs font-bold focus:outline-none" role="alert" data-testid="import-detail-error">{{ detailError() }}</p>
+  } @else if (detail(); as d) {
+    <section class="bg-surface rounded-2xl border border-line shadow-sm p-4 space-y-3" aria-labelledby="import-detail-title" data-testid="import-detail">
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="import-detail-title" tabindex="-1" class="text-sm font-black text-fg truncate scroll-mt-4 focus:outline-none">جزئیات: <bdi>{{ d.file_name }}</bdi></h2>
+        <button appAction="close" label="بستن جزئیات" display="icon" size="sm" (click)="closeDetail()" data-testid="import-detail-close"></button>
+      </div>
+      @if (d.error_message) {
+        <p class="text-xs font-bold text-rose-700" role="alert">{{ d.error_message }}</p>
+      }
+      <dl class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs" data-testid="import-detail-counts">
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">ردیف خوانده‌شده</dt><dd class="font-black text-fg tabular-nums">{{ faNumber(d.rows_total) }}</dd></div>
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">ردیف خطادار</dt><dd class="font-black tabular-nums" [class.text-rose-700]="d.rows_error" [class.text-fg]="!d.rows_error">{{ faNumber(d.rows_error) }}</dd></div>
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">مشترک تازه / تغییر / بی‌تغییر</dt><dd class="font-black text-fg tabular-nums">{{ faNumber(d.targets_created) }} / {{ faNumber(d.targets_updated) }} / {{ faNumber(d.targets_unchanged) }}</dd></div>
+        <div class="rounded-xl bg-surface-muted p-2"><dt class="text-fg-muted">مصرف تازه / تغییر / بی‌تغییر</dt><dd class="font-black text-fg tabular-nums">{{ faNumber(d.consumption_created) }} / {{ faNumber(d.consumption_updated) }} / {{ faNumber(d.consumption_unchanged) }}</dd></div>
+      </dl>
+      @if (d.unknown_columns.length) {
+        <p class="text-[11px] text-amber-800" data-testid="import-unknown-columns">ستون‌های ناشناخته (نادیده گرفته شد): {{ d.unknown_columns.join('، ') }}</p>
+      }
+      @if (d.errors.length) {
+        <div class="space-y-1">
+          <h3 class="text-xs font-bold text-fg">ردیف‌های خطادار و هشدارها
+            @if (d.rows_error + d.warnings_count > d.errors.length) {
+              <span class="font-normal text-fg-muted">({{ faNumber(d.errors.length) }} مورد اول از {{ faNumber(d.rows_error + d.warnings_count) }})</span>
+            }
+          </h3>
+          <ul class="divide-y divide-line-subtle max-h-96 overflow-y-auto rounded-xl border border-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              tabindex="0" role="region" aria-label="ردیف‌های خطادار و هشدارها" data-testid="import-issues">
+            @for (e of d.errors; track $index) {
+              <li class="flex items-start gap-2 p-2 text-xs">
+                <svg [appIcon]="e.level === 'error' ? statusIcons.error : statusIcons.warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     class="w-4 h-4 shrink-0 mt-0.5" [class.text-rose-600]="e.level === 'error'" [class.text-amber-600]="e.level === 'warning'" aria-hidden="true"></svg>
+                <span class="sr-only">{{ e.level === 'error' ? 'خطا' : 'هشدار' }}:</span>
+                <span class="text-fg-muted shrink-0 tabular-nums">ردیف {{ faNumber(e.row) }}</span>
+                @if (e.keyno) {
+                  <span class="font-mono tabular-nums text-fg shrink-0"><bdi dir="ltr">{{ e.keyno }}</bdi></span>
+                }
+                <span class="text-fg min-w-0">{{ e.message }}</span>
+              </li>
+            }
+          </ul>
+        </div>
+      } @else if (d.status === 'done') {
+        <p class="text-xs text-emerald-700 font-bold">همه‌ی ردیف‌ها بدون خطا وارد شدند.</p>
+      }
+    </section>
+  }
+</div>

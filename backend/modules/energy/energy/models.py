@@ -120,6 +120,144 @@ class KarvarCallLog(models.Model):
         verbose_name_plural = 'تماس‌های کاروران'
 
 
+CONTRACT_CHOICES = (
+    ('residential', 'طرح بهینه‌سازی ۱۵۰ هزار مشترک'),
+    ('greenhouse', 'گلخانه و صنایع کوچک'),
+)
+
+
+class TargetImportBatch(models.Model):
+    """
+    یک بار ورود فایل اکسل فهرست مشترکین هدف شرکت گاز (مرحله‌ی د۲). فایل اصلی در پوشه‌ی خصوصی media می‌ماند.
+    در هر شرکت حداکثر یک دسته‌ی در صف یا در حال پردازش وجود دارد (قید energy_one_active_import).
+    """
+    STATUS_PENDING = 'pending'
+    STATUS_RUNNING = 'running'
+    STATUS_DONE = 'done'
+    STATUS_FAILED = 'failed'
+    STATUS_CHOICES = (
+        (STATUS_PENDING, 'در صف'),
+        (STATUS_RUNNING, 'در حال پردازش'),
+        (STATUS_DONE, 'انجام شد'),
+        (STATUS_FAILED, 'ناموفق'),
+    )
+    ACTIVE_STATUSES = (STATUS_PENDING, STATUS_RUNNING)
+
+    company = models.ForeignKey('companies.Company', on_delete=models.PROTECT, related_name='energy_target_imports')
+    contract = models.CharField(max_length=20, choices=CONTRACT_CHOICES)
+    file_name = models.CharField(max_length=255)
+    file_path = models.CharField(max_length=500)
+    file_size = models.PositiveBigIntegerField(default=0)
+    file_sha256 = models.CharField(max_length=64, db_index=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    progress = models.PositiveSmallIntegerField(default=0)
+    heartbeat_at = models.DateTimeField(null=True, blank=True)
+    rows_total = models.PositiveIntegerField(default=0)
+    rows_ok = models.PositiveIntegerField(default=0)
+    rows_error = models.PositiveIntegerField(default=0)
+    warnings_count = models.PositiveIntegerField(default=0)
+    targets_created = models.PositiveIntegerField(default=0)
+    targets_updated = models.PositiveIntegerField(default=0)
+    targets_unchanged = models.PositiveIntegerField(default=0)
+    consumption_created = models.PositiveIntegerField(default=0)
+    consumption_updated = models.PositiveIntegerField(default=0)
+    consumption_unchanged = models.PositiveIntegerField(default=0)
+    # ستون‌های شناخته‌نشده‌ی سرستون و ردیف‌های خطادار/هشدار (هر کدام تا سقف ERRORS_CAP مورد)
+    unknown_columns = models.JSONField(default=list, blank=True)
+    errors = models.JSONField(default=list, blank=True)
+    error_message = models.CharField(max_length=300, blank=True, default='')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'دسته‌ی ورود فهرست هدف'
+        verbose_name_plural = 'دسته‌های ورود فهرست هدف'
+        ordering = ('-created_at', '-id')
+        constraints = [
+            models.UniqueConstraint(fields=['company'], condition=Q(status__in=('pending', 'running')),
+                                    name='energy_one_active_import'),
+        ]
+
+    def __str__(self):
+        return self.file_name
+
+
+class TargetSubscriber(models.Model):
+    """
+    مشترک هدف از فهرست شرکت گاز. هر شماره اشتراک در هر شرکت یک ردیف و یک قرارداد دارد. ثبت اشتراک به این
+    فهرست محدود نیست؛ پیوند با Subscription از راه (company, keyno) است.
+    """
+    AREA_CHOICES = (
+        ('urban', 'شهری'),
+        ('rural', 'روستایی'),
+    )
+
+    company = models.ForeignKey('companies.Company', on_delete=models.PROTECT, related_name='energy_targets')
+    contract = models.CharField(max_length=20, choices=CONTRACT_CHOICES)
+    keyno = models.CharField(max_length=20)
+    name = models.CharField(max_length=200, blank=True, default='')
+    mobile = models.CharField(max_length=11, blank=True, default='')
+    village = models.CharField(max_length=100, blank=True, default='')
+    read_frequency = models.CharField(max_length=5, blank=True, default='')
+    address = models.TextField(blank=True, default='')
+    usage_type = models.CharField(max_length=60, blank=True, default='')
+    usage_code = models.PositiveSmallIntegerField(null=True, blank=True)
+    unit_count = models.PositiveIntegerField(null=True, blank=True)
+    meter_capacity = models.PositiveIntegerField(null=True, blank=True)
+    max_hourly = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    activity_type = models.CharField(max_length=60, blank=True, default='')
+    floor_area = models.PositiveIntegerField(null=True, blank=True)
+    area_kind = models.CharField(max_length=5, choices=AREA_CHOICES, blank=True, default='')
+    support_org = models.CharField(max_length=100, blank=True, default='')
+    gas_status = models.SmallIntegerField(null=True, blank=True)
+    bill_id = models.CharField(max_length=20, blank=True, default='')
+    region_code = models.PositiveIntegerField(null=True, blank=True)
+    region_name = models.CharField(max_length=100, blank=True, default='')
+    zone = models.PositiveIntegerField(null=True, blank=True)
+    consumption_start = models.DateField(null=True, blank=True)
+    last_reading = models.DateField(null=True, blank=True)
+    first_batch = models.ForeignKey(TargetImportBatch, on_delete=models.PROTECT, related_name='+')
+    last_batch = models.ForeignKey(TargetImportBatch, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'مشترک هدف'
+        verbose_name_plural = 'مشترکین هدف'
+        constraints = [
+            models.UniqueConstraint(fields=['company', 'keyno'], name='energy_target_company_keyno'),
+        ]
+        indexes = [
+            models.Index(fields=['company', 'contract'], name='energy_target_contract'),
+            models.Index(fields=['company', 'region_code'], name='energy_target_region'),
+            models.Index(fields=['company', 'usage_code'], name='energy_target_usage'),
+        ]
+
+    def __str__(self):
+        return self.keyno
+
+
+class MonthlyConsumption(models.Model):
+    """مصرف ماهانه‌ی یک مشترک هدف (سال و ماه شمسی، مترمکعب)؛ ماهِ هنوز خوانده‌نشده ردیف ندارد."""
+    target = models.ForeignKey(TargetSubscriber, on_delete=models.PROTECT, related_name='consumptions')
+    year = models.PositiveSmallIntegerField()
+    month = models.PositiveSmallIntegerField()
+    volume_m3 = models.DecimalField(max_digits=14, decimal_places=3)
+
+    class Meta:
+        verbose_name = 'مصرف ماهانه'
+        verbose_name_plural = 'مصرف‌های ماهانه'
+        constraints = [
+            models.UniqueConstraint(fields=['target', 'year', 'month'], name='energy_consumption_period'),
+            models.CheckConstraint(check=Q(month__gte=1, month__lte=12), name='energy_consumption_month'),
+            models.CheckConstraint(check=Q(volume_m3__gte=0), name='energy_consumption_non_negative'),
+        ]
+
+
 class KarvarSimRequest(models.Model):
     """
     وضعیت درخواست‌های شبیه‌ساز کاروران (karvar/simulator.py). فقط شبیه‌ساز از آن استفاده می‌کند؛

@@ -50,6 +50,8 @@ ENERGY_PERMISSIONS = (
      'scope': 'section', 'defaults': ('energy_member', 'energy_admin')},
     {'code': 'view_energy_requests', 'label_fa': 'دیدن درخواست‌های ثبت اشتراک', 'category': 'main',
      'scope': 'section', 'defaults': ('energy_member', 'energy_admin')},
+    {'code': 'import_energy_targets', 'label_fa': 'ورود فهرست مشترکین هدف', 'category': 'main',
+     'scope': 'section', 'defaults': ('energy_admin',)},
 )
 
 PERMISSIONS = ENERGY_PERMISSIONS

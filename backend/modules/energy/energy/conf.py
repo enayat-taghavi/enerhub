@@ -18,6 +18,9 @@ DEFAULTS = {
     # سقف ثبت (submit-key، هر کدام یک پیامک به مشترک) در ۲۴ ساعت برای هر کارمند و هر شرکت
     'KARVAR_DAILY_USER_CAP': 200,
     'KARVAR_DAILY_COMPANY_CAP': 2000,
+    # پوشه‌ی خصوصی فایل‌های ورود فهرست هدف؛ خالی یعنی <پوشه‌ی بالای MEDIA_ROOT>/private_uploads/energy_imports.
+    # هرگز زیر MEDIA_ROOT نباشد: مسیر /media/ هسته فایل را بدون ورود سرو می‌کند.
+    'ENERGY_IMPORT_DIR': '',
     # فقط شبیه‌ساز
     'KARVAR_SIM_OTP': '12345',
     'KARVAR_SIM_PROVINCES': (5,),

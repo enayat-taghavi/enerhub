@@ -26,11 +26,16 @@ class EnergyConfig(AppConfig):
         # هم‌خوان‌سازی وضعیت درخواست‌ها با key-list کاروران (هر حساب هر KARVAR_SYNC_MINUTES دقیقه)
         from .services import scheduler_step
         contribute('workflow_scheduler_steps', ('energy_karvar_sync', scheduler_step))
+        # دسته‌ی ورود فهرست هدف که رشته‌ی پس‌زمینه‌اش مرده یا شروع نشده دوباره اجرا می‌شود (targets.py)
+        from .targets import scheduler_step as target_import_step
+        contribute('workflow_scheduler_steps', ('energy_target_import', target_import_step))
 
         # شرکتی که حساب، اشتراک یا درخواست کاروران دارد حذف نمی‌شود (داده‌ی مشترکین از دست نمی‌رود)
         contribute('company_delete_blockers', (60, 'karvar_account', 'این شرکت حساب کاروران دارد.'))
         contribute('company_delete_blockers', (61, 'energy_subscriptions', 'این شرکت اشتراک گاز ثبت‌شده دارد.'))
         contribute('company_delete_blockers', (62, 'energy_requests', 'این شرکت درخواست ثبت اشتراک دارد.'))
+        contribute('company_delete_blockers', (63, 'energy_targets', 'این شرکت فهرست مشترکین هدف دارد.'))
+        contribute('company_delete_blockers', (64, 'energy_target_imports', 'این شرکت سابقه‌ی ورود فهرست هدف دارد.'))
 
         # نمونهٔ اعلام گردش کار روی موتور هسته (طرح ۲.۳؛ نمونهٔ کامل: personnel/workflows.py حسابداری).
         # هسته مرحله، دریافت‌کننده (نقش انتساب + مجوز بخشی مرحله)، سابقه و «کارهای من» را نگه می‌دارد؛

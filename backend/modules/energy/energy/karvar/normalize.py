@@ -27,6 +27,19 @@ def to_latin_digits(value) -> str:
     return str(value if value is not None else '').translate(_DIGIT_MAP).strip()
 
 
+# ي ى ك عربی به ی و ک فارسی؛ نشانه‌های جهت (RLM، LRM) حذف
+_ARABIC_LETTERS = str.maketrans({0x064A: 0x06CC, 0x0649: 0x06CC, 0x0643: 0x06A9, 0x200F: None, 0x200E: None})
+_SPACES_RE = re.compile(r'\s+')
+
+
+def normalize_text(value) -> str:
+    """متن یکسان‌شده: «ي/ك» عربی به فارسی، رقم انگلیسی، فاصله‌های تکراری یکی و دو طرف حذف."""
+    if value is None:
+        return ''
+    text = str(value).translate(_ARABIC_LETTERS).translate(_DIGIT_MAP)
+    return _SPACES_RE.sub(' ', text).strip()
+
+
 def normalize_keyno(value) -> str:
     """
     شماره اشتراک یکسان‌شده: رقم انگلیسی بدون صفرهای ابتدایی.

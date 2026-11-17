@@ -3,7 +3,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from . import views
+from . import views, views_targets
 
 
 @api_view(['GET'])
@@ -22,4 +22,7 @@ urlpatterns = [
     path('enrollments/<int:pk>/', views.EnrollmentDetailView.as_view(), name='energy_enrollment_detail'),
     path('enrollments/<int:pk>/verify/', views.EnrollmentVerifyView.as_view(), name='energy_enrollment_verify'),
     path('enrollments/<int:pk>/resend/', views.EnrollmentResendView.as_view(), name='energy_enrollment_resend'),
+    path('targets/imports/', views_targets.TargetImportListView.as_view(), name='energy_target_imports'),
+    path('targets/imports/<int:pk>/', views_targets.TargetImportDetailView.as_view(),
+         name='energy_target_import_detail'),
 ]

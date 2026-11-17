@@ -13,6 +13,10 @@ export const ENERGY_ROUTES: Routes = [
     canDeactivate: [energyLeaveGuard],
   },
   {
+    path: 'target-import',
+    loadComponent: () => import('./components/target-import-page/target-import-page').then(m => m.EnergyTargetImportPage),
+  },
+  {
     path: 'karvar',
     loadComponent: () => import('./components/karvar-account-page/karvar-account-page').then(m => m.EnergyKarvarAccountPage),
     canDeactivate: [energyLeaveGuard],

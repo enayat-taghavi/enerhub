@@ -9,6 +9,7 @@ export const ENERGY_ICONS = {
   subscriber: 'user',
   password: 'key',
   simulator: 'shield',
+  targetImport: 'upload',
 } as const satisfies Record<string, IconName>;
 
 /** آیکون هر وضعیت درخواست ثبت، از فرهنگ وضعیت‌های هسته */

@@ -2,6 +2,8 @@
 doc/data/
 doc/قرارداد/
 doc/raw_api_dump.json
+# Uploaded target-subscriber Excel files (energy targets.import_root(), outside MEDIA_ROOT)
+backend/private_uploads/
 
 # Temporary reference of the first manual Karvar portal; removed after stage ج of the bootstrap plan
 /karvar_portal.py

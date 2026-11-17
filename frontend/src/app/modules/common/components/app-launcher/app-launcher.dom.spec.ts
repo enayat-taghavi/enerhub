@@ -9,10 +9,11 @@ import { AppLauncherComponent } from './app-launcher';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { AppPersonaService } from '../../../../core/services/app-persona.service';
 import { AuthStore } from '../../../../core/stores/auth.store';
-import { ModuleRegistryService, getModuleRegistry } from '../../../../core/modules/module-registry.service';
+import { ModuleRegistryService } from '../../../../core/modules/module-registry.service';
 import { ConfigApiService } from '../../../../core/api/config-api.service';
 import { CommunicationService } from '../../../../core/services/communication.service';
 import { Router } from '@angular/router';
+import { fakeModule } from '../../../../core/modules/testing/fake-modules';
 
 function createStorageMock() {
   let store: Record<string, string> = {};
@@ -28,6 +29,21 @@ function createStorageMock() {
 
 (globalThis as any).localStorage = createStorageMock();
 
+// دو ماژول ساختگی با کاشی غنی تا آزمون به ماژول واقعی نصب‌شده در بیلد وابسته نباشد.
+// alpha: عنوان کارت جدا (cardTitleFa)؛ beta: کلید اپ متفاوت از کد و نام مستعار (مثل ماژول‌هایی که با نام دیگری در allowed_apps می‌آیند).
+// رفتار کاشی‌های ماژول‌های واقعی انبار و مالی در cross-module-specs/app-launcher.characterization.spec.ts ثبت است.
+const ALPHA = fakeModule('alpha', {
+  extensions: {
+    launcherTile: { themeColor: 'indigo', tags: [], appKey: 'alpha', enterLabelFa: 'ورود به آلفا', cardTitleFa: 'کارت غنی آلفا' }
+  }
+});
+const BETA = fakeModule('beta', {
+  aliases: ['beta_app', 'beta_legacy'],
+  extensions: {
+    launcherTile: { themeColor: 'emerald', tags: [], appKey: 'beta_app', enterLabelFa: 'ورود به بتا' }
+  }
+});
+
 describe('AppLauncherComponent DOM & Modular Layout Tests', () => {
   let component: AppLauncherComponent;
   let registry: ModuleRegistryService;
@@ -42,7 +58,7 @@ describe('AppLauncherComponent DOM & Modular Layout Tests', () => {
   beforeEach(() => {
     mockAuth = {
       userName: () => 'کاربر آزمون',
-      user: () => ({ username: 'admin', allowed_apps: ['warehouse', 'accounting', 'personnel', 'finance'] }),
+      user: () => ({ username: 'admin', allowed_apps: ['alpha', 'beta_app'] }),
       userRoleTitles: () => ['مدیر سیستم'],
       logout: vi.fn()
     };
@@ -50,14 +66,12 @@ describe('AppLauncherComponent DOM & Modular Layout Tests', () => {
     mockPersona = {
       isSuperuser: () => false,
       canAccessApp: vi.fn().mockReturnValue(true),
-      hasWarehouseAccess: () => true,
-      hasPersonnelAccess: () => true,
       hasOperationsAccess: () => false,
       switchApp: vi.fn()
     };
 
     mockConfigApi = {
-      getPublicConfig: () => of({ installed_modules: ['warehouse', 'accounting'] })
+      getPublicConfig: () => of({ installed_modules: ['alpha', 'beta'] })
     };
 
     mockRouter = {
@@ -69,6 +83,8 @@ describe('AppLauncherComponent DOM & Modular Layout Tests', () => {
     };
 
     registry = new ModuleRegistryService();
+    registry.registerModule(ALPHA);
+    registry.registerModule(BETA);
 
     injector = Injector.create({
       providers: [
@@ -92,84 +108,86 @@ describe('AppLauncherComponent DOM & Modular Layout Tests', () => {
     try {
       localStorage.removeItem('wh_installed_modules');
     } catch {}
-    getModuleRegistry().setInstalledModules(['warehouse', 'accounting']);
     vi.restoreAllMocks();
   });
 
-  it('حالت ۱: هر دو ماژول انبار و مالی فعال — نمایش هر دو کارت و ساختار دو ستونی', () => {
-    registry.setInstalledModules(['warehouse', 'accounting']);
+  it('حالت ۱: هر دو ماژول فعال — نمایش هر دو کارت غنی و ساختار دو ستونی', () => {
+    registry.setInstalledModules(['alpha', 'beta']);
 
-    expect(component.richCards().some(c => c.code === 'warehouse')).toBe(true);
-    expect(component.richCards().some(c => c.code === 'accounting')).toBe(true);
+    expect(component.richCards().some(c => c.code === 'alpha')).toBe(true);
+    expect(component.richCards().some(c => c.code === 'beta')).toBe(true);
+    expect(component.richCards().find(c => c.code === 'alpha')?.title).toBe('کارت غنی آلفا');
+    expect(component.richCards().find(c => c.code === 'beta')?.title).toBe(BETA.titleFa);
     expect(component.isSingleAppMode).toBe(false);
     expect(component.visibleCardsCount).toBe(2);
     expect(component.gridContainerClass).toContain('md:grid-cols-2');
 
     const cards = component.appCards();
-    expect(cards.some(c => c.code === 'warehouse')).toBe(true);
-    expect(cards.some(c => c.code === 'personnel')).toBe(true);
-    expect(cards.find(c => c.code === 'warehouse')?.title).toBe('سامانه انبارداری و ره‌گیری کالا');
-    expect(cards.find(c => c.code === 'personnel')?.title).toBe('سامانه مالی، حقوق و کارکرد');
+    expect(cards.some(c => c.code === 'alpha')).toBe(true);
+    expect(cards.some(c => c.code === 'beta_app')).toBe(true);
+    expect(cards.find(c => c.code === 'alpha')?.title).toBe(ALPHA.titleFa);
+    expect(cards.find(c => c.code === 'beta_app')?.title).toBe(BETA.titleFa);
   });
 
-  it('حالت ۲: فقط ماژول انبار فعال — نمایش حالت تک‌ماژول و عدم نمایش مالی', () => {
-    registry.setInstalledModules(['warehouse']);
+  it('حالت ۲: فقط ماژول اول فعال — نمایش حالت تک‌ماژول و عدم نمایش ماژول دوم', () => {
+    registry.setInstalledModules(['alpha']);
 
-    expect(component.richCards().some(c => c.code === 'warehouse')).toBe(true);
-    expect(component.richCards().some(c => c.code === 'accounting')).toBe(false);
+    expect(component.richCards().some(c => c.code === 'alpha')).toBe(true);
+    expect(component.richCards().some(c => c.code === 'beta')).toBe(false);
     expect(component.isSingleAppMode).toBe(true);
     expect(component.visibleCardsCount).toBe(1);
     expect(component.gridContainerClass).toBe('max-w-xl mx-auto');
 
     const cards = component.appCards();
-    expect(cards.some(c => c.code === 'warehouse')).toBe(true);
-    expect(cards.some(c => c.code === 'personnel')).toBe(false);
+    expect(cards.some(c => c.code === 'alpha')).toBe(true);
+    expect(cards.some(c => c.code === 'beta_app')).toBe(false);
   });
 
-  it('حالت ۳: فقط ماژول مالی فعال — نمایش کارت مالی و پنهان شدن کارت انبار', () => {
-    registry.setInstalledModules(['accounting']);
+  it('حالت ۳: فقط ماژول دوم فعال — نمایش کارت آن و پنهان شدن کارت ماژول اول', () => {
+    registry.setInstalledModules(['beta']);
 
-    expect(component.richCards().some(c => c.code === 'warehouse')).toBe(false);
-    expect(component.richCards().some(c => c.code === 'accounting')).toBe(true);
+    expect(component.richCards().some(c => c.code === 'alpha')).toBe(false);
+    expect(component.richCards().some(c => c.code === 'beta')).toBe(true);
     expect(component.isSingleAppMode).toBe(true);
     expect(component.visibleCardsCount).toBe(1);
     expect(component.gridContainerClass).toBe('max-w-xl mx-auto');
 
     const cards = component.appCards();
-    expect(cards.some(c => c.code === 'warehouse')).toBe(false);
-    expect(cards.some(c => c.code === 'personnel')).toBe(true);
+    expect(cards.some(c => c.code === 'alpha')).toBe(false);
+    expect(cards.some(c => c.code === 'beta_app')).toBe(true);
   });
 
-  it('سوپریوزر با allowed_apps بدون operations — کارت عملیات شمرده می‌شود (سه ستون در نسخهٔ کامل)', () => {
-    mockAuth.user = () => ({ username: 'root', allowed_apps: ['warehouse', 'finance'] });
+  it('سوپریوزر با allowed_apps بدون operations (ماژول دوم با نام مستعار) — کارت عملیات شمرده می‌شود (سه ستون)', () => {
+    mockAuth.user = () => ({ username: 'root', allowed_apps: ['alpha', 'beta_legacy'] });
     mockPersona.isSuperuser = () => true;
     mockPersona.hasOperationsAccess = () => true;
-    registry.setInstalledModules(['warehouse', 'accounting']);
+    registry.setInstalledModules(['alpha', 'beta']);
 
     expect(component.appCards().some(c => c.code === 'operations')).toBe(true);
+    expect(component.appCards().some(c => c.code === 'beta_app')).toBe(true);
     expect(component.visibleCardsCount).toBe(3);
     expect(component.gridContainerClass).toContain('lg:grid-cols-3');
   });
 
   it('سوپریوزر در نسخهٔ تک‌ماژول — دو کارت (ماژول و عملیات) و نه حالت تک‌ماژول', () => {
-    mockAuth.user = () => ({ username: 'root', allowed_apps: ['warehouse'] });
+    mockAuth.user = () => ({ username: 'root', allowed_apps: ['alpha'] });
     mockPersona.isSuperuser = () => true;
     mockPersona.hasOperationsAccess = () => true;
-    registry.setInstalledModules(['warehouse']);
+    registry.setInstalledModules(['alpha']);
 
     expect(component.visibleCardsCount).toBe(2);
     expect(component.isSingleAppMode).toBe(false);
   });
 
   it('ورود به برنامه سوئیچ به persona مناسب و خروج از بافت انبار انجام می‌دهد', () => {
-    registry.setInstalledModules(['warehouse', 'accounting']);
-    component.enterApp('warehouse');
+    registry.setInstalledModules(['alpha', 'beta']);
+    component.enterApp('alpha');
     expect(mockStore.setWarehouseContext).toHaveBeenCalledWith(false);
-    expect(mockPersona.switchApp).toHaveBeenCalledWith('warehouse');
+    expect(mockPersona.switchApp).toHaveBeenCalledWith('alpha');
   });
 
   it('ماژول ساختگی سوم sample — کاشی ماژول sample رندر می‌شود و تعداد کاشی‌ها با visibleCardsCount برابر است', () => {
-    mockAuth.user = () => ({ username: 'admin', allowed_apps: ['warehouse', 'accounting', 'sample'] });
+    mockAuth.user = () => ({ username: 'admin', allowed_apps: ['alpha', 'beta_app', 'sample'] });
     const SAMPLE_MODULE: any = {
       code: 'sample',
       titleFa: 'ماژول نمونه',
@@ -190,7 +208,7 @@ describe('AppLauncherComponent DOM & Modular Layout Tests', () => {
       }
     };
     registry.registerModule(SAMPLE_MODULE);
-    registry.setInstalledModules(['warehouse', 'accounting', 'sample']);
+    registry.setInstalledModules(['alpha', 'beta', 'sample']);
 
     const extras = component.extraCards();
     expect(extras.length).toBe(1);
@@ -199,7 +217,7 @@ describe('AppLauncherComponent DOM & Modular Layout Tests', () => {
     expect(extras[0].routePrefix).toBe('/app/sample');
     expect(extras[0].themeColor).toBe('amber');
 
-    // ۲ کاشی غنی (انبار و مالی) + ۱ کاشی عمومی ماژول نمونه = ۳
+    // ۲ کاشی غنی (alpha و beta) + ۱ کاشی عمومی ماژول نمونه = ۳
     expect(component.visibleCardsCount).toBe(3);
     expect(component.isSingleAppMode).toBe(false);
 
@@ -207,4 +225,3 @@ describe('AppLauncherComponent DOM & Modular Layout Tests', () => {
     expect(mockPersona.switchApp).toHaveBeenCalledWith('sample');
   });
 });
-

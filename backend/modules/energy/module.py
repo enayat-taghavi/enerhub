@@ -52,6 +52,10 @@ ENERGY_PERMISSIONS = (
      'scope': 'section', 'defaults': ('energy_member', 'energy_admin')},
     {'code': 'import_energy_targets', 'label_fa': 'ورود فهرست مشترکین هدف', 'category': 'main',
      'scope': 'section', 'defaults': ('energy_admin',)},
+    {'code': 'view_energy_targets', 'label_fa': 'دیدن مشترکین هدف و پوشش', 'category': 'main',
+     'scope': 'section', 'defaults': ('energy_member', 'energy_admin')},
+    {'code': 'export_energy_targets', 'label_fa': 'خروجی اکسل مشترکین هدف', 'category': 'main',
+     'scope': 'section', 'defaults': ('energy_admin',)},
 )
 
 PERMISSIONS = ENERGY_PERMISSIONS

@@ -128,7 +128,7 @@ CONTRACT_CHOICES = (
 
 class TargetImportBatch(models.Model):
     """
-    یک بار ورود فایل اکسل فهرست مشترکین هدف شرکت گاز (مرحله‌ی د۲). فایل اصلی در پوشه‌ی خصوصی media می‌ماند.
+    یک بار ورود فایل اکسل فهرست مشترکین هدف شرکت گاز (مرحله‌ی د۲). فایل اصلی در پوشه‌ی خصوصی بیرون از media می‌ماند (targets.import_root).
     در هر شرکت حداکثر یک دسته‌ی در صف یا در حال پردازش وجود دارد (قید energy_one_active_import).
     """
     STATUS_PENDING = 'pending'
@@ -239,6 +239,53 @@ class TargetSubscriber(models.Model):
 
     def __str__(self):
         return self.keyno
+
+
+class TargetExportJob(models.Model):
+    """
+    خروجی اکسل فهرست مشترکین هدف در پس‌زمینه (مرحله‌ی د۴). فایل فقط رونوشت داده است: در پوشه‌ی خصوصی بیرون
+    از media ساخته و فقط به سازنده‌اش در همان شرکت داده می‌شود و پس از ENERGY_EXPORT_KEEP_HOURS پاک می‌شود.
+    """
+    STATUS_PENDING = 'pending'
+    STATUS_RUNNING = 'running'
+    STATUS_DONE = 'done'
+    STATUS_FAILED = 'failed'
+    STATUS_CHOICES = (
+        (STATUS_PENDING, 'در صف'),
+        (STATUS_RUNNING, 'در حال ساخت'),
+        (STATUS_DONE, 'آماده'),
+        (STATUS_FAILED, 'ناموفق'),
+    )
+    ACTIVE_STATUSES = (STATUS_PENDING, STATUS_RUNNING)
+
+    company = models.ForeignKey('companies.Company', on_delete=models.PROTECT, related_name='energy_target_exports')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    filters = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    progress = models.PositiveSmallIntegerField(default=0)
+    total_rows = models.PositiveIntegerField(default=0)
+    rows_written = models.PositiveIntegerField(default=0)
+    file_path = models.CharField(max_length=500, blank=True, default='')
+    file_size = models.PositiveBigIntegerField(default=0)
+    error_message = models.CharField(max_length=300, blank=True, default='')
+    heartbeat_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    file_removed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'خروجی فهرست هدف'
+        verbose_name_plural = 'خروجی‌های فهرست هدف'
+        ordering = ('-created_at', '-id')
+        indexes = [models.Index(fields=['company', 'created_by', '-created_at'], name='energy_export_owner')]
+        constraints = [
+            models.UniqueConstraint(fields=['company', 'created_by'], condition=Q(status__in=('pending', 'running')),
+                                    name='energy_one_active_export'),
+        ]
+
+    def __str__(self):
+        return f'خروجی {self.pk}'
 
 
 class MonthlyConsumption(models.Model):

@@ -21,6 +21,10 @@ DEFAULTS = {
     # پوشه‌ی خصوصی فایل‌های ورود فهرست هدف؛ خالی یعنی <پوشه‌ی بالای MEDIA_ROOT>/private_uploads/energy_imports.
     # هرگز زیر MEDIA_ROOT نباشد: مسیر /media/ هسته فایل را بدون ورود سرو می‌کند.
     'ENERGY_IMPORT_DIR': '',
+    # پوشه‌ی خصوصی خروجی‌های اکسل فهرست هدف (خالی یعنی private_uploads/energy_exports)، با همان شرط
+    'ENERGY_EXPORT_DIR': '',
+    # نگهداری فایل خروجی (ساعت)؛ خروجی فقط رونوشت داده است و پس از آن برای حفظ حریم پاک می‌شود
+    'ENERGY_EXPORT_KEEP_HOURS': 24,
     # فقط شبیه‌ساز
     'KARVAR_SIM_OTP': '12345',
     'KARVAR_SIM_PROVINCES': (5,),

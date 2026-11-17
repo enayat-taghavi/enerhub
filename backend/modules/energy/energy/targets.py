@@ -320,14 +320,21 @@ class ImportRowError(Exception):
 
 # ---------------------------------------------------------------- فایل
 
-def import_root() -> Path:
-    """ریشه‌ی پوشه‌ی خصوصی فایل‌ها؛ روی سرور: shared/private_uploads/energy_imports کنار shared/media."""
-    configured = str(conf.get('ENERGY_IMPORT_DIR') or '').strip()
+def private_root(setting, default_name) -> Path:
+    """
+    پوشه‌ی خصوصی فایل‌های داده‌ی مشترک؛ روی سرور: shared/private_uploads/<نام> کنار shared/media.
+    هرگز زیر MEDIA_ROOT نیست، چون مسیر /media/ هسته هر فایلی را بدون ورود سرو می‌کند.
+    """
+    configured = str(conf.get(setting) or '').strip()
     media = Path(settings.MEDIA_ROOT).resolve()
-    root = Path(configured) if configured else media.parent / 'private_uploads' / 'energy_imports'
+    root = Path(configured) if configured else media.parent / 'private_uploads' / default_name
     if root.resolve() == media or media in root.resolve().parents:
-        raise ImproperlyConfigured('ENERGY_IMPORT_DIR must not be inside MEDIA_ROOT.')
+        raise ImproperlyConfigured(f'{setting} must not be inside MEDIA_ROOT.')
     return root
+
+
+def import_root() -> Path:
+    return private_root('ENERGY_IMPORT_DIR', 'energy_imports')
 
 
 def imports_dir(company_id) -> Path:

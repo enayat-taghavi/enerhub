@@ -14,10 +14,15 @@ set "ROOT_DIR=%~dp0..\.."
 set "BACKEND_DIR=%ROOT_DIR%\backend"
 set "FRONT_DIR=%ROOT_DIR%\frontend"
 set "WH_MOD_VAL=energy"
+rem KARVAR_BACKEND: "real" = the real Karvar web service (user decision, 24 Nov 2026: this test machine is
+rem connected to the real service); "simulator" = the Karvar simulator. Backend and workflow scheduler
+rem (status sync with key-list) both use it. Real submit-key/verify-otp/resend-otp texts a real subscriber.
+set "KARVAR_VAL=real"
 rem PORTAL_SMS_BACKEND=test: subscriber portal login with the fixed test code (no SMS); test machine only,
-rem refused by the backend when DJANGO_ENV=production or KARVAR_BACKEND=real.
-rem ENERGY_PORTAL_COMPANY=TST: portal registrations go to the test company TST (simulator).
-set "BACKEND_CMD=set WH_MODULES=%WH_MOD_VAL%&& set PORTAL_SMS_BACKEND=test&& set ENERGY_PORTAL_COMPANY=TST&& .\venv\Scripts\python.exe -m daphne -b 0.0.0.0 -p 8100 config.asgi:application"
+rem refused by the backend when DJANGO_ENV=production or KARVAR_BACKEND=real, so with KARVAR_VAL=real the
+rem portal login stays closed until the Kavenegar sender is set up.
+rem ENERGY_PORTAL_COMPANY=TST: portal registrations go to the test company TST.
+set "BACKEND_CMD=set WH_MODULES=%WH_MOD_VAL%&& set KARVAR_BACKEND=%KARVAR_VAL%&& set PORTAL_SMS_BACKEND=test&& set ENERGY_PORTAL_COMPANY=TST&& .\venv\Scripts\python.exe -m daphne -b 0.0.0.0 -p 8100 config.asgi:application"
 set "PANEL_BUILD_CMD=node tools/build-for-modules.js --modules=%WH_MOD_VAL% --delete-output-path=false"
 set "PANEL_SERVE_CMD=set WH_FRONT_PORT=4400&& set WH_BACKEND_URL=http://127.0.0.1:8100&& node server.js"
 set "PANEL_DEV_CMD=npm run start -- --port 4500"
@@ -81,7 +86,7 @@ exit /b 0
 :START_WORKER
 call :STOP_WORKER
 wt -w 0 new-tab -d "%BACKEND_DIR%" --title "Enerhub GDrive Worker" cmd /k "set ENERHUB_WORKER=1&& set WH_MODULES=%WH_MOD_VAL%&& for /l %%i in (1,0,2) do (.\venv\Scripts\python.exe -X utf8 manage.py run_gdrive_sync_worker --interval 5 & timeout /t 10 /nobreak >nul)"
-wt -w 0 new-tab -d "%BACKEND_DIR%" --title "Enerhub Workflow Scheduler" cmd /k "set ENERHUB_WORKER=1&& set WH_MODULES=%WH_MOD_VAL%&& for /l %%i in (1,0,2) do (.\venv\Scripts\python.exe -X utf8 manage.py run_workflow_scheduler --interval 60 & timeout /t 10 /nobreak >nul)"
+wt -w 0 new-tab -d "%BACKEND_DIR%" --title "Enerhub Workflow Scheduler" cmd /k "set ENERHUB_WORKER=1&& set WH_MODULES=%WH_MOD_VAL%&& set KARVAR_BACKEND=%KARVAR_VAL%&& for /l %%i in (1,0,2) do (.\venv\Scripts\python.exe -X utf8 manage.py run_workflow_scheduler --interval 60 & timeout /t 10 /nobreak >nul)"
 exit /b 0
 
 :DO_FULL

@@ -109,7 +109,7 @@ class KavenegarLoginTests(TestCase):
             mobile = f'0917000000{index}'
             with self.assertLogs('energy_portal', level='ERROR') as logs:
                 res = self.ask(mobile)
-            self.assertEqual((res.status_code, res.data['code']), (502, 'SMS_FAILED'), expected)
+            self.assertEqual((res.status_code, res.data['code']), (503, 'SMS_FAILED'), expected)
             row = LoginCode.objects.get(mobile=mobile)
             self.assertLessEqual(row.expires_at, timezone.now())       # کد نرسیده پذیرفته نمی‌شود
             account = PortalSmsAccount.objects.get()
@@ -119,7 +119,7 @@ class KavenegarLoginTests(TestCase):
     def test_empty_entries_is_failure(self):
         configure_account()
         use_transport(self, FakeTransport(entries=[]))
-        self.assertEqual(self.ask().status_code, 502)
+        self.assertEqual(self.ask().status_code, 503)
 
     def test_not_configured_or_inactive_closes_login(self):
         use_transport(self, FakeTransport())

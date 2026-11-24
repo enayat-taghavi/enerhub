@@ -92,7 +92,9 @@ def require_settings_perm(request, company):
 
 
 def karvar_error_response(exc: KarvarError):
-    http = exc.http_status if exc.http_status and 400 <= exc.http_status < 500 else 502
+    # خطای کاروران یا شبکه ۵۰۳ است نه ۵۰۲: کلادفلر به‌جای پاسخ ۵۰۲/۵۰۴ مبدأ صفحه‌ی خطای خودش را می‌دهد و کد و
+    # پیام فارسی ما به مرورگر نمی‌رسد (کاربر فقط «سرور در دسترس نیست» می‌دید). ۵۰۳ با کد را رابط همان‌طور نشان می‌دهد.
+    http = exc.http_status if exc.http_status and 400 <= exc.http_status < 500 else 503
     if exc.code == 'NOT_CONFIGURED':
         http = 409
     return Response(exc.as_dict(), status=http)

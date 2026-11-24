@@ -161,7 +161,7 @@ def request_code(mobile: str, ip: str | None, pow_answer=None) -> CodeSent:
         LoginCode.objects.filter(pk=row.pk).update(expires_at=now)    # کد نرسیده پذیرفته نمی‌شود
         logger.error('energy_portal: login SMS send failed (sender=%s, error=%s)',
                      getattr(sender, 'name', '?'), exc.code)
-        raise LoginError('SMS_FAILED', 'ارسال پیامک ناموفق بود؛ کمی بعد دوباره تلاش کنید.', http=502)
+        raise LoginError('SMS_FAILED', 'ارسال پیامک ناموفق بود؛ کمی بعد دوباره تلاش کنید.', http=503)
     return CodeSent(expires_in=ttl, resend_in=_gap_after(count + 1))
 
 

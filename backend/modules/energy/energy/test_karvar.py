@@ -265,6 +265,44 @@ class ClientErrorParsingTests(SimpleTestCase):
         with self.assertRaises(ValueError):
             HttpTransport('http://karvar.artadata.ir/api')
 
+    def test_submit_key_gets_longer_timeout(self):
+        """submit-key مهلت ۶۰ ثانیه دارد و بقیه همان پیش‌فرض؛ هیچ تماس واقعی برقرار نمی‌شود."""
+        import io
+        from unittest import mock
+        from energy.karvar.client import HttpTransport
+        transport = HttpTransport('https://karvar.artadata.ir/api')
+        seen = []
+
+        def fake_open(req, timeout):
+            seen.append((req.full_url.rsplit('/', 1)[-1], timeout))
+            resp = mock.MagicMock(status=200)
+            resp.__enter__.return_value = resp
+            resp.read.return_value = b'{"status": true}'
+            return resp
+
+        with mock.patch.object(transport._opener, 'open', side_effect=fake_open):
+            transport.request('POST', 'submit-key', body={'keyno': '5123456789'})
+            transport.request('POST', 'login', body={})
+        self.assertEqual(seen, [('submit-key', 60), ('login', 20)])
+
+    def test_submit_key_concurrency_cap(self):
+        """وقتی همه‌ی جاهای submit-key پر است، درخواست بی‌تماس با کاروران رد می‌شود و جا پس از کار آزاد می‌شود."""
+        from unittest import mock
+        from energy.karvar import client as client_mod
+        transport = mock.MagicMock()
+        transport.request.return_value = (200, {'status': True, 'details': {}})
+        karvar = client_mod.KarvarClient(transport, 'u', 'p', cache_key='cap-test')
+        karvar._token = lambda: 'tok'
+        with mock.patch.object(client_mod, '_SUBMIT_SLOTS', client_mod.threading.BoundedSemaphore(1)) as slots:
+            slots.acquire()
+            with self.assertRaises(KarvarError) as ctx:
+                karvar.submit_key('5123456789')
+            self.assertEqual(ctx.exception.code, 'RATE_LIMIT_EXCEEDED')
+            transport.request.assert_not_called()
+            slots.release()
+            karvar.submit_key('5123456789')
+            self.assertTrue(slots.acquire(blocking=False))     # پس از تماس جا آزاد شده است
+
     def test_outbound_limiter_rejects_when_full(self):
         limiter = OutboundLimiter(per_second=2, max_wait=0)
         limiter.acquire()

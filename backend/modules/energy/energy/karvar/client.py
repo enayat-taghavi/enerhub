@@ -23,6 +23,13 @@ logger = logging.getLogger('energy.karvar')
 
 TOKEN_MARGIN_SECONDS = 60
 DEFAULT_TIMEOUT_SECONDS = 20
+# submit-key استعلام از سامانه‌ی شرکت گاز است و گاهی بیش از ۲۰ ثانیه طول می‌کشد (دیده‌شده ۲۴ نوامبر ۲۰۲۶)؛
+# مهلت کوتاه پاسخ را می‌بُرد در حالی که شاید کاروران پیامک را فرستاده باشد. زیر سقف ۱۰۰ ثانیه‌ی کلادفلر می‌ماند.
+SLOW_PATH_TIMEOUTS = {'submit-key': 60}
+# با مهلت طولانی، چند submit-key هم‌زمان می‌توانند رشته‌های سرور را نگه دارند؛ بیش از این تعداد هم‌زمان در هر
+# پروسه فوراً با RATE_LIMIT_EXCEEDED رد می‌شود (پیش از هر تماس، پس پیامکی نمی‌رود).
+MAX_CONCURRENT_SUBMITS = 6
+_SUBMIT_SLOTS = threading.BoundedSemaphore(MAX_CONCURRENT_SUBMITS)
 
 
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -56,7 +63,8 @@ class HttpTransport:
         if token:
             req.add_header('Authorization', f'Bearer {token}')
         try:
-            with self._opener.open(req, timeout=self.timeout) as resp:
+            timeout = max(self.timeout, SLOW_PATH_TIMEOUTS.get(path.strip('/'), 0))
+            with self._opener.open(req, timeout=timeout) as resp:
                 status, raw = resp.status, resp.read(MAX_RESPONSE_BYTES + 1)
         except urllib.error.HTTPError as exc:
             status, raw = exc.code, exc.read(MAX_RESPONSE_BYTES + 1)
@@ -200,7 +208,12 @@ class KarvarClient:
         mobile = self._mobile(mobile)
         if mobile:
             body['mobile'] = mobile
-        data = self._call('POST', 'submit-key', body=body)
+        if not _SUBMIT_SLOTS.acquire(blocking=False):
+            raise KarvarError('RATE_LIMIT_EXCEEDED', 429)
+        try:
+            data = self._call('POST', 'submit-key', body=body)
+        finally:
+            _SUBMIT_SLOTS.release()
         return data.get('details') or {}
 
     def verify_otp(self, keyno, otp, mobile=None) -> dict:

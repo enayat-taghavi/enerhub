@@ -131,7 +131,7 @@ class EnergyApiTests(TestCase):
         self.assertEqual(res.data['error'], 'PROVINCE_DENIED')
         self.assertIn('استان', res.data['message'])
         res = self.api(self.staff_a, self.a).post('/api/energy/enrollments/', {'keyno': '5123456500'}, format='json')
-        self.assertEqual(res.status_code, 502)
+        self.assertEqual(res.status_code, 503)
         self.assertEqual(res.data['error'], 'UPSTREAM_API_ERROR')
 
     def test_max_attempts_voids_request(self):

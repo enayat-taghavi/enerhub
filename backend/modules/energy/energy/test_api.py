@@ -15,7 +15,7 @@ from companies.models import Company, Project, ProjectSection, SectionAssignment
 from energy import services
 from energy.karvar import clear_token_cache
 from energy.karvar import simulator as sim_mod
-from energy.models import EnrollmentRequest, KarvarAccount, KarvarCallLog
+from energy.models import EnrollmentRequest, KarvarAccount, KarvarCallLog, Subscription, TargetImportBatch, TargetSubscriber
 
 KEY = '5123456789'
 OTP = '12345'
@@ -206,3 +206,81 @@ class EnergyApiTests(TestCase):
         res = client.post('/api/energy/enrollments/sync/')
         self.assertEqual(res.data['changed'], 1)
         self.assertEqual(EnrollmentRequest.objects.get(pk=req_id).status, 'verified')
+
+    def test_sync_imports_external_verified_and_pending_from_key_list(self):
+        karvar_client = services._client(KarvarAccount.objects.get(company=self.a))
+        karvar_client.submit_key(KEY)
+        karvar_client.submit_key('5123450001')
+        karvar_client.verify_otp('5123450001', OTP)
+
+        client = self.api(self.staff_a, self.a)
+        res = client.post('/api/energy/enrollments/sync/')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['changed'], 2)
+
+        listed = client.get('/api/energy/enrollments/').data['results']
+        by_key = {row['keyno']: row for row in listed}
+        self.assertEqual(set(by_key), {KEY, '5123450001'})
+        self.assertEqual(by_key[KEY]['status'], 'pending')
+        self.assertEqual(by_key['5123450001']['status'], 'verified')
+        self.assertIsNotNone(by_key['5123450001']['verified_at'])
+        self.assertTrue(by_key['5123450001']['name'])
+        self.assertEqual(by_key['5123450001']['mobile'], '09123450001')
+
+        # اجرای دوباره‌ی هم‌خوان‌سازی تکراری نمی‌سازد و شرکت دیگر چیزی نمی‌بیند
+        KarvarAccount.objects.filter(company=self.a).update(last_synced_at=timezone.now() - timedelta(minutes=5))
+        res_again = client.post('/api/energy/enrollments/sync/')
+        self.assertEqual(res_again.data['changed'], 0)
+        self.assertEqual(EnrollmentRequest.objects.filter(company=self.a).count(), 2)
+        self.assertEqual(self.api(self.staff_b, self.b).get('/api/energy/enrollments/').data['count'], 0)
+
+    def test_sync_updates_coverage_for_target_and_outside_subscriptions(self):
+        batch = TargetImportBatch.objects.create(
+            company=self.a, contract='residential', file_name='t.xlsx', file_path='x',
+            file_sha256='0' * 64, status='done')
+        TargetSubscriber.objects.create(
+            company=self.a, contract='residential', keyno=KEY, name='هدف',
+            first_batch=batch, last_batch=batch)
+        karvar_client = services._client(KarvarAccount.objects.get(company=self.a))
+        karvar_client.submit_key(KEY)
+        karvar_client.verify_otp(KEY, OTP)
+        karvar_client.submit_key('5123450001')
+        karvar_client.verify_otp('5123450001', OTP)
+
+        client = self.api(self.staff_a, self.a)
+        self.assertEqual(client.post('/api/energy/enrollments/sync/').data['changed'], 2)
+        cov = client.get('/api/energy/targets/coverage/').data
+        self.assertEqual((cov['total']['targets'], cov['total']['covered']), (1, 1))
+        self.assertEqual(cov['registered_outside'], 1)
+        targets = client.get('/api/energy/targets/').data['results']
+        self.assertEqual(targets[0]['registration'], 'covered')
+
+    def test_sync_preserves_old_expired_history_and_skips_stale_pending_race(self):
+        sub = Subscription.objects.create(company=self.a, keyno=KEY)
+        old_time = timezone.now() - timedelta(days=40)
+        old_req = EnrollmentRequest.objects.create(
+            company=self.a, subscription=sub, status='expired', requested_at=old_time,
+            expires_at=old_time + timedelta(days=3), last_sent_at=old_time)
+
+        karvar_client = services._client(KarvarAccount.objects.get(company=self.a))
+        karvar_client.submit_key(KEY)
+        karvar_client.verify_otp(KEY, OTP)
+
+        self.assertEqual(services.sync_company(KarvarAccount.objects.get(company=self.a)), 1)
+        self.assertEqual(EnrollmentRequest.objects.get(pk=old_req.pk).status, 'expired')
+        self.assertEqual(EnrollmentRequest.objects.filter(subscription=sub, status='verified').count(), 1)
+
+        # جلوگیری از بازگشت درخواست تازه‌باطل‌شده از پاسخ قدیمی key-list
+        sub2 = Subscription.objects.create(company=self.a, keyno='5123450002')
+        now = timezone.now()
+        EnrollmentRequest.objects.create(
+            company=self.a, subscription=sub2, status='voided', requested_at=now,
+            expires_at=now + timedelta(days=3), last_sent_at=now)
+        stale_pending = {
+            'is_verified': False, 'name': 'تست', 'city_name': 'شیراز', 'mobile': '09123450002',
+            'requested_at': now, 'verified_at': None,
+        }
+        changed = services._sync_chunk(
+            KarvarAccount.objects.get(company=self.a), ['5123450002'], {'5123450002': stale_pending}, now)
+        self.assertEqual(changed, 0)
+        self.assertFalse(EnrollmentRequest.objects.filter(subscription=sub2, status='pending').exists())

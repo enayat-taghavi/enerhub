@@ -352,4 +352,57 @@ describe('ActiveCompanyService (Tab Isolation & Multi-Tenant State)', () => {
       }
     });
   });
+
+  it('۱۸. ensureCompanyReady تا پایان درخواست در حال اجرای شرکت‌ها صبر می‌کند و هدر را می‌نشاند', () => {
+    mockHttpClient.get.mockReturnValue(of({ companies: [mockCompanyA], is_superuser: false, count: 1 }));
+    let done = false;
+    service.ensureCompanyReady().subscribe(() => { done = true; });
+    expect(done).toBe(true);
+    expect(service.activeCompanyId).toBe(1);
+    expect(mockSessionStorage.getItem('active_company_id')).toBe('1');
+
+    const callsAfterFirst = mockHttpClient.get.mock.calls.length;
+    service.ensureCompanyReady().subscribe();
+    expect(mockHttpClient.get.mock.calls.length).toBe(callsAfterFirst);
+  });
+
+  it('۱۹. اگر شناسه شرکت در حافظه باشد ولی از sessionStorage پاک شده باشد، loadAvailableCompanies آن را بازسازی می‌کند', () => {
+    service.selectCompany(mockCompanyA, false, false);
+    mockSessionStorage.removeItem('active_company_id');
+    mockHttpClient.get.mockReturnValue(of({ companies: [mockCompanyA], is_superuser: false, count: 1 }));
+
+    service.loadAvailableCompanies().subscribe();
+    expect(mockSessionStorage.getItem('active_company_id')).toBe('1');
+    expect(mockLocalStorage.getItem('active_company_id')).toBe('1');
+  });
+
+  it('۲۰. ensureCompanyReady در حین گارد ناوبری، تاریخچه و router.navigate را تغییر نمی‌دهد تا ناوبری بعد از ورود باطل نشود', () => {
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate');
+    const replaceSpy = vi.spyOn(window.history, 'replaceState');
+    mockHttpClient.get.mockReturnValue(of({ companies: [mockCompanyA], is_superuser: false, count: 1 }));
+
+    let done = false;
+    service.ensureCompanyReady().subscribe(() => { done = true; });
+
+    expect(done).toBe(true);
+    expect(service.activeCompanyId).toBe(1);
+    expect(mockSessionStorage.getItem('active_company_id')).toBe('1');
+    expect(navSpy).not.toHaveBeenCalled();
+    expect(replaceSpy).not.toHaveBeenCalled();
+  });
+
+  it('۲۱. اگر ناوبری انگولار در حال اجرا باشد، selectCompany ناوبری رقیب router.navigate شروع نمی‌کند', () => {
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate');
+    const replaceSpy = vi.spyOn(window.history, 'replaceState');
+    vi.spyOn(router, 'currentNavigation').mockReturnValue({ id: 1 } as any);
+
+    service.selectCompany(mockCompanyB, false, true);
+
+    expect(service.activeCompanyId).toBe(2);
+    expect(mockSessionStorage.getItem('active_company_id')).toBe('2');
+    expect(navSpy).not.toHaveBeenCalled();
+    expect(replaceSpy).not.toHaveBeenCalled();
+  });
 });

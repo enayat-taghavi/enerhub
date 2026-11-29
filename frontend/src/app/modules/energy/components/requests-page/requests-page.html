@@ -10,7 +10,7 @@
     <div cc-actions class="flex items-center gap-2">
       @if (canRegister()) {
         <button appAction="sync" [icon]="icons.karvar" label="به‌روزرسانی وضعیت" [busy]="syncing()" [disabled]="loading()"
-                hint="خواندن وضعیت درخواست‌های باز از کاروران" (click)="syncFromKarvar()" data-testid="requests-sync"></button>
+                hint="هم‌خوان‌سازی درخواست‌ها و اشتراک‌ها با کاروران" (click)="syncFromKarvar()" data-testid="requests-sync"></button>
         <button appAction="create" label="ثبت اشتراک" (click)="openEnroll()" data-testid="requests-new"></button>
       }
       <button appAction="refresh" label="تازه‌سازی" [busy]="loading()" (click)="load()" data-testid="requests-refresh"></button>

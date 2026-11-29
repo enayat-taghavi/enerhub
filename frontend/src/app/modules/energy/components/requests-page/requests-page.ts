@@ -129,7 +129,7 @@ export class EnergyRequestsPage implements OnInit {
     this.load();
   }
 
-  /** وضعیت درخواست‌های باز را از کاروران می‌خواند (فقط خواندن) و فهرست را تازه می‌کند */
+  /** وضعیت درخواست‌ها و اشتراک‌های کاروران را می‌خواند (فقط خواندن) و فهرست را تازه می‌کند */
   syncFromKarvar(): void {
     if (this.syncing()) return;
     this.syncing.set(true);

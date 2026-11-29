@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from . import conf
 from .karvar import KarvarError, build_client
-from .karvar.normalize import normalize_keyno, province_code
+from .karvar.normalize import normalize_keyno, normalize_mobile, province_code
 from .models import EnrollmentRequest, KarvarAccount, KarvarCallLog, Subscription
 
 REQUEST_LIFETIME = timedelta(days=3)
@@ -237,55 +237,262 @@ def resend(req: EnrollmentRequest, user) -> dict:
 
 # ---------------------------------------------------------------- هم‌خوان‌سازی (فقط خواندن از کاروران)
 
-def _keynos(client, account, status: str) -> dict:
-    """همه‌ی صفحه‌های key-list یک وضعیت: شماره اشتراک → AcceptTime."""
+SYNC_CHUNK_SIZE = 500
+MAX_KEY_LIST_PAGES = 2000
+REMOTE_PENDING_RACE_GRACE = timedelta(seconds=60)
+
+
+def _safe_keyno(value) -> str:
+    try:
+        return normalize_keyno(value)
+    except ValueError:
+        return ''
+
+
+def _safe_mobile(value) -> str:
+    if value in (None, ''):
+        return ''
+    try:
+        return normalize_mobile(value)
+    except ValueError:
+        return ''
+
+
+def _parse_unix_ts(value, fallback):
+    if value in (None, ''):
+        return fallback
+    try:
+        ts = int(value)
+    except (TypeError, ValueError):
+        return fallback
+    if ts <= 0:
+        return fallback
+    try:
+        return datetime.fromtimestamp(ts, tz=dt_timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        return fallback
+
+
+def _key_list_items(client, account, status: str, now, user=None) -> dict[str, dict]:
+    """همه‌ی صفحه‌های key-list یک وضعیت: شماره‌ی اشتراک یکسان‌شده ← اطلاعات کاروران."""
     out, page = {}, 1
+    is_verified = status == 'verified'
     while True:
-        data = _call(account, None, 'key-list', '', client.key_list, status, page, 500)
-        for row in data.get('data') or []:
-            out[str(row.get('KeyNo'))] = row.get('AcceptTime')
+        data = _call(account, user, 'key-list', '', client.key_list, status, page, 500)
+        rows = data.get('data') or []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            keyno = _safe_keyno(row.get('KeyNo'))
+            if not keyno or keyno in out:
+                continue
+            requested_at = _parse_unix_ts(row.get('RequestTime'), now)
+            out[keyno] = {
+                'is_verified': is_verified,
+                'name': str(row.get('Name') or '').strip()[:200],
+                'city_name': str(row.get('CityName') or '').strip()[:100],
+                'mobile': _safe_mobile(row.get('MobNo')),
+                'requested_at': requested_at,
+                'verified_at': _parse_unix_ts(row.get('AcceptTime'), now) if is_verified else None,
+            }
         pagination = data.get('pagination') or {}
-        if not pagination.get('has_next_page') or page >= 200:
+        try:
+            total_pages = int(pagination.get('total_pages')) if pagination.get('total_pages') is not None else None
+        except (TypeError, ValueError):
+            total_pages = None
+        if (not rows or not pagination.get('has_next_page')
+                or (total_pages is not None and page >= total_pages)
+                or page >= MAX_KEY_LIST_PAGES):
             return out
         page += 1
 
 
-def sync_company(account: KarvarAccount) -> int:
+def _sync_subscription_metadata(sub: Subscription, keyno: str, item: dict) -> None:
+    """پر کردن مشخصات اشتراک از key-list بدون پاک کردن داده‌ی ذخیره‌شده."""
+    updates = []
+    if sub.province_code is None:
+        pcode = province_code(keyno)
+        if pcode is not None:
+            sub.province_code = pcode
+            updates.append('province_code')
+    for field in ('name', 'city_name', 'mobile'):
+        value = item[field]
+        if value and getattr(sub, field) != value:
+            setattr(sub, field, value)
+            updates.append(field)
+    if updates:
+        sub.save(update_fields=[*updates, 'updated_at'])
+
+
+def _sync_chunk(account: KarvarAccount, chunk: list[str], remote_items: dict[str, dict], now) -> int:
+    """هم‌خوان‌سازی یک دسته از شماره‌های اشتراک درون تراکنش با قفل ردیف Subscription."""
+    changed = 0
+    reconcile_cutoff = now - timedelta(days=RECONCILE_DAYS)
+    with transaction.atomic():
+        existing_subs = set(
+            Subscription.objects.filter(company_id=account.company_id, keyno__in=chunk)
+            .values_list('keyno', flat=True)
+        )
+        new_subs = [
+            Subscription(
+                company_id=account.company_id,
+                keyno=keyno,
+                province_code=province_code(keyno),
+                name=remote_items[keyno]['name'],
+                city_name=remote_items[keyno]['city_name'],
+                mobile=remote_items[keyno]['mobile'],
+            )
+            for keyno in chunk if keyno not in existing_subs
+        ]
+        if new_subs:
+            Subscription.objects.bulk_create(new_subs, ignore_conflicts=True)
+
+        subs_by_keyno = {
+            sub.keyno: sub
+            for sub in Subscription.objects.select_for_update().filter(
+                company_id=account.company_id, keyno__in=chunk
+            )
+        }
+        reqs_by_sub: dict[int, list[EnrollmentRequest]] = {}
+        for req in (
+            EnrollmentRequest.objects.filter(
+                company_id=account.company_id,
+                subscription_id__in=[sub.pk for sub in subs_by_keyno.values()],
+            )
+            .order_by('-requested_at', '-id')
+        ):
+            reqs_by_sub.setdefault(req.subscription_id, []).append(req)
+
+        to_create: list[EnrollmentRequest] = []
+        for keyno in chunk:
+            sub = subs_by_keyno.get(keyno)
+            if sub is None:
+                continue
+            item = remote_items[keyno]
+            _sync_subscription_metadata(sub, keyno, item)
+            reqs = reqs_by_sub.get(sub.pk, [])
+
+            if item['is_verified']:
+                pending_req = next((r for r in reqs if r.status == EnrollmentRequest.STATUS_PENDING), None)
+                has_verified = any(r.status == EnrollmentRequest.STATUS_VERIFIED for r in reqs)
+                if has_verified and pending_req is None:
+                    continue
+                target_req = pending_req
+                if target_req is None and reqs:
+                    latest = reqs[0]
+                    if (latest.status in (EnrollmentRequest.STATUS_EXPIRED, EnrollmentRequest.STATUS_VOIDED)
+                            and latest.requested_at >= reconcile_cutoff):
+                        target_req = latest
+                if target_req is not None:
+                    changed += EnrollmentRequest.objects.filter(pk=target_req.pk).exclude(
+                        status=EnrollmentRequest.STATUS_VERIFIED
+                    ).update(
+                        status=EnrollmentRequest.STATUS_VERIFIED,
+                        verified_at=item['verified_at'],
+                        last_error_code='',
+                        updated_at=now,
+                    )
+                else:
+                    to_create.append(EnrollmentRequest(
+                        company_id=account.company_id,
+                        subscription=sub,
+                        status=EnrollmentRequest.STATUS_VERIFIED,
+                        channel='staff',
+                        created_by=None,
+                        mobile=item['mobile'] or sub.mobile,
+                        requested_at=item['requested_at'],
+                        expires_at=item['requested_at'] + REQUEST_LIFETIME,
+                        verified_at=item['verified_at'],
+                        remaining_attempts=MAX_ATTEMPTS,
+                        last_sent_at=item['requested_at'],
+                        last_error_code='',
+                    ))
+            else:
+                if any(r.status in (EnrollmentRequest.STATUS_VERIFIED, EnrollmentRequest.STATUS_PENDING) for r in reqs):
+                    continue
+                if any(r.requested_at >= item['requested_at'] - REMOTE_PENDING_RACE_GRACE for r in reqs):
+                    continue
+                to_create.append(EnrollmentRequest(
+                    company_id=account.company_id,
+                    subscription=sub,
+                    status=EnrollmentRequest.STATUS_PENDING,
+                    channel='staff',
+                    created_by=None,
+                    mobile=item['mobile'] or sub.mobile,
+                    requested_at=item['requested_at'],
+                    expires_at=item['requested_at'] + REQUEST_LIFETIME,
+                    verified_at=None,
+                    remaining_attempts=MAX_ATTEMPTS,
+                    last_sent_at=item['requested_at'],
+                    last_error_code='',
+                ))
+
+        if to_create:
+            EnrollmentRequest.objects.bulk_create(to_create)
+            changed += len(to_create)
+    return changed
+
+
+def sync_company(account: KarvarAccount, user=None) -> int:
     """
-    وضعیت درخواست‌های شرکت را با key-list هم‌خوان می‌کند (فقط خواندن از کاروران)؛ شمار ردیف‌های تغییرکرده.
-    - آخرین درخواست هر اشتراک (در انتظار، یا منقضی/باطل در ۳۰ روز اخیر) اگر در فهرست تأییدشده‌ها باشد تأیید می‌شود؛
-      تأییدی که بیرون از این درخواست در کاروران ثبت شده از دست نمی‌رود.
+    وضعیت درخواست‌ها و اشتراک‌های شرکت را با key-list هم‌خوان می‌کند (فقط خواندن از کاروران)؛ شمار ردیف‌های تغییرکرده.
+    - اشتراک‌های تأییدشده یا در انتظارِ کاروران که هنوز در سامانه نیستند نیز وارد می‌شوند تا در فهرست درخواست‌ها و
+      گزارش پوشش دیده شوند؛
+    - آخرین درخواست محلی (در انتظار، یا منقضی/باطل در ۳۰ روز اخیر) اگر در فهرست تأییدشده‌ها باشد تأیید می‌شود؛
     - درخواست در انتظاری که در کاروران دیگر در انتظار نیست و مهلتش گذشته منقضی می‌شود.
-    هر نوشتن شرطی است تا تغییر هم‌زمان (تأیید کارمند) بازنویسی نشود.
+    هر نوشتن شرطی یا درون قفل ردیف است تا تغییر هم‌زمان (تأیید کارمند) بازنویسی نشود.
     """
     now = timezone.now()
-    candidates = list(
-        EnrollmentRequest.objects.filter(company_id=account.company_id)
-        .filter(Q(status=EnrollmentRequest.STATUS_PENDING)
-                | Q(status__in=(EnrollmentRequest.STATUS_EXPIRED, EnrollmentRequest.STATUS_VOIDED),
-                    requested_at__gte=now - timedelta(days=RECONCILE_DAYS)))
-        .select_related('subscription').order_by('subscription_id', '-requested_at', '-id'))
-    if not candidates:
-        return 0
     client = _client(account)
-    verified = _keynos(client, account, 'verified')
-    has_pending = any(r.status == EnrollmentRequest.STATUS_PENDING for r in candidates)
-    still_pending = _keynos(client, account, 'pending') if has_pending else {}
-    changed, seen = 0, set()
-    for req in candidates:
-        latest = req.subscription_id not in seen
-        seen.add(req.subscription_id)
+    verified_map = _key_list_items(client, account, 'verified', now, user=user)
+    pending_map = {
+        k: v for k, v in _key_list_items(client, account, 'pending', now, user=user).items()
+        if k not in verified_map
+    }
+
+    changed = 0
+    expired_candidates = EnrollmentRequest.objects.filter(
+        company_id=account.company_id,
+        status=EnrollmentRequest.STATUS_PENDING,
+        expires_at__lte=now,
+    ).select_related('subscription')
+    for req in expired_candidates:
         keyno = req.subscription.keyno
-        if latest and keyno in verified:
-            accept = verified[keyno]
-            verified_at = datetime.fromtimestamp(int(accept), tz=dt_timezone.utc) if accept else now
-            changed += EnrollmentRequest.objects.filter(pk=req.pk).exclude(
-                status=EnrollmentRequest.STATUS_VERIFIED).update(
-                status=EnrollmentRequest.STATUS_VERIFIED, verified_at=verified_at, last_error_code='',
-                updated_at=now)
-        elif (req.status == EnrollmentRequest.STATUS_PENDING and keyno not in still_pending
-              and req.expires_at <= now):
+        if keyno not in verified_map and keyno not in pending_map:
             changed += int(_update_if_pending(req, now, status=EnrollmentRequest.STATUS_EXPIRED))
+
+    existing_verified = set(
+        EnrollmentRequest.objects.filter(
+            company_id=account.company_id,
+            status=EnrollmentRequest.STATUS_VERIFIED,
+            subscription__keyno__in=verified_map.keys(),
+        ).values_list('subscription__keyno', flat=True)
+    ) if verified_map else set()
+    blank_sub_keynos = set(
+        Subscription.objects.filter(
+            company_id=account.company_id,
+            keyno__in=verified_map.keys(),
+        ).filter(Q(name='') | Q(city_name='') | Q(mobile='')).values_list('keyno', flat=True)
+    ) if verified_map else set()
+    need_verified = [
+        k for k, item in verified_map.items()
+        if k not in existing_verified
+        or (k in blank_sub_keynos and (item['name'] or item['city_name'] or item['mobile']))
+    ]
+
+    existing_open_or_done = set(
+        EnrollmentRequest.objects.filter(
+            company_id=account.company_id,
+            status__in=(EnrollmentRequest.STATUS_PENDING, EnrollmentRequest.STATUS_VERIFIED),
+            subscription__keyno__in=pending_map.keys(),
+        ).values_list('subscription__keyno', flat=True)
+    ) if pending_map else set()
+    need_pending = [k for k in pending_map if k not in existing_open_or_done]
+
+    remote_items = {**pending_map, **verified_map}
+    todo_keynos = list(dict.fromkeys([*need_verified, *need_pending]))
+    for idx in range(0, len(todo_keynos), SYNC_CHUNK_SIZE):
+        changed += _sync_chunk(account, todo_keynos[idx:idx + SYNC_CHUNK_SIZE], remote_items, now)
     return changed
 
 

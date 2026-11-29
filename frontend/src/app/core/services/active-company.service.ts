@@ -298,8 +298,27 @@ export class ActiveCompanyService {
   }
 
   private inFlightAvailableRequest$: Observable<UserAvailableCompaniesResponse> | null = null;
+  private hasLoadedAvailable = false;
 
-  public loadAvailableCompanies(forcePrompt: boolean = false): Observable<UserAvailableCompaniesResponse> {
+  /**
+   * برای مسیرهایی که در اولین بارگذاری پس از ورود به هدر X-Company-ID نیاز دارند:
+   * اگر هنوز شرکت فعال در حافظه نیست و فهرست شرکت‌های مجاز یک بار هم دریافت نشده،
+   * منتظر پایان درخواستِ در حال اجرای user-available می‌ماند (بی درخواست اضافه).
+   */
+  public ensureCompanyReady(): Observable<void> {
+    if (this.activeCompanyId !== null) {
+      if (typeof window !== 'undefined' && !sessionStorage.getItem('active_company_id')) {
+        sessionStorage.setItem('active_company_id', String(this.activeCompanyId));
+      }
+      return of(undefined);
+    }
+    if (this.hasLoadedAvailable) {
+      return of(undefined);
+    }
+    return this.loadAvailableCompanies(false, false).pipe(map(() => undefined));
+  }
+
+  public loadAvailableCompanies(forcePrompt: boolean = false, syncRouter: boolean = true): Observable<UserAvailableCompaniesResponse> {
     if (this.inFlightAvailableRequest$) {
       return this.inFlightAvailableRequest$;
     }
@@ -311,6 +330,7 @@ export class ActiveCompanyService {
       tap((res) => {
         this.isLoadingSubject.next(false);
         this.inFlightAvailableRequest$ = null;
+        this.hasLoadedAvailable = true;
         const companies = res.companies || [];
         this.availableCompaniesSubject.next(companies);
         this.isSuperuserSubject.next(!!res.is_superuser);
@@ -326,7 +346,7 @@ export class ActiveCompanyService {
         } catch {}
 
         if (companies.length === 0) {
-          this.selectCompany(null);
+          this.selectCompany(null, false, syncRouter);
           this.isModalOpenSubject.next(false);
           // در صورتی که دیتابیس خام باشد و هیچ شرکتی وجود نداشته باشد، ویزارد راه‌اندازی اول باز می‌شود
           if (res.is_superuser) {
@@ -338,10 +358,12 @@ export class ActiveCompanyService {
         // اگر شرکت وجود دارد، ویزارد اجرای اول بسته می‌شود
         this.closeFirstBootWizard();
 
+        const storedCid = typeof window !== 'undefined' ? sessionStorage.getItem('active_company_id') : null;
+
         // اگر کاربر فقط به ۱ شرکت دسترسی دارد: مستقیم و خودکار همان شرکت فعال می‌شود
         if (companies.length === 1) {
-          if (this.activeCompanyId !== companies[0].id) {
-            this.selectCompany(companies[0]);
+          if (this.activeCompanyId !== companies[0].id || storedCid !== String(companies[0].id)) {
+            this.selectCompany(companies[0], false, syncRouter);
           }
           this.isModalOpenSubject.next(false);
           return;
@@ -355,8 +377,8 @@ export class ActiveCompanyService {
         if (urlCid && companies.some((c) => c.id === urlCid)) {
           const matched = companies.find((c) => c.id === urlCid);
           if (matched) {
-            if (this.activeCompanyId !== matched.id) {
-              this.selectCompany(matched);
+            if (this.activeCompanyId !== matched.id || storedCid !== String(matched.id)) {
+              this.selectCompany(matched, false, syncRouter);
             }
             this.isModalOpenSubject.next(false);
             return;
@@ -370,8 +392,8 @@ export class ActiveCompanyService {
         if (existsInList && !forcePrompt) {
           // شرکت ذخیره‌شده معتبر است، فقط در صورت مغایرت شناسه انتساب انجام می‌شود
           const refreshed = companies.find((c) => c.id === currentActive!.id) || currentActive;
-          if (this.activeCompanyId !== refreshed.id) {
-            this.selectCompany(refreshed);
+          if (this.activeCompanyId !== refreshed.id || storedCid !== String(refreshed.id)) {
+            this.selectCompany(refreshed, false, syncRouter);
           }
           this.isModalOpenSubject.next(false);
         } else if (!currentActive && res.is_superuser && !forcePrompt) {
@@ -392,7 +414,7 @@ export class ActiveCompanyService {
     return this.inFlightAvailableRequest$;
   }
 
-  public selectCompany(company: Company | null, triggerReload: boolean = false): void {
+  public selectCompany(company: Company | null, triggerReload: boolean = false, syncRouter: boolean = true): void {
     const current = this.activeCompanySubject.value;
     const isSameId = (current?.id ?? null) === (company?.id ?? null);
 
@@ -419,30 +441,36 @@ export class ActiveCompanyService {
         sessionStorage.removeItem('active_company_data');
       }
 
-      // همگام‌سازی URL با کوئری‌پارامتر ?cid=... تنها در صورت مغایرت برای جلوگیری از ناوبری مکرر
+      // همگام‌سازی URL با کوئری‌پارامتر ?cid=... تنها در صورت مجاز بودن و نبود ناوبری در حال اجرا
+      // (اگر حین canActivate مثل ورود، router.navigate([], ...) صدا زده شود ناوبری مقصد را باطل می‌کند)
+      const isNavigating = typeof (this.router as any)?.currentNavigation === 'function'
+        ? Boolean((this.router as any).currentNavigation())
+        : Boolean((this.router as any)?.getCurrentNavigation?.());
       let targetUrl = window.location.href;
-      try {
-        const url = new URL(window.location.href);
-        const currentCid = url.searchParams.get('cid');
-        const targetCid = company ? String(company.id) : null;
-        if (currentCid !== targetCid) {
-          if (targetCid) {
-            url.searchParams.set('cid', targetCid);
-          } else {
-            url.searchParams.delete('cid');
-          }
-          targetUrl = url.toString();
-          window.history.replaceState({}, '', targetUrl);
+      if (triggerReload || (syncRouter && !isNavigating)) {
+        try {
+          const url = new URL(window.location.href);
+          const currentCid = url.searchParams.get('cid');
+          const targetCid = company ? String(company.id) : null;
+          if (currentCid !== targetCid) {
+            if (targetCid) {
+              url.searchParams.set('cid', targetCid);
+            } else {
+              url.searchParams.delete('cid');
+            }
+            targetUrl = url.toString();
+            window.history.replaceState({}, '', targetUrl);
 
-          if (this.router && !triggerReload) {
-            this.router.navigate([], {
-              queryParams: { cid: company ? company.id : null },
-              queryParamsHandling: 'merge',
-              replaceUrl: true
-            }).catch(() => {});
+            if (syncRouter && !isNavigating && this.router && !triggerReload) {
+              this.router.navigate([], {
+                queryParams: { cid: company ? company.id : null },
+                queryParamsHandling: 'merge',
+                replaceUrl: true
+              }).catch(() => {});
+            }
           }
-        }
-      } catch {}
+        } catch {}
+      }
 
       // انتشار رویداد سفارشی در پنجره مرورگر فقط در صورت تغییر شناسه شرکت
       if (!isSameId) {
@@ -491,7 +519,9 @@ export class ActiveCompanyService {
   }
 
   public clearActiveCompany(): void {
-    this.selectCompany(null);
+    this.hasLoadedAvailable = false;
+    this.inFlightAvailableRequest$ = null;
+    this.selectCompany(null, false, false);
     this.availableCompaniesSubject.next([]);
     try {
       if (typeof window !== 'undefined') {

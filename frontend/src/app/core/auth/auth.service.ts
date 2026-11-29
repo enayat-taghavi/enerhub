@@ -18,6 +18,7 @@ import { WebSocketService } from '../http/websocket.service';
 import { CommunicationService } from '../services/communication.service';
 import { PushService } from '../platform/push.service';
 import { WebPushService } from '../platform/web-push.service';
+import { ActiveCompanyService } from '../services/active-company.service';
 
 const TOKEN_KEY = 'wh_access_token';
 const REFRESH_KEY = 'wh_refresh_token';
@@ -88,6 +89,9 @@ export class AuthService {
     } catch {}
 
     this.sessionTab.clearTabSession();
+    try {
+      this.injector.get(ActiveCompanyService, null)?.clearActiveCompany();
+    } catch {}
     this.removeItem(TOKEN_KEY);
     this.removeItem(REFRESH_KEY);
     this.removeItem(USER_KEY);
@@ -409,6 +413,9 @@ export class AuthService {
 
   private clearAuth(): void {
     this.sessionTab.clearTabSession();
+    try {
+      this.injector.get(ActiveCompanyService, null)?.clearActiveCompany();
+    } catch {}
     this.sessionTab.broadcastMessage('AUTH_LOGOUT');
     this.removeItem(TOKEN_KEY);
     this.removeItem(REFRESH_KEY);

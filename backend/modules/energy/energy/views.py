@@ -347,7 +347,7 @@ class EnrollmentSyncView(APIView):
             if last and (timezone.now() - last).total_seconds() < SYNC_COOLDOWN_SECONDS:
                 return Response({'changed': 0, 'skipped': True})
             KarvarAccount.objects.filter(pk=account.pk).update(last_synced_at=timezone.now())
-            changed = services.sync_company(account)
+            changed = services.sync_company(account, user=request.user)
         except KarvarError as exc:
             audit(request, 'UPDATE', company, 'ENROLLMENT_SYNC_FAILED', extra={'error': exc.code})
             return karvar_error_response(exc)

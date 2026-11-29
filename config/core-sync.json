@@ -160,6 +160,22 @@
     {
       "path": "frontend/public/manifest.webmanifest",
       "reason": "Enerhub app name, short name and description (deploy.ps1 rewrites them for production)."
+    },
+    {
+      "path": "frontend/src/app/core/auth/auth.service.ts",
+      "reason": "Clear ActiveCompanyService in-memory state in the current tab on logout/clearAuth so re-login re-populates X-Company-ID."
+    },
+    {
+      "path": "frontend/src/app/core/auth/auth.service.refresh.spec.ts",
+      "reason": "Regression test verifying ActiveCompanyService in-memory state is cleared on logout."
+    },
+    {
+      "path": "frontend/src/app/core/services/active-company.service.ts",
+      "reason": "Add ensureCompanyReady(), sync stored active_company_id when missing from storage, and avoid competing router navigation inside clearActiveCompany() and during route guards/active navigations."
+    },
+    {
+      "path": "frontend/src/app/core/services/active-company.service.spec.ts",
+      "reason": "Regression tests for ensureCompanyReady(), storage repair on loadAvailableCompanies(), and non-cancelling URL sync during active navigation."
     }
   ],
   "not_core": "Project-owned and never synced: CLAUDE.md, .gitignore, .importlinter, .agentignore, .claude/, .agents/, config/core-sync.json, scripts/core_sync/, scripts/dev/, backend/modules/, backend/env.example, frontend/src/app/modules/energy/, Documents/, doc/, logo/."

@@ -117,8 +117,42 @@ if [[ -n "$EXTRA_SITES_ARG" ]]; then
     done
 fi
 
-# Installable modules in catalog order; same rules as warehouse-deploy (canonical_modules).
-KNOWN_MODULES=(warehouse accounting)
+# The bundle and its sha256 are mandatory (G-05): a regular file (no symlink) in the caller's
+# /tmp/wh-deploy.* stage directory, checked against the hash computed on the operator's machine.
+if ! [[ "$BUNDLE_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "ERROR: bundle sha256 (64 lowercase hex digits) is required." >&2
+    exit 1
+fi
+if ! [[ "$BUNDLE_PATH" =~ ^/tmp/wh-deploy\.[A-Za-z0-9]{10}/[A-Za-z0-9._-]+$ ]] || [[ ! -f "$BUNDLE_PATH" || -L "$BUNDLE_PATH" ]]; then
+    echo "ERROR: bundle must be a regular file inside a /tmp/wh-deploy.* stage directory: $BUNDLE_PATH" >&2
+    exit 1
+fi
+
+echo "--> Target Domain       : ${DOMAIN}"
+echo "--> Admin Email         : ${ADMIN_EMAIL}"
+echo "--> Database Name       : ${DB_NAME}"
+echo "--> Database User       : ${DB_USER}"
+echo "--> Allowed Hosts       : ${ALLOWED_HOSTS}"
+echo "--> Configured SSH Port : ${SSH_PORT}"
+echo "--> Bundle Path         : ${BUNDLE_PATH}"
+
+# Verify bundle sha256 (F-19, G-05)
+ACTUAL_BUNDLE_SHA=$(sha256sum -- "$BUNDLE_PATH" | cut -d' ' -f1)
+if [[ "$ACTUAL_BUNDLE_SHA" != "$BUNDLE_SHA256" ]]; then
+    echo "ERROR: Bundle SHA256 checksum mismatch (expected: $BUNDLE_SHA256, actual: $ACTUAL_BUNDLE_SHA)!" >&2
+    exit 1
+fi
+echo "--> Bundle SHA256 verified: ${ACTUAL_BUNDLE_SHA}"
+
+# Installable modules: the backend/modules/<name>/ folders of the verified bundle, sorted by name, the same
+# discovery as warehouse-deploy (discover_known_modules); no module name is hard-coded in the core.
+KNOWN_MODULES=()
+readarray -t KNOWN_MODULES < <(tar -tzf "$BUNDLE_PATH" \
+    | sed -n -E 's#^(\./)?backend/modules/([a-z][a-z0-9_]*)/.*#\2#p' | LC_ALL=C sort -u)
+if [[ ${#KNOWN_MODULES[@]} -eq 0 ]]; then
+    echo "ERROR: the bundle contains no backend/modules/<name>/ folder." >&2
+    exit 1
+fi
 canonical_modules() {
     local raw="$1" m k out=() seen=" "
     [[ "$raw" =~ ^[a-z]+(,[a-z]+)*$ ]] || return 1
@@ -153,33 +187,7 @@ if [[ -f /var/www/warehouse/shared/.env && ! -L /var/www/warehouse/shared/.env ]
     fi
 fi
 
-# The bundle and its sha256 are mandatory (G-05): a regular file (no symlink) in the caller's
-# /tmp/wh-deploy.* stage directory, checked against the hash computed on the operator's machine.
-if ! [[ "$BUNDLE_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-    echo "ERROR: bundle sha256 (64 lowercase hex digits) is required." >&2
-    exit 1
-fi
-if ! [[ "$BUNDLE_PATH" =~ ^/tmp/wh-deploy\.[A-Za-z0-9]{10}/[A-Za-z0-9._-]+$ ]] || [[ ! -f "$BUNDLE_PATH" || -L "$BUNDLE_PATH" ]]; then
-    echo "ERROR: bundle must be a regular file inside a /tmp/wh-deploy.* stage directory: $BUNDLE_PATH" >&2
-    exit 1
-fi
-
-echo "--> Target Domain       : ${DOMAIN}"
-echo "--> Admin Email         : ${ADMIN_EMAIL}"
-echo "--> Database Name       : ${DB_NAME}"
-echo "--> Database User       : ${DB_USER}"
-echo "--> Allowed Hosts       : ${ALLOWED_HOSTS}"
-echo "--> Configured SSH Port : ${SSH_PORT}"
-echo "--> Bundle Path         : ${BUNDLE_PATH}"
 echo "--> Modules             : ${MODULES}"
-
-# Verify bundle sha256 (F-19, G-05)
-ACTUAL_BUNDLE_SHA=$(sha256sum -- "$BUNDLE_PATH" | cut -d' ' -f1)
-if [[ "$ACTUAL_BUNDLE_SHA" != "$BUNDLE_SHA256" ]]; then
-    echo "ERROR: Bundle SHA256 checksum mismatch (expected: $BUNDLE_SHA256, actual: $ACTUAL_BUNDLE_SHA)!" >&2
-    exit 1
-fi
-echo "--> Bundle SHA256 verified: ${ACTUAL_BUNDLE_SHA}"
 
 # 1. System Timezone (Asia/Tehran)
 echo "--> Setting server timezone to Asia/Tehran..."

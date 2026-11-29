@@ -340,6 +340,13 @@ def verify_deploy_safety() -> bool:
 
     if has_hardcoded_sh or not has_dynamic_sh:
         dyn_mod_problems.append("فهرست ماژول‌ها در warehouse-deploy.sh نباید ثابت باشد و باید با discover_known_modules به صورت پویا ساخته شود")
+    # remote-setup.sh: فهرست از پوشه‌های backend/modules بستهٔ تأییدشده، پس از بررسی sha256
+    setup_hardcoded = bool(re.search(r'KNOWN_MODULES=\s*\(\s*[a-z]', setup_text))
+    setup_dynamic = 'tar -tzf "$BUNDLE_PATH"' in setup_text and "backend/modules/" in setup_text
+    setup_after_sha = (setup_text.find("Bundle SHA256 verified") != -1
+                       and setup_text.find("Bundle SHA256 verified") < setup_text.find('tar -tzf "$BUNDLE_PATH"'))
+    if setup_hardcoded or not setup_dynamic or not setup_after_sha:
+        dyn_mod_problems.append("فهرست ماژول‌ها در remote-setup.sh نباید ثابت باشد و باید پس از تأیید sha256 از پوشه‌های backend/modules بسته خوانده شود")
     if has_hardcoded_ps1 or not has_dynamic_ps1:
         dyn_mod_problems.append("فهرست ماژول‌ها در deploy.ps1 نباید ثابت باشد و باید با Get-KnownModules به صورت پویا ساخته شود")
 

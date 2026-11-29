@@ -40,25 +40,6 @@ export interface ResendResult {
   next_resend_after: number;
 }
 
-/**
- * حساب پیامک کد ورود پرتال (api/energy/portal-sms/). available=false یعنی شرکت جاری شرکت پرتال نیست و بخش پنهان است.
- * کلید API هرگز برنمی‌گردد (فقط has_key). remain_credit به ریال است.
- */
-export interface PortalSmsState {
-  available: boolean;
-  configured?: boolean;
-  provider?: string;
-  template?: string;
-  is_active?: boolean;
-  has_key?: boolean;
-  last_check_at?: string | null;
-  last_check_ok?: boolean | null;
-  remain_credit?: number | null;
-  last_error_code?: string;
-  last_error_at?: string | null;
-  updated_at?: string;
-}
-
 export interface KarvarAccountState {
   configured: boolean;
   backend: 'simulator' | 'real' | string;
@@ -322,18 +303,6 @@ export class EnergyApiService {
     return this.api.post<KarvarAccountState>('energy/karvar-account/test', {}, { context: ONLINE_ONLY() });
   }
 
-  getPortalSms(): Observable<PortalSmsState> {
-    return this.api.get<PortalSmsState>('energy/portal-sms', undefined, { context: ONLINE_ONLY() });
-  }
-
-  savePortalSms(body: { template: string; api_key?: string; is_active: boolean }): Observable<PortalSmsState> {
-    return this.api.put<PortalSmsState>('energy/portal-sms', body, { context: ONLINE_ONLY() });
-  }
-
-  /** بررسی کلید و مانده‌ی اعتبار؛ هیچ پیامکی نمی‌رود */
-  testPortalSms(): Observable<PortalSmsState> {
-    return this.api.post<PortalSmsState>('energy/portal-sms/test', {}, { context: ONLINE_ONLY() });
-  }
 
   // ---------------------------------------------------------------- مشترکین هدف و پوشش
 

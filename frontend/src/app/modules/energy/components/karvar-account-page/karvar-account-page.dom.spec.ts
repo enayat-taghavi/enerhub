@@ -8,6 +8,7 @@ import { EnergyKarvarAccountPage } from './karvar-account-page';
 import { EnergyApiService, KarvarAccountState } from '../../api/energy-api.service';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../../../shared/components/toast/toast.component';
+import { AuthService } from '../../../../core/auth/auth.service';
 
 const saved: KarvarAccountState = {
   configured: true, backend: 'simulator', username: 'karvar-user', is_active: true, has_password: true,
@@ -19,6 +20,7 @@ describe('EnergyKarvarAccountPage (Karvar connection)', () => {
   let api: Record<string, ReturnType<typeof vi.fn>>;
   let confirm: { open: ReturnType<typeof vi.fn> };
   let toast: Record<string, ReturnType<typeof vi.fn>>;
+  let auth: { user: ReturnType<typeof vi.fn>; userPermissions: ReturnType<typeof vi.fn> };
 
   const q = (id: string) => fixture.nativeElement.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
   const type = (id: string, value: string) => {
@@ -42,13 +44,12 @@ describe('EnergyKarvarAccountPage (Karvar connection)', () => {
   beforeEach(() => {
     api = {
       getAccount: vi.fn().mockReturnValue(of(saved)),
-      // کارت پیامک پرتال جدا آزموده می‌شود (portal-sms-card.dom.spec.ts)
-      getPortalSms: vi.fn().mockReturnValue(of({ available: false })),
       saveAccount: vi.fn().mockImplementation((b: any) => of({ ...saved, username: b.username, is_active: b.is_active })),
       testAccount: vi.fn().mockReturnValue(of({ ...saved, last_check_ok: false, last_error_code: 'UNAUTHORIZED' })),
     };
     confirm = { open: vi.fn().mockResolvedValue(true) };
     toast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() };
+    auth = { user: vi.fn().mockReturnValue({ is_superuser: false }), userPermissions: vi.fn().mockReturnValue([]) };
     TestBed.configureTestingModule({
       imports: [EnergyKarvarAccountPage],
       providers: [
@@ -56,6 +57,7 @@ describe('EnergyKarvarAccountPage (Karvar connection)', () => {
         { provide: EnergyApiService, useValue: api },
         { provide: ConfirmDialogService, useValue: confirm },
         { provide: ToastService, useValue: toast },
+        { provide: AuthService, useValue: auth },
       ],
     });
   });
@@ -138,5 +140,14 @@ describe('EnergyKarvarAccountPage (Karvar connection)', () => {
     fixture.detectChanges();
     expect(q('karvar-form')).not.toBeNull();
     expect(q('karvar-refresh-error')?.textContent).toContain('سرور در دسترس نیست');
+  });
+
+  it('9. only the platform admin sees the link to the Kavenegar settings', async () => {
+    await render();
+    expect(q('karvar-sms-link')).toBeNull();
+    auth.userPermissions.mockReturnValue(['admin_all']);
+    await render();
+    const link = q('karvar-sms-link')?.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('/app/operations/integrations/kavenegar');
   });
 });

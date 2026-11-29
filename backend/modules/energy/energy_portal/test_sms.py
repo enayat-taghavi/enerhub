@@ -15,15 +15,20 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from django.apps import apps as django_apps
+from importlib import import_module
+
 from accounts.models import AuditLog, CustomUser
-from accounts.superuser_fence import is_fenced_write
-from companies.models import Company, Project, ProjectSection, SectionAssignment
+from integrations.config import get_config, get_secrets
+from integrations.crypto import encrypt_json
+from integrations.models import IntegrationCall, IntegrationConfig
+from settings_core.google_drive_client import encrypt_secret
 
 from . import kavenegar
+from .integration import mask_mobile
 from .kavenegar import HttpTransport, KavenegarClient, KavenegarError
 from .models import LoginCode, PortalSmsAccount, SubscriberAccount
 from .pow import make_challenge, solve
-from .sms import decrypt_key, encrypt_key
 from .test_login import CHALLENGE, REQUEST, VERIFY, solved
 
 MOBILE = '09171234567'
@@ -55,9 +60,13 @@ def use_transport(test, transport):
     return transport
 
 
-def configure_account(template='enerhub-login', active=True):
-    return PortalSmsAccount.objects.create(pk=1, api_key_encrypted=encrypt_key(API_KEY), template=template,
-                                           is_active=active)
+def configure_account(template='enerhub-login', active=True, api_key=API_KEY, daily_cap=100, fake_mode=False):
+    config = get_config('kavenegar')
+    values = {k: v for k, v in (('api_key', api_key), ('template', template)) if v}
+    config.secrets = encrypt_json(values)
+    config.enabled, config.daily_cap, config.fake_mode = active, daily_cap, fake_mode
+    config.save()
+    return config
 
 
 # ---------------------------------------------------------------- ورود با کاوه‌نگار
@@ -112,8 +121,8 @@ class KavenegarLoginTests(TestCase):
             self.assertEqual((res.status_code, res.data['code']), (503, 'SMS_FAILED'), expected)
             row = LoginCode.objects.get(mobile=mobile)
             self.assertLessEqual(row.expires_at, timezone.now())       # کد نرسیده پذیرفته نمی‌شود
-            account = PortalSmsAccount.objects.get()
-            self.assertEqual(account.last_error_code, expected)
+            call = IntegrationCall.objects.get(provider='kavenegar', value=mask_mobile(mobile))
+            self.assertEqual((call.outcome, call.error_code, call.charged), ('error', expected, False))
             self.assertFalse(any(API_KEY in line for line in logs.output))
 
     def test_empty_entries_is_failure(self):
@@ -126,11 +135,40 @@ class KavenegarLoginTests(TestCase):
         self.assertEqual(self.ask('09170000001').status_code, 503)
         configure_account(active=False)
         self.assertEqual(self.ask('09170000002').status_code, 503)
-        PortalSmsAccount.objects.update(is_active=True, template='')
+        configure_account(template='')
         self.assertEqual(self.ask('09170000003').status_code, 503)
-        PortalSmsAccount.objects.update(template='t', api_key_encrypted=None)
+        configure_account(api_key='')
         self.assertEqual(self.ask('09170000004').status_code, 503)
+        configure_account(template='bad name')
+        self.assertEqual(self.ask('09170000005').status_code, 503)
+        cache.clear()                                        # محدودیت درخواست هر نشانی، نه موضوع این آزمون
+        configure_account(fake_mode=True)                    # حالت آزمایشی کد ثابت را باز نمی‌کند
+        self.assertEqual(self.ask('09170000006').status_code, 503)
         self.assertFalse(LoginCode.objects.exists())
+
+    def test_bad_service_address_is_clean_failure(self):
+        configure_account()
+        patcher = mock.patch.object(kavenegar, 'get_transport', side_effect=ValueError('https only'))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        with self.assertLogs('energy_portal', level='ERROR'):
+            res = self.ask()
+        self.assertEqual((res.status_code, res.data['code']), (503, 'SMS_FAILED'))
+        self.assertLessEqual(LoginCode.objects.get().expires_at, timezone.now())
+
+    def test_each_send_recorded_masked_and_daily_cap_closes_login(self):
+        configure_account(daily_cap=2)
+        fake = use_transport(self, FakeTransport())
+        self.assertEqual(self.ask('09170000001').status_code, 200)
+        self.assertEqual(self.ask('09170000002').status_code, 200)
+        calls = IntegrationCall.objects.filter(provider='kavenegar')
+        self.assertEqual(sorted(calls.values_list('value', flat=True)), ['0917***0001', '0917***0002'])
+        self.assertTrue(all(c.outcome == 'success' and c.charged for c in calls))
+        codes = {params['token'] for _k, _m, params in fake.calls}
+        for call in calls:
+            self.assertFalse(any(code in f'{call.value}{call.error_code}{call.track_id}' for code in codes))
+        self.assertEqual(self.ask('09170000003').status_code, 503)    # سقف روزانه‌ی صفحه‌ی سامانه‌ها
+        self.assertEqual(len(fake.calls), 2)
 
     def test_real_transport_refused_in_tests(self):
         with self.assertRaises(RuntimeError):
@@ -327,105 +365,111 @@ class PowAndGapTests(TestCase):
         self.assertEqual(self.ask().data['resend_in'], 60)
 
 
-# ---------------------------------------------------------------- حساب پیامک در پنل کارکنان
+# ---------------------------------------------------------------- کاوه‌نگار در «سامانه‌های خارجی»
 
-@override_settings(ENERGY_PORTAL_COMPANY='EN-P', KARVAR_BACKEND='simulator')
-class SmsAccountStaffTests(TestCase):
-    URL = '/api/energy/portal-sms/'
+class KavenegarIntegrationTests(TestCase):
+    SETTINGS = '/api/integrations/admin/kavenegar/settings/'
+    TEST = '/api/integrations/admin/kavenegar/test-connection/'
 
     def setUp(self):
         cache.clear()
-        self.portal = Company.objects.create(code='EN-P', name='کارور پرتال')
-        self.other = Company.objects.create(code='EN-O', name='کارور دیگر')
-        for company, code in ((self.portal, 'P'), (self.other, 'O')):
-            project = Project.objects.create(company=company, code=f'P{code}', name=f'پروژه {code}')
-            ProjectSection.objects.create(project=project, code=f'S{code}', name=f'بخش {code}')
-        self.admin = CustomUser.objects.create_user(username='admin_p', password='x')
-        SectionAssignment.objects.create(user=self.admin, company=self.portal, role='energy_admin')
-        self.member = CustomUser.objects.create_user(username='member_p', password='x')
-        SectionAssignment.objects.create(user=self.member, company=self.portal, role='energy_member')
-        self.other_admin = CustomUser.objects.create_user(username='admin_o', password='x')
-        SectionAssignment.objects.create(user=self.other_admin, company=self.other, role='energy_admin')
+        self.admin = CustomUser.objects.create_superuser(username='root', password='x')
+        self.staff = CustomUser.objects.create_user(username='staff', password='x')
 
-    def api(self, user, company):
+    def api(self, user):
         client = APIClient()
         client.force_authenticate(user)
-        client.credentials(HTTP_X_COMPANY_ID=str(company.pk))
         return client
 
-    def test_save_key_encrypted_never_returned_and_audited(self):
-        client = self.api(self.admin, self.portal)
-        self.assertEqual(client.get(self.URL).data, {'available': True, 'configured': False})
-        res = client.put(self.URL, {'template': 'enerhub-login'}, format='json')
-        self.assertEqual(res.status_code, 400)                        # بار اول کلید لازم است
-        res = client.put(self.URL, {'template': 'enerhub-login', 'api_key': API_KEY}, format='json')
-        self.assertEqual(res.status_code, 200, res.data)
-        self.assertTrue(res.data['has_key'])
-        self.assertNotIn(API_KEY, res.content.decode())
-        account = PortalSmsAccount.objects.get()
-        self.assertNotIn(API_KEY, account.api_key_encrypted)
-        self.assertEqual(decrypt_key(account), API_KEY)
-        stored = account.api_key_encrypted
-        res = client.put(self.URL, {'template': 'other_tpl', 'api_key': ''}, format='json')
-        self.assertEqual(res.status_code, 200)
-        account.refresh_from_db()
-        self.assertEqual((account.api_key_encrypted, account.template), (stored, 'other_tpl'))
-        logs = AuditLog.objects.filter(target_model='PortalSmsAccount')
-        self.assertEqual(logs.count(), 2)
-        for log in logs:
-            self.assertNotIn(API_KEY, json.dumps(log.details, ensure_ascii=False))
-            self.assertEqual(log.company_id, self.portal.pk)
-
-    def test_input_validation(self):
-        client = self.api(self.admin, self.portal)
-        for body in ({'template': 'bad name', 'api_key': API_KEY}, {'template': 'ok', 'api_key': 'short'},
-                     {'template': 'ok', 'api_key': 'has space ' + API_KEY}, {'template': '', 'api_key': API_KEY}):
-            self.assertEqual(client.put(self.URL, body, format='json').status_code, 400, body)
-        self.assertFalse(PortalSmsAccount.objects.exists())
-
-    def test_only_portal_company_and_settings_permission(self):
-        configure_account()
-        self.assertEqual(self.api(self.other_admin, self.other).get(self.URL).data, {'available': False})
-        res = self.api(self.other_admin, self.other).put(self.URL, {'template': 'x', 'api_key': API_KEY},
-                                                         format='json')
-        self.assertEqual(res.status_code, 409)
-        self.assertEqual(self.api(self.member, self.portal).get(self.URL).status_code, 403)
-        self.assertEqual(self.api(self.member, self.portal).post(self.URL + 'test/').status_code, 403)
-        # کاربر شرکت دیگر با سرآیند شرکت پرتال به آن راه ندارد
-        self.assertEqual(self.api(self.other_admin, self.portal).get(self.URL).status_code, 403)
-        self.assertEqual(PortalSmsAccount.objects.get().template, 'enerhub-login')
-
-    @override_settings(ENERGY_PORTAL_COMPANY='')
-    def test_closed_without_portal_company(self):
-        self.assertEqual(self.api(self.admin, self.portal).get(self.URL).data, {'available': False})
-
-    def test_connection_check_reads_credit_without_sms(self):
-        client = self.api(self.admin, self.portal)
-        self.assertEqual(client.post(self.URL + 'test/').status_code, 409)
-        configure_account()
-        fake = use_transport(self, FakeTransport())
-        res = client.post(self.URL + 'test/')
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual((res.data['last_check_ok'], res.data['remain_credit']), (True, 1500000))
-        self.assertEqual([method for _k, method, _p in fake.calls], ['account/info'])
-        use_transport(self, FakeTransport(status=403))
-        res = client.post(self.URL + 'test/')
-        self.assertEqual((res.data['last_check_ok'], res.data['last_error_code']), (False, 'KAVENEGAR_403'))
-        self.assertTrue(AuditLog.objects.filter(target_model='PortalSmsAccount',
-                                                details__event='PORTAL_SMS_ACCOUNT_TEST').exists())
-
-    def test_new_key_clears_previous_check(self):
-        configure_account()
-        PortalSmsAccount.objects.update(last_check_ok=True, remain_credit=10)
-        res = self.api(self.admin, self.portal).put(self.URL, {'template': 't', 'api_key': API_KEY + 'B'},
-                                                    format='json')
-        self.assertEqual((res.data['last_check_ok'], res.data['remain_credit']), (None, None))
-
-    def test_superuser_write_allowed_only_on_these_paths(self):
-        self.assertFalse(is_fenced_write('PUT', '/api/energy/portal-sms/'))
-        self.assertFalse(is_fenced_write('POST', '/api/energy/portal-sms/test/'))
-
-    def test_subscriber_token_not_accepted(self):
+    def test_listed_and_only_platform_admin(self):
+        res = self.api(self.admin).get('/api/integrations/admin/providers/')
+        self.assertIn('kavenegar', [p['code'] for p in res.data['results']])
+        self.assertEqual(self.api(self.staff).get(self.SETTINGS).status_code, 403)
+        self.assertEqual(self.api(self.staff).post(self.SETTINGS, {'enabled': True}, format='json').status_code,
+                         403)
+        self.assertEqual(APIClient().get(self.SETTINGS).status_code, 401)
         client = APIClient()
         client.credentials(HTTP_AUTHORIZATION='Subscriber ' + 'a' * 43)
-        self.assertEqual(client.get(self.URL).status_code, 401)
+        self.assertEqual(client.get(self.SETTINGS).status_code, 401)
+
+    def test_values_encrypted_never_returned_and_audited(self):
+        client = self.api(self.admin)
+        res = client.post(self.SETTINGS, {'enabled': True, 'secrets': {'api_key': API_KEY,
+                                                                        'template': 'enerhub-login'}},
+                          format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data['secrets'], {'api_key': True, 'template': True})
+        self.assertNotIn(API_KEY, res.content.decode())
+        self.assertNotIn('enerhub-login', res.content.decode())
+        config = IntegrationConfig.objects.get(code='kavenegar')
+        self.assertNotIn(API_KEY, config.secrets)
+        self.assertEqual(get_secrets(config), {'api_key': API_KEY, 'template': 'enerhub-login'})
+        log = AuditLog.objects.filter(target_model='IntegrationConfig').latest('pk')
+        self.assertNotIn(API_KEY, json.dumps([log.before_state, log.after_state, log.details], ensure_ascii=False,
+                                             default=str))
+
+    def test_other_service_address_refused(self):
+        client = self.api(self.admin)
+        for url in ('https://evil.example/v1', 'http://api.kavenegar.com/v1', 'https://api.kavenegar.com.evil/v1'):
+            res = client.post(self.SETTINGS, {'bases': {'ir': url}}, format='json')
+            self.assertEqual(res.status_code, 400, url)
+        self.assertEqual(IntegrationConfig.objects.get(code='kavenegar').bases, {})
+
+    def test_connection_reads_credit_without_sms(self):
+        client = self.api(self.admin)
+        res = client.post(self.TEST, {}, format='json')
+        self.assertEqual(res.data['ok'], False)                     # هنوز کلید و الگو ثبت نشده
+        configure_account()
+        fake = use_transport(self, FakeTransport())
+        res = client.post(self.TEST, {}, format='json')
+        self.assertTrue(res.data['ok'], res.data)
+        self.assertIn('1,500,000', res.data['message'])
+        self.assertEqual([method for _k, method, _p in fake.calls], ['account/info'])
+        use_transport(self, FakeTransport(status=403))
+        res = client.post(self.TEST, {}, format='json')
+        self.assertEqual(res.data['ok'], False)
+        self.assertIn('KAVENEGAR_403', res.data['message'])
+        self.assertNotIn(API_KEY, res.content.decode())
+        configure_account(fake_mode=True)
+        self.assertEqual(client.post(self.TEST, {}, format='json').data['ok'], False)
+
+    def test_real_transport_refused_for_connection_test(self):
+        configure_account()
+        # بی‌انتقال ساختگی، آزمون هرگز به کاوه‌نگار واقعی نمی‌رود
+        with self.assertRaises(RuntimeError):
+            self.api(self.admin).post(self.TEST, {}, format='json')
+
+
+# ---------------------------------------------------------------- مهاجرت حساب قدیمی
+
+class OldAccountMigrationTests(TestCase):
+    def forward(self):
+        module = import_module('energy_portal.migrations.0004_kavenegar_to_integrations')
+        module.forward(django_apps, None)
+
+    def test_old_key_and_template_copied_and_old_row_kept(self):
+        IntegrationConfig.objects.filter(code='kavenegar').delete()
+        old = PortalSmsAccount.objects.create(pk=1, api_key_encrypted=encrypt_secret(API_KEY),
+                                              template='enerhub-login', is_active=True)
+        self.forward()
+        config = IntegrationConfig.objects.get(code='kavenegar')
+        self.assertEqual(get_secrets(config), {'api_key': API_KEY, 'template': 'enerhub-login'})
+        self.assertTrue(config.enabled)
+        self.assertEqual(config.daily_cap, 3000)
+        old.refresh_from_db()
+        self.assertEqual(old.template, 'enerhub-login')
+        self.assertTrue(old.api_key_encrypted)
+
+    def test_existing_new_key_never_overwritten(self):
+        configure_account(api_key='N' * 32, template='new_tpl')
+        PortalSmsAccount.objects.create(pk=1, api_key_encrypted=encrypt_secret(API_KEY), template='old_tpl')
+        self.forward()
+        self.assertEqual(get_secrets(IntegrationConfig.objects.get(code='kavenegar')),
+                         {'api_key': 'N' * 32, 'template': 'new_tpl'})
+
+    def test_no_old_row_creates_closed_config(self):
+        IntegrationConfig.objects.filter(code='kavenegar').delete()
+        self.forward()
+        config = IntegrationConfig.objects.get(code='kavenegar')
+        self.assertFalse(config.enabled)
+        self.assertEqual(get_secrets(config), {})

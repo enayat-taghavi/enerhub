@@ -11,3 +11,7 @@ class EnergyPortalConfig(AppConfig):
     default_auto_field = 'django.db.models.BigAutoField'
     name = 'energy_portal'
     verbose_name = 'پرتال مشترکین گاز'
+
+    def ready(self):
+        # کاوه‌نگار (پیامک کد ورود) در صفحه‌ی «سامانه‌های خارجی» هسته
+        from . import integration  # noqa: F401

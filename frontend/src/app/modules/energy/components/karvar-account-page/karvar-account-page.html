@@ -111,6 +111,11 @@
     </form>
   }
 
-  <!-- فقط در شرکت پرتال دیده می‌شود (available) -->
-  <app-energy-portal-sms-card />
+  @if (isPlatformAdmin()) {
+    <p class="rounded-2xl border border-line bg-surface p-3 text-xs text-fg-muted" data-testid="karvar-sms-link">
+      پیامک کد ورود مشترکان (کاوه‌نگار) در
+      <a routerLink="/app/operations/integrations/kavenegar" class="font-bold text-indigo-600 underline">سامانه‌های خارجی</a>
+      تنظیم می‌شود.
+    </p>
+  }
 </div>

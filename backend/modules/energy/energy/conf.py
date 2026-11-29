@@ -31,8 +31,8 @@ DEFAULTS = {
     # ---- پرتال مشترکین (energy_portal)
     # خالی (پیش‌فرض) یعنی ورود پیامکی بسته است. test فقط با تنظیم صریح روی دستگاه آزمایشی: کد ثابت
     # PORTAL_SMS_TEST_CODE، هیچ پیامکی نمی‌رود و کد هیچ‌جا چاپ نمی‌شود؛ با DJANGO_ENV=production یا
-    # KARVAR_BACKEND=real پذیرفته نمی‌شود. kavenegar: پیامک واقعی با کلید و الگویی که در پنل کارکنان ثبت شده
-    # (energy_portal.PortalSmsAccount، رمزدار).
+    # KARVAR_BACKEND=real پذیرفته نمی‌شود. kavenegar: پیامک واقعی با کلید و الگویی که مدیر کل در
+    # «سامانه‌های خارجی» ثبت کرده (energy_portal/integration.py، رمزدار).
     'PORTAL_SMS_BACKEND': '',
     'PORTAL_SMS_TEST_CODE': '123456',
     'KAVENEGAR_BASE_URL': 'https://api.kavenegar.com/v1',

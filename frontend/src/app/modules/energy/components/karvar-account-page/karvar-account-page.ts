@@ -1,6 +1,8 @@
-import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { AuthService } from '../../../../core/auth/auth.service';
 import { CommandCenterComponent } from '../../../../shared/components/command-center';
 import { ActionButtonComponent } from '../../../../shared/components/action-button/action-button.component';
 import { LoadingSkeletonComponent } from '../../../../shared/components/loading-skeleton/loading-skeleton.component';
@@ -14,20 +16,20 @@ import { PersianDatePipe } from '../../../../shared/pipes/persian-date.pipe';
 import { EnergyApiService, EnergyError, KarvarAccountState, readEnergyError } from '../../api/energy-api.service';
 import { ENERGY_ICONS } from '../../energy-icons';
 import { EnergyLeaveAware } from '../../energy-leave.guard';
-import { EnergyPortalSmsCard } from '../portal-sms-card/portal-sms-card';
 
 /** «اتصال کاروران»: نام کاربری و رمز حساب شرکت (رمز فقط‌نوشتنی) و آزمون اتصال */
 @Component({
   selector: 'app-energy-karvar-account-page',
   standalone: true,
   imports: [CommonModule, FormsModule, CommandCenterComponent, ActionButtonComponent, LoadingSkeletonComponent,
-    StatusBadgeComponent, ToggleSwitchComponent, SvgIconDirective, PersianDatePipe, EnergyPortalSmsCard],
+    StatusBadgeComponent, ToggleSwitchComponent, SvgIconDirective, PersianDatePipe, RouterLink],
   templateUrl: './karvar-account-page.html',
 })
 export class EnergyKarvarAccountPage implements OnInit, EnergyLeaveAware {
   private api = inject(EnergyApiService);
   private toast = inject(ToastService);
   private confirmDialog = inject(ConfirmDialogService);
+  private auth = inject(AuthService);
 
   readonly icons = ENERGY_ICONS;
   readonly statusIcons = STATUS_ICONS;
@@ -43,10 +45,13 @@ export class EnergyKarvarAccountPage implements OnInit, EnergyLeaveAware {
   password = '';
   isActive = true;
 
-  private readonly smsCard = viewChild(EnergyPortalSmsCard);
-
   readonly isSimulator = computed(() => this.account()?.backend === 'simulator');
   readonly isRealService = computed(() => this.account()?.backend === 'real');
+  /** پیامک کد ورود (کاوه‌نگار) در «سامانه‌های خارجی» است که فقط مدیر کل می‌بیند (OperationsGuard) */
+  readonly isPlatformAdmin = computed(() => {
+    const user = this.auth.user();
+    return !!user?.is_superuser || (this.auth.userPermissions() || []).includes('admin_all');
+  });
 
   ngOnInit(): void {
     this.load();
@@ -75,7 +80,6 @@ export class EnergyKarvarAccountPage implements OnInit, EnergyLeaveAware {
   }
 
   hasChanges(): boolean {
-    if (this.smsCard()?.hasChanges()) return true;
     const acc = this.account();
     if (!acc) return false;
     return this.password !== '' || this.username.trim() !== (acc.username || '') || this.isActive !== (acc.is_active ?? true);

@@ -68,10 +68,10 @@ def _running_tests() -> bool:
     return len(sys.argv) > 1 and sys.argv[1] == 'test'
 
 
-def get_transport():
+def get_transport(base_url: str | None = None):
     if _running_tests():
         raise RuntimeError('real Kavenegar transport is not allowed while running tests')
-    return HttpTransport(conf.get('KAVENEGAR_BASE_URL'))
+    return HttpTransport(base_url or conf.get('KAVENEGAR_BASE_URL'))
 
 
 class KavenegarClient:

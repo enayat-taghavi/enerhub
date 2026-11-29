@@ -1,12 +1,17 @@
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { NavigationEnd, Router, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { SwUpdate } from '@angular/service-worker';
+import { Subject } from 'rxjs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.component';
 
 import { Layout } from './layout';
+
+@Component({ standalone: true, template: '' })
+class DummyRouteComponent {}
 
 function createStorageMock() {
   let store: Record<string, string> = {};
@@ -102,6 +107,36 @@ describe('Layout', () => {
       expect(discardSpy).toHaveBeenCalledTimes(1);
       expect(logoutSpy).toHaveBeenCalledTimes(1);
       expect(callOrder).toEqual(['discard', 'logout']);
+    });
+  });
+
+  describe('header title resolution', () => {
+    it('uses nav item route label instead of raw URL segment when route has no title data', () => {
+      const router = TestBed.inject(Router);
+      vi.spyOn(component.moduleRegistry, 'getExtensions').mockReturnValue([
+        {
+          moduleCode: 'demo',
+          module: {} as any,
+          extension: {
+            primaryItems: [],
+            contextItems: [
+              { id: 'demo-new', label: 'نامهٔ تازه', icon: 'file-plus', route: '/app/demo/new' },
+            ],
+          } as any,
+        },
+      ] as any);
+
+      (router.events as Subject<any>).next(new NavigationEnd(1, '/app/demo/new?x=1', '/app/demo/new?x=1'));
+      expect(component.currentTitle).toBe('نامهٔ تازه');
+    });
+
+    it('uses active route data.title when present', async () => {
+      const router = TestBed.inject(Router);
+      router.resetConfig([
+        { path: 'app/demo/create', component: DummyRouteComponent, data: { title: 'عنوان صفحهٔ آزمایشی' } },
+      ]);
+      await router.navigateByUrl('/app/demo/create');
+      expect(component.currentTitle).toBe('عنوان صفحهٔ آزمایشی');
     });
   });
 });

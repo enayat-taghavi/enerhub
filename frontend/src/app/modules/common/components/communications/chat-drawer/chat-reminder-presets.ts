@@ -1,3 +1,4 @@
+import { normalizeDigits } from '../../../../../core/utils/date-utils';
 /** گزینه‌های آمادهٔ زمان یادآوری پیام (چ۵)؛ تابع خالص تا آزمون‌پذیر باشد. */
 export interface ReminderPreset {
   key: 'plus20m' | 'plus1h' | 'today18' | 'tomorrow8';
@@ -27,7 +28,7 @@ export function reminderPresets(now: Date): ReminderPreset[] {
  * مشترک میان پنجرهٔ یادآوری و فرم ساخت کار.
  */
 export function pickedDateTime(gregorian: string | null | undefined, time: string | null | undefined): Date | null {
-  const g = (gregorian || '').replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+  const g = normalizeDigits(gregorian || '');
   const m = g.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
   const t = (time || '').match(/^(\d{1,2}):(\d{2})/);
   if (!m || !t) return null;

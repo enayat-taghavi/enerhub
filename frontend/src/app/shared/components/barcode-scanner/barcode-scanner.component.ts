@@ -14,6 +14,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ToastService } from '../toast/toast.component';
 import { SvgIconDirective } from '../../icons/svg-icon.directive';
+import { normalizeDigits } from '../../../core/utils/date-utils';
 
 export type ScannerCameraPreset = 'adaptive' | 'ultra' | 'high' | 'balanced' | 'lite' | 'custom';
 
@@ -522,8 +523,7 @@ export class BarcodeScannerComponent implements OnInit, AfterViewInit, OnDestroy
   /** تبدیل ارقام فارسی/عربی به لاتین + حذف کاراکترهای اضافه */
   static normalize(raw: string): string {
     let s = (raw || '').replace(/[\r\n\t]/g, ' ');
-    s = s.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
-    s = s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    s = normalizeDigits(s);
     return s.replace(/\s+/g, ' ').trim();
   }
 

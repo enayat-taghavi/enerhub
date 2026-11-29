@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { SKIP_OFFLINE } from '../../../core/interceptors/offline.interceptor';
 import { SvgIconDirective } from '../../icons/svg-icon.directive';
 import { ActionButtonComponent } from '../action-button/action-button.component';
+import { FaNumberPipe } from '../../pipes/fa-number.pipe';
 
 /** ردیف اثر حذف: نام مدل و شمار رکوردها (پاسخ delete_impact در DeleteImpactMixin) */
 export interface DeleteImpactRow {
@@ -17,7 +18,7 @@ let nextSmartDeleteId = 0;
 @Component({
   selector: 'app-smart-delete-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, SvgIconDirective, ActionButtonComponent],
+  imports: [FaNumberPipe, CommonModule, FormsModule, SvgIconDirective, ActionButtonComponent],
   templateUrl: './smart-delete-modal.html',
   styleUrl: './smart-delete-modal.css'
 })
@@ -60,7 +61,6 @@ export class SmartDeleteModalComponent implements OnInit, AfterViewInit, OnDestr
   confirmationText = '';
 
   private returnFocusTo: HTMLElement | null = null;
-  private static readonly FA_NUMBER = new Intl.NumberFormat('fa-IR');
 
   constructor(private http: HttpClient, private cdr: ChangeDetectorRef) {}
 
@@ -158,9 +158,6 @@ export class SmartDeleteModalComponent implements OnInit, AfterViewInit, OnDestr
     return this.impactAllowsDelete && this.countdown <= 0 && this.confirmationText.trim() === 'حذف';
   }
 
-  fa(n: number): string {
-    return SmartDeleteModalComponent.FA_NUMBER.format(n ?? 0);
-  }
 
   onHardDelete() {
     if (this.isHardDeleteEnabled) {

@@ -848,6 +848,19 @@ export interface PersonnelLocalDraft {
   savedAt: string;
   form: Record<string, unknown>;
   bankAccounts: Array<Record<string, unknown>>;
+  /** picked files not yet on the server (EP-35); kept as Blob until the record and every file are accepted (2xx) */
+  documents?: LocalDraftDocument[];
+}
+
+/** a picked document kept in the local draft (IndexedDB stores the Blob as is) */
+export interface LocalDraftDocument {
+  blob: Blob;
+  name: string;
+  type: string;
+  size: number;
+  doc_type: string;
+  title?: string;
+  expiry_date?: string;
 }
 
 class PersonnelDraftDatabase extends Dexie {
@@ -1240,7 +1253,7 @@ export async function downloadLocalDatabaseSnapshotFile(): Promise<{ fileName: s
   const fileName = `warehouse_indexeddb_snapshot_${dateSlug}.json`;
 
   const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
-  await saveBlob(blob, fileName, { offerShare: false });
+  await saveBlob(blob, fileName);
 
   return { fileName, totalRecords: snapshot.metrics.totalRecords };
 }

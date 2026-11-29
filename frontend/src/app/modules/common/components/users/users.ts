@@ -33,6 +33,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { CompanyApiService } from '../../../../core/api/company-api.service';
 import { ActiveCompanyService } from '../../../../core/services/active-company.service';
 import { PermissionService } from '../../../../core/services/permission.service';
+import { WebSocketService } from '../../../../core/http/websocket.service';
 import { Company } from '../../../../core/models/company.model';
 import { SvgIconDirective } from '../../../../shared/icons/svg-icon.directive';
 import { ActionButtonComponent } from '../../../../shared/components/action-button/action-button.component';
@@ -50,6 +51,13 @@ import { NetworkStatusService } from '../../../../core/services/network-status.s
 import { isServerUnreachable } from '../../../../core/services/server-reachability';
 
 import { IconName } from '../../../../shared/icons/icon-registry';
+import { isValidIranMobile, isValidNationalCode, normalizeIranMobile } from '../../../../core/utils/iran-id-utils';
+import { normalizeDigits } from '../../../../core/utils/date-utils';
+import { faNumber } from '../../../../core/utils/fa-number';
+import { FaNumberPipe } from '../../../../shared/pipes/fa-number.pipe';
+import { FormDraft } from '../../../../core/utils/form-draft';
+import { getStoredCurrentUserId } from '../../../../core/services/sync-pull.service';
+import { DraftRestoredBarComponent } from '../../../../shared/components/draft-restored-bar/draft-restored-bar.component';
 
 interface AuthorizedSystems {
   isSuperuser: boolean;
@@ -63,7 +71,7 @@ interface AuthorizedSystems {
 
 @Component({
   selector: 'app-users',
-  imports: [CommonModule, NgOptimizedImage, FormsModule, ClickOutsideDirective, IdCards, ExcelImportModal, SmartDeleteModalComponent, AvatarCropperModal, SvgIconDirective, ActionButtonComponent, TabBarComponent, ToggleSwitchComponent, ServerUrlPipe, RoleBundlesPanel, UserPermissionsTabComponent, WorkflowSubstitutesComponent, UserChatPolicyComponent, ExportDialogComponent],
+  imports: [FaNumberPipe, CommonModule, NgOptimizedImage, FormsModule, ClickOutsideDirective, IdCards, ExcelImportModal, SmartDeleteModalComponent, AvatarCropperModal, SvgIconDirective, ActionButtonComponent, TabBarComponent, ToggleSwitchComponent, ServerUrlPipe, RoleBundlesPanel, UserPermissionsTabComponent, WorkflowSubstitutesComponent, UserChatPolicyComponent, ExportDialogComponent, DraftRestoredBarComponent],
   providers: [UsersFacade],
   templateUrl: './users.html',
   styleUrl: './users.css'
@@ -193,30 +201,8 @@ export class Users implements OnInit, OnDestroy {
     { id: 'system', label: 'نقش‌های سامانه‌ای', shortLabel: 'سامانه‌ای', icon: 'shield', tone: 'indigo' },
   ];
 
-  /** پیش‌نویس ذخیره‌نشدهٔ بستهٔ نقش با ترک پنل از بین می‌رود؛ پیش از آن می‌پرسد */
-  formatFa(n: number | null | undefined): string {
-    return (n ?? 0).toLocaleString('fa-IR');
-  }
-
-  private hasUnsavedBundles(): boolean {
-    return this.activeTab === 'roles' && this.rolesSubTab === 'assignment' && !!this.roleBundlesPanel?.hasUnsavedChanges();
-  }
-
-  private async confirmLeaveBundles(): Promise<boolean> {
-    const ok = await this.confirmDialog.open({
-      title: 'تغییر ذخیره‌نشده',
-      message: 'تغییرهای ذخیره‌نشدهٔ بستهٔ نقش از بین می‌رود. ادامه می‌دهید؟',
-      confirmText: 'ادامه، بدون ذخیره',
-      type: 'warning',
-    });
-    return ok === true;
-  }
-
-  switchRolesSubTab(id: string): void | Promise<void> {
-    const next = id === 'system' ? 'system' : 'assignment';
-    if (next !== this.rolesSubTab && this.hasUnsavedBundles()) {
-      return this.confirmLeaveBundles().then(ok => { if (ok) this.applyRolesSubTab(id); });
-    }
+  /** تیک‌های ذخیره‌نشدهٔ بستهٔ نقش در پیش‌نویس خود پنل می‌مانند؛ رفتن به زیرتب دیگر چیزی نمی‌پرسد */
+  switchRolesSubTab(id: string): void {
     this.applyRolesSubTab(id);
   }
 
@@ -315,6 +301,8 @@ export class Users implements OnInit, OnDestroy {
   }
 
   private subscribeDirectoryChanges(): void {
+    // اتصال دوباره یا برگشت به برنامه: رویدادهای از دست‌رفته با دریافت بی‌صدای فهرست جبران می‌شود
+    this.ws?.liveRefresh$?.().pipe(takeUntil(this.destroy$)).subscribe(() => this.refreshDirectorySilently());
     const ps = this.permissionService;
     if (!ps?.permissionsChanged$ || !ps?.usersChanged$) return;
     merge(ps.permissionsChanged$, ps.usersChanged$).pipe(
@@ -366,10 +354,13 @@ export class Users implements OnInit, OnDestroy {
         this.isRefetchingEditingUser = false;
         const row = this.state.appState.users.find((x: any) => x.id === id);
         if (row) Object.assign(row, fresh);
-        if (force || !this.isUserFormDirty) {
+        if (force || !this.isUserFormDirty || this.userDraftPristine) {
           this.editingUser = row || fresh;
           this.applyUserToForm(this.editingUser);
           this.editingUserChanged = false;
+          // «بارگذاری دوباره» نوشته‌ها را کنار می‌گذارد؛ وگرنه پیش‌نویس برگشته روی نسخهٔ تازه می‌نشیند
+          if (force) void this.restartUserDraft();
+          else this.userDraftPristine = this.userDraft.start();
         } else {
           this.editingUserChanged = true;
         }
@@ -404,10 +395,7 @@ export class Users implements OnInit, OnDestroy {
     return true;
   }
 
-  switchTab(tabId: string): void | Promise<void> {
-    if (tabId !== this.activeTab && this.hasUnsavedBundles()) {
-      return this.confirmLeaveBundles().then(ok => { if (ok) this.applyTab(tabId); });
-    }
+  switchTab(tabId: string): void {
     this.applyTab(tabId);
   }
 
@@ -623,7 +611,7 @@ export class Users implements OnInit, OnDestroy {
       .filter(e => !!e.ext.presetCategory && this.isUsersExtAvailable(e.ext, e.module?.code))
       .map(e => {
         const c = e.ext.presetCategory!;
-        return { key: c.key, labelFa: c.labelFa, icon: c.icon, ...tones[c.tone], countFa: (e.ext.rolePresets || []).length.toLocaleString('fa-IR') };
+        return { key: c.key, labelFa: c.labelFa, icon: c.icon, ...tones[c.tone], countFa: faNumber((e.ext.rolePresets || []).length) };
       });
   }
 
@@ -776,6 +764,7 @@ export class Users implements OnInit, OnDestroy {
   private router = inject(Router);
   public activeCompanyService = inject(ActiveCompanyService);
   private companyApi = inject(CompanyApiService);
+  private ws = inject(WebSocketService, { optional: true });
   /** مجوزهای ریز (۲.۲): فهرست کامل سرور برای ماژول‌های قالب تازه (ت۶) */
   public permissionService = inject(PermissionService);
 
@@ -812,6 +801,8 @@ export class Users implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.userDraft.destroy();
+    this.roleDraft.destroy();
     if (this.searchSub) {
       this.searchSub.unsubscribe();
     }
@@ -1235,7 +1226,7 @@ export class Users implements OnInit, OnDestroy {
     if (!activate) {
       const ok = await this.confirmDialog.open({
         title: 'تعلیق گروهی کاربران',
-        message: `${targetIds.length.toLocaleString('fa-IR')} کاربر معلق می‌شوند و دسترسی آن‌ها فوراً قطع می‌گردد. ادامه می‌دهید؟`,
+        message: `${faNumber(targetIds.length)} کاربر معلق می‌شوند و دسترسی آن‌ها فوراً قطع می‌گردد. ادامه می‌دهید؟`,
         confirmText: 'بله، معلق شوند',
         cancelText: 'انصراف',
         type: 'warning',
@@ -1546,6 +1537,7 @@ export class Users implements OnInit, OnDestroy {
       this.userForm._pendingAvatarDelete = false;
       this.userForm.avatar = URL.createObjectURL(blob);
       this.isAvatarCropperOpen = false;
+      this.userDraft.touch();
       this.toast.show('info', 'تصویر انتخاب شد و پس از ذخیره فرم اعمال خواهد شد.');
       this.cdr.detectChanges();
     } else if (this.targetUserForAvatar && this.targetUserForAvatar.id) {
@@ -1581,6 +1573,7 @@ export class Users implements OnInit, OnDestroy {
       this.userForm._pendingAvatarDelete = true;
       this.userForm.avatar = null;
       this.isAvatarCropperOpen = false;
+      this.userDraft.touch();
       this.toast.show('info', 'تصویر حذف شد و پس از ذخیره فرم اعمال خواهد شد.');
       this.cdr.detectChanges();
     } else if (this.targetUserForAvatar && this.targetUserForAvatar.id) {
@@ -1625,26 +1618,33 @@ export class Users implements OnInit, OnDestroy {
       if (this.denyUserWrite('add')) return;
       this.editingUser = null;
       this.showPassword = false;
-      const activeCid = this.activeCompanyService.activeCompany?.id || (this.availableCompanies[0]?.id ?? null);
-      const activeName = this.activeCompanyService.activeCompany?.name || (this.availableCompanies[0]?.name ?? '');
-      this.userForm = {
-        id: null, first_name: '', last_name: '', national_code: '', username: '', phone_number: '', password: '',
-        operational_zone: '', supervisor: null, address: '', company: activeName, email: '', avatar: null, _pendingAvatarBlob: null,
-        _pendingAvatarDelete: false, blood_type: '', emergency_contact: '', groups: [], assigned_warehouses: [],
-        date_joined: '', last_login: '', is_active: true, is_superuser: false,
-        company_ids: activeCid ? [activeCid] : [],
-        default_company_id: activeCid
-      };
-      this.userFormBaseline = JSON.stringify(this.userForm);
+      this.applyNewUserForm();
     }
     this.userRoleModalTab = this.roleScopes[0]?.key ?? 'global';
     this.userModalInnerTab = 'identity';
     this.isUserModalOpen = true;
+    // نوشته‌های ثبت‌نشدهٔ قبلی همین کاربر (یا کاربر تازه) برمی‌گردد
+    this.userDraftPristine = this.userDraft.start();
     // باز کردن پنجره انبارهای ثبت‌شده را دست نمی‌زند؛ فقط تغییر شرکت‌ها انتخاب را هرس می‌کند
     this.updateModalWarehouses(false);
     this.cdr.detectChanges();
     // ردیف فهرست جایگزین است تا نسخهٔ تازهٔ سرور برسد (۲.۹)
     if (id) this.refetchEditingUser();
+  }
+
+  /** فرم خالی کاربر تازه با شرکت فعال */
+  private applyNewUserForm(): void {
+    const activeCid = this.activeCompanyService.activeCompany?.id || (this.availableCompanies[0]?.id ?? null);
+    const activeName = this.activeCompanyService.activeCompany?.name || (this.availableCompanies[0]?.name ?? '');
+    this.userForm = {
+      id: null, first_name: '', last_name: '', national_code: '', username: '', phone_number: '', password: '',
+      operational_zone: '', supervisor: null, address: '', company: activeName, email: '', avatar: null, _pendingAvatarBlob: null,
+      _pendingAvatarDelete: false, blood_type: '', emergency_contact: '', groups: [], assigned_warehouses: [],
+      date_joined: '', last_login: '', is_active: true, is_superuser: false,
+      company_ids: activeCid ? [activeCid] : [],
+      default_company_id: activeCid
+    };
+    this.userFormBaseline = JSON.stringify(this.userForm);
   }
 
   /** پر کردن فرم پنجره از یک ردیف کاربر (باز کردن، بارگذاری دوباره، پس از ساخت) */
@@ -1789,59 +1789,126 @@ export class Users implements OnInit, OnDestroy {
     this.cdr.detectChanges();
   }
 
-  /** بستن پنجرهٔ کاربر؛ با ویرایش ذخیره‌نشده اول می‌پرسد (بک‌دراپ، انصراف، ضربدر و Escape همه از همین‌جا) */
+  /**
+   * بستن پنجرهٔ کاربر (بک‌دراپ، انصراف، ضربدر و Escape همه از همین‌جا).
+   * نوشته‌های ثبت‌نشده در پیش‌نویس می‌مانند؛ فقط اگر تصویر انتخاب‌شده روی دستگاه جا نشد می‌پرسد.
+   */
   async requestCloseUserModal(): Promise<void> {
     if (!this.isUserModalOpen) return;
     if (this.isSavingUser || this.closeAsking) return;
-    if (this.isUserFormDirty) {
-      this.closeAsking = true;
-      let ok: boolean | string | undefined;
-      try {
-        ok = await this.confirmDialog.open({
-          title: 'تغییرات ذخیره نشده',
-          message: 'تغییرات ذخیره‌نشده‌اند. بسته شود؟',
-          confirmText: 'بله، بسته شود',
-          cancelText: 'ادامه ویرایش',
+    this.closeAsking = true;
+    try {
+      if (!(await this.userDraft.flush())) {
+        const ok = await this.confirmDialog.open({
+          title: 'فایل‌ها جا نشدند',
+          message: 'فایل‌های پیوست روی این دستگاه جا نشدند و با خروج از بین می‌روند. خارج می‌شوید؟',
+          confirmText: 'خروج',
+          cancelText: 'ماندن',
           type: 'warning',
         });
-      } finally {
-        this.closeAsking = false;
+        if (ok !== true) return;
       }
-      if (ok !== true) return;
+    } finally {
+      this.closeAsking = false;
     }
     this.isUserModalOpen = false;
     this.cdr.detectChanges();
   }
 
-  /** پرسش «بسته شود؟» باز است؛ Escape دوباره پرسش دوم نمی‌سازد */
+  /** بستن در جریان است؛ Escape دوباره بستن دوم نمی‌سازد */
   private closeAsking = false;
 
-  /** فرم نقش درست پس از باز شدن پنجره؛ معیار «ویرایش ذخیره‌نشده» */
-  private roleFormBaseline = '';
+  /** پیش‌نویس برگشته هنوز دست نخورده (نسخهٔ تازهٔ سرور بی‌صدا زیرش می‌نشیند) */
+  private userDraftPristine = false;
 
-  get isRoleFormDirty(): boolean {
-    return JSON.stringify(this.roleForm) !== this.roleFormBaseline;
+  /** فیلدهای ویرایشی فرم کاربر برای پیش‌نویس؛ رمز عبور روی دستگاه نوشته نمی‌شود */
+  private userFormDraftValue(): Record<string, unknown> {
+    const v: Record<string, unknown> = { ...this.userForm };
+    for (const k of ['password', 'avatar', '_pendingAvatarBlob', 'date_joined', 'last_login', 'updated_at', 'created_by', 'modified_by', 'roles', 'role_objects']) {
+      delete v[k];
+    }
+    return v;
   }
 
-  async requestCloseRoleModal(): Promise<void> {
-    if (!this.isRoleModalOpen) return;
-    if (this.closeAsking) return;
-    if (this.isRoleFormDirty) {
-      this.closeAsking = true;
-      let ok: boolean | string | undefined;
-      try {
-        ok = await this.confirmDialog.open({
-          title: 'تغییرات ذخیره نشده',
-          message: 'تغییرات ذخیره‌نشده‌اند. بسته شود؟',
-          confirmText: 'بله، بسته شود',
-          cancelText: 'ادامه ویرایش',
-          type: 'warning',
-        });
-      } finally {
-        this.closeAsking = false;
-      }
-      if (ok !== true) return;
+  /** پیش‌نویس فرم کاربر (کاربر ویرایشی یا تازه) با تصویر انتخاب‌شدهٔ هنوز نفرستاده */
+  readonly userDraft = new FormDraft<Record<string, unknown>>({
+    form: 'user-form',
+    recordId: () => this.editingUser?.id,
+    userId: () => getStoredCurrentUserId(),
+    version: () => this.editingUser?.updated_at ?? null,
+    snapshot: () => this.userFormDraftValue(),
+    apply: (v) => {
+      this.userForm = { ...this.userForm, ...(v || {}) };
+      if (this.userForm._pendingAvatarDelete) this.userForm.avatar = null;
+      this.cdr.markForCheck();
+    },
+    reset: () => {
+      if (this.editingUser) this.applyUserToForm(this.editingUser);
+      else this.applyNewUserForm();
+      this.cdr.markForCheck();
+      // پاک شدن تصویر پیش‌نویس پیش از آغاز دوباره تمام شود تا تصویر کهنه برنگردد
+      void this.userDraft.flush().then(() => { this.userDraftPristine = this.userDraft.start(); });
+    },
+    attachments: {
+      snapshot: () => {
+        const blob = this.userForm?._pendingAvatarBlob;
+        return blob instanceof Blob ? [{ id: 'avatar', name: 'avatar', type: blob.type || 'image/png', blob }] : [];
+      },
+      apply: (items) => {
+        const avatar = items.find(i => i.id === 'avatar');
+        if (!avatar || !this.isUserModalOpen) return;
+        this.userForm._pendingAvatarBlob = avatar.blob;
+        this.userForm._pendingAvatarDelete = false;
+        this.userForm.avatar = URL.createObjectURL(avatar.blob);
+        this.cdr.markForCheck();
+      },
+    },
+  });
+
+  /** پیش‌نویس فرم نقش سامانه‌ای (نقش ویرایشی یا تازه) */
+  readonly roleDraft = new FormDraft<typeof this.roleForm>({
+    form: 'role-form',
+    recordId: () => this.editingRole?.id,
+    userId: () => getStoredCurrentUserId(),
+    snapshot: () => this.roleForm,
+    apply: (v) => {
+      this.roleForm = { ...this.roleForm, ...(v || {}) };
+      this.cdr.markForCheck();
+    },
+    reset: () => {
+      if (this.roleFormBaseline) this.roleForm = JSON.parse(this.roleFormBaseline);
+      this.cdr.markForCheck();
+      this.roleDraft.start();
+    },
+  });
+
+  /** «بارگذاری دوباره» کاربر: پیش‌نویس کنار می‌رود و از نسخهٔ تازه آغاز می‌شود */
+  private async restartUserDraft(): Promise<void> {
+    const id = this.editingUser?.id;
+    this.userDraft.finish();
+    await this.userDraft.flush();
+    if (!this.isUserModalOpen || this.editingUser?.id !== id) return;
+    this.userDraftPristine = this.userDraft.start();
+  }
+
+  @HostListener('input')
+  @HostListener('change')
+  @HostListener('click')
+  onDraftActivity(): void {
+    if (this.isUserModalOpen) {
+      this.userDraftPristine = false;
+      this.userDraft.touch();
     }
+    if (this.isRoleModalOpen) this.roleDraft.touch();
+  }
+
+  /** فرم نقش درست پس از باز شدن پنجره؛ «پاک کن» پیش‌نویس به همین برمی‌گردد */
+  private roleFormBaseline = '';
+
+  /** بستن پنجرهٔ نقش؛ نوشته‌های ثبت‌نشده در پیش‌نویس می‌مانند */
+  requestCloseRoleModal(): void {
+    if (!this.isRoleModalOpen) return;
+    this.roleDraft.saveNow();
     this.isRoleModalOpen = false;
     this.cdr.detectChanges();
   }
@@ -1963,22 +2030,6 @@ export class Users implements OnInit, OnDestroy {
     return yiq >= 165 ? '#0f172a' : '#ffffff';
   }
 
-  validateNationalCode(code: string): boolean {
-    if (!code) return true;
-    let clean = this.toEnglishDigits(code).replace(/\D/g, '');
-    if (clean.length > 0 && clean.length < 10) {
-      clean = clean.padStart(10, '0');
-    }
-    if (clean.length !== 10) return false;
-    if (/^(\d)\1{9}$/.test(clean)) return false;
-    const digits = clean.split('').map(Number);
-    const checksum = digits[9];
-    let sum = 0;
-    for (let i = 0; i < 9; i++) sum += digits[i] * (10 - i);
-    const remainder = sum % 11;
-    return (remainder < 2 && checksum === remainder) || (remainder >= 2 && checksum === 11 - remainder);
-  }
-
   clearUserFormError(field: string) {
     if (this.userFormErrors[field]) {
       delete this.userFormErrors[field];
@@ -2033,10 +2084,7 @@ export class Users implements OnInit, OnDestroy {
   }
 
   toEnglishDigits(str: string): string {
-    if (!str) return '';
-    return str
-      .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d).toString())
-      .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧۸۹'.indexOf(d).toString());
+    return normalizeDigits(str);
   }
 
   isFieldValid(field: string): boolean {
@@ -2055,20 +2103,11 @@ export class Users implements OnInit, OnDestroy {
       }
 
       case 'national_code': {
-        let val = this.toEnglishDigits(this.userForm.national_code || '').replace(/\D/g, '');
-        if (val.length > 0 && val.length < 10) {
-          val = val.padStart(10, '0');
-        }
-        return val.length === 10 && this.validateNationalCode(val);
+        return isValidNationalCode(this.userForm.national_code, { padShort: true });
       }
 
       case 'phone_number': {
-        let p = this.toEnglishDigits(this.userForm.phone_number || '').replace(/[\s\-_]/g, '');
-        if (p.startsWith('+98')) p = '0' + p.substring(3);
-        else if (p.startsWith('0098')) p = '0' + p.substring(4);
-        else if (p.startsWith('98') && p.length === 12) p = '0' + p.substring(2);
-        else if (p.startsWith('9') && p.length === 10) p = '0' + p;
-        return /^09\d{9}$/.test(p);
+        return isValidIranMobile(normalizeIranMobile(this.userForm.phone_number));
       }
 
       case 'emergency_contact': {
@@ -2147,38 +2186,27 @@ export class Users implements OnInit, OnDestroy {
       return this.failUserField('username', 'security', 'وارد کردن «کد / نام کاربری (Username)» الزامی است.');
     }
 
-    const normalizeDigits = (str: string) => {
-      return (str || '')
-        .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d).toString())
-        .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString())
-        .replace(/[\s\-_]/g, '')
-        .trim();
-    };
+    const cleanField = (str: string) => normalizeDigits(str).replace(/[\s\-_]/g, '');
 
-    let phone = normalizeDigits(this.userForm.phone_number);
-    let nid = normalizeDigits(this.userForm.national_code);
+    let phone = cleanField(this.userForm.phone_number);
+    let nid = cleanField(this.userForm.national_code);
     if (nid && nid.length > 0 && nid.length < 10) {
       nid = nid.padStart(10, '0');
       this.userForm.national_code = nid;
     }
-    let emergency = normalizeDigits(this.userForm.emergency_contact);
+    let emergency = cleanField(this.userForm.emergency_contact);
 
-    if (nid && !this.validateNationalCode(nid)) {
+    if (nid && !isValidNationalCode(nid)) {
       return this.failUserField('national_code', 'identity', 'کد ملی وارد شده با الگوریتم استاندارد ۱۰ رقمی همخوانی ندارد.');
     }
 
-    if (phone) {
-      if (phone.startsWith('+98')) phone = '0' + phone.substring(3);
-      else if (phone.startsWith('0098')) phone = '0' + phone.substring(4);
-      else if (phone.startsWith('98') && phone.length === 12) phone = '0' + phone.substring(2);
-      else if (phone.startsWith('9') && phone.length === 10) phone = '0' + phone;
-    }
+    if (phone) phone = normalizeIranMobile(phone);
 
     if (!this.editingUser && !phone) {
       return this.failUserField('phone_number', 'identity', 'وارد کردن شماره تلفن همراه برای تعریف کاربر جدید الزامی است.');
     }
 
-    if (phone && !/^09\d{9}$/.test(phone)) {
+    if (phone && !isValidIranMobile(phone)) {
       return this.failUserField('phone_number', 'identity', 'فرمت شماره همراه نامعتبر است. شماره همراه باید با 09 شروع شده و ۱۱ رقم باشد (مانند 09123456789).');
     }
 
@@ -2261,6 +2289,7 @@ export class Users implements OnInit, OnDestroy {
             });
           }
           this.rebuildMemoizedData();
+          this.userDraft.finish();
           this.toast.show('success', 'اطلاعات کاربر با موفقیت بروزرسانی شد.');
           this.isUserModalOpen = false;
           this.cdr.detectChanges();
@@ -2294,6 +2323,9 @@ export class Users implements OnInit, OnDestroy {
           this.editingUser = res;
           this.applyUserToForm(res);
           this.editingUserChanged = false;
+          // پیش‌نویس «کاربر تازه» پاک و پیش‌نویس همین کاربر آغاز می‌شود
+          this.userDraft.finish();
+          this.userDraftPristine = this.userDraft.start();
           this.userModalInnerTab = 'permissions';
           this.cdr.detectChanges();
           if (oneTime) this.showOneTimePasswords([{ username: res.username, password: oneTime }]);
@@ -2338,6 +2370,7 @@ export class Users implements OnInit, OnDestroy {
     this.isPresetsExpanded = false;
     this.roleFormBaseline = JSON.stringify(this.roleForm);
     this.isRoleModalOpen = true;
+    this.roleDraft.start();
     this.cdr.detectChanges();
   }
 
@@ -2360,6 +2393,7 @@ export class Users implements OnInit, OnDestroy {
     this.activePermTab = this.visiblePermissionGroups[0]?.key || 'MAIN_MENU';
     this.roleFormBaseline = JSON.stringify(this.roleForm);
     this.isRoleModalOpen = true;
+    this.roleDraft.start();
     this.toast.show('info', `نقش «${role.title || role.name}» با دسترسی‌های مرتبط آماده تکثیر است.`);
     this.cdr.detectChanges();
   }
@@ -2613,6 +2647,7 @@ export class Users implements OnInit, OnDestroy {
           this.editingRole.user_ids = [...(payload.user_ids || [])];
           syncUsersLocalRoles(this.editingRole.id, payload.user_ids || []);
           this.rebuildMemoizedData();
+          this.roleDraft.finish();
           this.toast.show('success', 'نقش، دسترسی‌ها و اعضای منتسب با موفقیت بروزرسانی شد.');
           this.isRoleModalOpen = false;
           this.cdr.detectChanges();
@@ -2628,6 +2663,7 @@ export class Users implements OnInit, OnDestroy {
           this.state.appState.roles.push(res);
           syncUsersLocalRoles(res.id, payload.user_ids || []);
           this.rebuildMemoizedData();
+          this.roleDraft.finish();
           this.toast.show('success', 'نقش جدید به همراه اعضای منتسب ایجاد شد.');
           this.isRoleModalOpen = false;
           this.cdr.detectChanges();

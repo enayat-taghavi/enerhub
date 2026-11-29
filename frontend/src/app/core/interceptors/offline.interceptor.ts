@@ -1,10 +1,11 @@
 import { HttpInterceptorFn, HttpRequest, HttpHandlerFn, HttpResponse, HttpContextToken, HttpErrorResponse } from '@angular/common/http';
 import { from, Observable, of, throwError } from 'rxjs';
-import { switchMap, tap, catchError, timeout, finalize } from 'rxjs/operators';
+import { switchMap, tap, catchError, timeout, finalize, map } from 'rxjs/operators';
 import { NetworkStatusService } from '../services/network-status.service';
 import { OfflineSyncService } from '../services/offline-sync.service';
 import { offlineDb, resolveEntityTypeFromUrl } from '../services/offline-db';
 import { isServerUnreachable } from '../services/server-reachability';
+import { cachedBeforeServerChange } from '../http/server-change-mark';
 import { environment } from '../../../environments/environment';
 import {
   OFFLINE_STORAGE_FULL_MESSAGE,
@@ -31,6 +32,23 @@ export const OFFLINE_NO_CACHE = new HttpContextToken<boolean>(() => false);
  * تا errorInterceptor پیام روشن همان پاسخ را نشان دهد؛ فایل نزد کاربر مانده و چیزی نیمه‌کاره ذخیره نشده است.
  */
 export const OFFLINE_UPLOAD_UNSUPPORTED = new HttpContextToken<boolean>(() => false);
+
+/**
+ * برای اندپوینت‌های سراسریِ بین‌شرکتی (مثل `/api/tasks/`) که کلید کش آن‌ها نباید به شرکت فعال فعلی گره بخورد.
+ */
+export const CROSS_COMPANY_CACHE = new HttpContextToken<boolean>(() => false);
+
+/**
+ * در درخواست GET وقتی مرورگر آنلاین است، به‌جای برگرداندن کش قدیمی از سرور تازه می‌گیرد
+ * و فقط در صورت قطعی سرور به کش محلی برمی‌گردد.
+ */
+export const FORCE_NETWORK_REFRESH = new HttpContextToken<boolean>(() => false);
+
+/**
+ * برای صفحه‌هایی که ردیف‌های در صف ارسال را خودشان جداگانه و با ظاهر ویژه نمایش می‌دهند (مثل فهرست کارها)؛
+ * از تزریق ردیف جعلی با شناسهٔ منفی در پاسخ کش جلوگیری می‌کند.
+ */
+export const SKIP_QUEUE_MERGE = new HttpContextToken<boolean>(() => false);
 
 /**
  * سقف انتظار برای یک GET روی شبکه کند. بعد از این مهلت به کش fallback می‌کنیم
@@ -64,6 +82,9 @@ export function isNonQueueableEndpoint(url: string): boolean {
  */
 export function getOfflineCacheKey(req: HttpRequest<unknown>): string {
   const url = req.urlWithParams || req.url;
+  if (req.context.get(CROSS_COMPANY_CACHE)) {
+    return url;
+  }
   const headerCid = req.headers.get('X-Company-ID');
   let cid = headerCid;
   if (!cid) {
@@ -161,6 +182,7 @@ export const offlineInterceptor: HttpInterceptorFn = (
       // پیدا کردن رکوردهای صف مرتبط با این endpoint با تطبیق دقیق و احترام به فیلترها (تسک ۱۰)
       const relatedPosts = queueEntries.filter((e) => {
         if (e.method !== 'POST') return false;
+        if (e.entityType === 'task_create') return false;
         const postBase = e.url.split('?')[0].replace(/\/+$/, '');
         if (postBase !== baseUrl) return false;
 
@@ -307,13 +329,89 @@ export const offlineInterceptor: HttpInterceptorFn = (
   // ─── مدیریت GET با الگوی Stale-While-Revalidate (SWR) ───
   const handleGetSWR = (): Observable<any> => {
     const cacheKey = getOfflineCacheKey(req);
+    const fullReqUrl = req.urlWithParams || req.url;
+    const skipQueueMerge = req.context.get(SKIP_QUEUE_MERGE);
+    const forceNetwork = req.context.get(FORCE_NETWORK_REFRESH);
+
+    const resolveMerged = (raw: any): Observable<any> =>
+      skipQueueMerge ? of(raw) : from(mergeWithQueue(raw, fullReqUrl));
+
+    const noCacheError = (): Observable<never> => {
+      req.context.set(OFFLINE_NO_CACHE, true);
+      return throwError(
+        () =>
+          new HttpErrorResponse({
+            error: {
+              detail:
+                'ارتباط با سرور برقرار نشد و داده‌ای در حافظه آفلاین موجود نیست. لطفاً اتصال شبکه را بررسی نمایید.',
+            },
+            status: 503,
+            statusText: 'Offline - No Cache',
+            url: req.url,
+          })
+      );
+    };
+
+    // network first, cache only when the server is unreachable (nothing is removed from the cache)
+    const networkFirst = (): Observable<any> =>
+      next(req).pipe(
+        timeout(10_000),
+        tap((event) => {
+          if (event instanceof HttpResponse && event.ok) {
+            network.reportServerReachable();
+            lastRevalidationTime.set(cacheKey, Date.now());
+            syncService.cacheResponse(cacheKey, event.body);
+          }
+        }),
+        // like the cached path: rows still waiting in the offline queue stay visible in the fresh list
+        switchMap((event) =>
+          event instanceof HttpResponse && event.ok && !skipQueueMerge
+            ? resolveMerged(event.body).pipe(map((merged) => event.clone({ body: merged })))
+            : of(event)
+        ),
+        catchError((error: HttpErrorResponse) => {
+          const status = typeof (error as any)?.status === 'number' ? (error as any).status : 0;
+          if (!isServerUnreachable(status)) {
+            network.reportServerReachable();
+            return throwError(() => error);
+          }
+          network.reportServerUnreachable();
+          return from(syncService.getCachedEntry(cacheKey)).pipe(
+            switchMap((entry) => {
+              if (entry === null) {
+                return noCacheError();
+              }
+              return resolveMerged(entry.response).pipe(
+                switchMap((merged) =>
+                  of(
+                    new HttpResponse({
+                      body: merged,
+                      status: 200,
+                      statusText: 'OK (Offline Fallback Cache)',
+                      url: req.url,
+                    })
+                  )
+                )
+              );
+            })
+          );
+        })
+      );
+
+    if (forceNetwork && network.isBrowserOnline) {
+      return networkFirst();
+    }
 
     return from(syncService.getCachedEntry(cacheKey)).pipe(
 
       switchMap((entry) => {
+        // a live event or reconnect said the server changed after this copy was cached: fresh copy first
+        if (entry !== null && network.isBrowserOnline && cachedBeforeServerChange(entry.cachedAt)) {
+          return networkFirst();
+        }
         // ۱. اگر داده در کش محلی IndexedDB موجود باشد (تحویل فوری ۰ میلی‌ثانیه):
         if (entry !== null) {
-          return from(mergeWithQueue(entry.response, req.url)).pipe(
+          return resolveMerged(entry.response).pipe(
             switchMap((merged) => {
               console.log(
                 `[OfflineInterceptor] ⚡ تحویل آنی SWR از کش محلی (0ms): ${cacheKey}${entry.isStale ? ' (Stale)' : ''}`
@@ -353,10 +451,10 @@ export const offlineInterceptor: HttpInterceptorFn = (
                         // به‌روزرسانی کش IndexedDB
                         await syncService.cacheResponse(cacheKey, event.body);
                         // ادغام با رکوردهای صف آفلاین
-                        const freshMerged = await mergeWithQueue(event.body, req.url);
+                        const freshMerged = skipQueueMerge ? event.body : await mergeWithQueue(event.body, fullReqUrl);
                         // اطلاع‌رسانی به کل برنامه جهت به‌روزرسانی زنده و هایلایت انیمیشنی
-                        syncService.notifyDataUpdated(req.urlWithParams || req.url, freshMerged);
-                        console.log(`[OfflineInterceptor] 🔄 داده‌های جدید پس‌زمینه دریافت و منتشر شد: ${req.urlWithParams || req.url}`);
+                        syncService.notifyDataUpdated(fullReqUrl, freshMerged);
+                        console.log(`[OfflineInterceptor] 🔄 داده‌های جدید پس‌زمینه دریافت و منتشر شد: ${fullReqUrl}`);
                       } else {
                         console.log(`[OfflineInterceptor] ⚡ داده‌های سرور با کش محلی یکسان بود؛ صرف‌نظر از رندرهای اضافی: ${cacheKey}`);
                       }
@@ -390,19 +488,7 @@ export const offlineInterceptor: HttpInterceptorFn = (
               if (isServerUnreachable(error.status)) {
                 network.reportServerUnreachable();
                 console.warn(`[OfflineInterceptor] ⚠️ سرور در دسترس نیست و کش اولیه خالی است: ${req.url}`);
-                req.context.set(OFFLINE_NO_CACHE, true);
-                return throwError(
-                  () =>
-                    new HttpErrorResponse({
-                      error: {
-                        detail:
-                          'ارتباط با سرور برقرار نشد و داده‌ای در حافظه آفلاین موجود نیست. لطفاً اتصال شبکه را بررسی نمایید.',
-                      },
-                      status: 503,
-                      statusText: 'Offline - No Cache',
-                      url: req.url,
-                    })
-                );
+                return noCacheError();
               }
               network.reportServerReachable();
               return throwError(() => error);

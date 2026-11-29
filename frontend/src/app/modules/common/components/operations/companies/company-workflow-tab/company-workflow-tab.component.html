@@ -15,6 +15,7 @@
     <button
       type="button"
       appAction="refresh"
+      [live]="!hasRemoteConflict"
       display="icon"
       size="sm"
       (click)="loadAll()"

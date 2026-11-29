@@ -9,7 +9,7 @@ import { AuthService } from '../../../../core/auth/auth.service';
 import { AuthStore } from '../../../../core/stores/auth.store';
 import { StateService } from '../../../../core/services/state.service';
 import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.component';
-import { Router, NavigationEnd, DefaultUrlSerializer } from '@angular/router';
+import { Router, NavigationEnd } from '@angular/router';
 import { ScopeDirectoryService } from '../../../../core/http/scope-directory.service';
 import { ToastService } from '../../../../shared/components/toast/toast.component';
 import { ConfigApiService } from '../../../../core/api/config-api.service';
@@ -60,6 +60,7 @@ describe('Layout Modular Extension Points & Shell Behavior Tests', () => {
   let mockStore: any;
   let mockPersona: any;
   let mockAuth: any;
+  let mockActiveCompany: any;
 
   beforeEach(() => {
     mockRouter = {
@@ -87,7 +88,8 @@ describe('Layout Modular Extension Points & Shell Behavior Tests', () => {
       activeApp: vi.fn().mockReturnValue('warehouse'),
       // پوستهٔ شرکت‌ها هنگام هر NavigationEnd عنوان را با accessibleApps می‌سازد؛ کاربر پیش‌فرض برنامهٔ انبار دارد
       accessibleApps: vi.fn().mockReturnValue(['warehouse']),
-      isSuperuser: vi.fn().mockReturnValue(false)
+      isSuperuser: vi.fn().mockReturnValue(false),
+      hasOperationsAccess: vi.fn().mockReturnValue(false)
     };
 
     mockRegistry = {
@@ -191,8 +193,8 @@ describe('Layout Modular Extension Points & Shell Behavior Tests', () => {
       notifications$: new Subject<any>()
     };
 
-    const mockActiveCompany: any = {
-      companyDocumentsTargetId: vi.fn().mockReturnValue(null),
+    mockActiveCompany = {
+      manageableCompanies: signal<any[]>([]),
       activeCompany: vi.fn().mockReturnValue({ id: 1, name: 'شرکت اصلی', enabled_modules: ['warehouse', 'accounting'] })
     };
 
@@ -426,6 +428,41 @@ describe('Layout Modular Extension Points & Shell Behavior Tests', () => {
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/app/sample/dashboard']);
   });
 
+  it('otherModuleNavSections از anyPermissions پشتیبانی می‌کند و isModuleNavItemActive هم‌زمان آیتم ریشه و زیرمسیر را روشن نمی‌کند', () => {
+    const SAMPLE_MODULE: any = {
+      code: 'sample',
+      titleFa: 'ماژول نمونه',
+      routePrefix: '/app/sample',
+      extensions: {
+        layoutNav: {
+          showWarehouseSwitcher: false,
+          defaultExitRoute: '/app/sample',
+          contextItems: [
+            { id: 'sample-root', label: 'خانه', icon: 'box', permission: 'view_sample', anyPermissions: ['view_sample', 'perm_sample_all'], route: '/app/sample' },
+            { id: 'sample-admin', label: 'مدیریت', icon: 'settings', permission: 'perm_sample_admin', anyPermissions: ['perm_sample_admin', 'perm_sample_all'], route: '/app/sample/admin' },
+          ],
+        },
+      },
+    };
+    mockRegistry.getExtensions.mockImplementation((extKey: string) => (
+      extKey === 'layoutNav' ? [{ moduleCode: 'sample', module: SAMPLE_MODULE, extension: SAMPLE_MODULE.extensions.layoutNav }] : []
+    ));
+    mockStore.isWarehouseContext.mockReturnValue(false);
+    mockAuth.userPermissions = () => ['perm_sample_all'];
+
+    const sections = component.otherModuleNavSections();
+    expect(sections.length).toBe(1);
+    expect(sections[0].items.map(i => i.id)).toEqual(['sample-root', 'sample-admin']);
+
+    mockRouter.url = '/app/sample/admin';
+    expect(component.isModuleNavItemActive('sample', sections[0].items[0])).toBe(false);
+    expect(component.isModuleNavItemActive('sample', sections[0].items[1])).toBe(true);
+
+    mockRouter.url = '/app/sample/42';
+    expect(component.isModuleNavItemActive('sample', sections[0].items[0])).toBe(true);
+    expect(component.isModuleNavItemActive('sample', sections[0].items[1])).toBe(false);
+  });
+
   describe('پوستهٔ «شرکت‌ها» (حالت محدود استودیو زیر همان هدر برنامه‌ها)', () => {
     const enterCompaniesShell = () => {
       (component as any).shellRoute = { snapshot: { data: { shell: 'companies' } } };
@@ -457,59 +494,39 @@ describe('Layout Modular Extension Points & Shell Behavior Tests', () => {
       expect(mockRouter.navigate).toHaveBeenCalledWith(['/app/companies']);
     });
 
-    it('«مدارک شرکت» در نوار پایین و سایدبار فقط در تب مدارک استودیو فعال است و «شرکت‌ها» در بقیهٔ حالت‌ها', () => {
+    it('در پوستهٔ شرکت‌ها نوار پایین فقط «شرکت‌ها» دارد و همیشه فعال است (مدارک تب همان استودیوست)', () => {
       enterCompaniesShell();
-      mockAuth.user = () => ({ id: 1, username: 'admin', is_superuser: true });
-      mockPersona.isSuperuser.mockReturnValue(true);
-      const serializer = new DefaultUrlSerializer();
-      mockRouter.parseUrl = (url: string) => serializer.parse(url);
-      const activeIds = () => component.mobileBottomNavItems().filter(i => i.active).map(i => i.id);
       const go = (url: string) => mockRouter.events.next(new NavigationEnd(1, url, url));
-
-      go('/app/companies');
-      expect(activeIds()).toEqual(['__companies']);
-      go('/app/companies/7?tab=documents');
-      expect(component.isCompanyDocumentsActive()).toBe(true);
-      expect(activeIds()).toEqual(['__company-docs']);
-      go('/app/companies/7?tab=identity');
-      expect(component.isCompanyDocumentsActive()).toBe(false);
-      expect(activeIds()).toEqual(['__companies']);
+      for (const url of ['/app/companies', '/app/companies/7?tab=documents', '/app/companies/7?tab=projects']) {
+        go(url);
+        expect(component.mobileBottomNavItems().map(i => [i.id, i.active])).toEqual([['__companies', true]]);
+      }
     });
   });
 
-  describe('پیوند بایگانی اسناد شرکت‌ها (company-documents) بر اساس نقطه توسعه hasCompanyDocumentsArchive', () => {
-    it('در نسخه کامل برای سوپریوزر پیوند بایگانی اسناد شرکت‌ها (company-documents) فعال و قابل مشاهده است', () => {
-      mockAuth.user = () => ({ id: 1, username: 'admin', is_superuser: true });
-      mockPersona.isSuperuser.mockReturnValue(true);
+  describe('پیوند یگانهٔ «شرکت‌ها» بیرون از پوستهٔ شرکت‌ها', () => {
+    beforeEach(() => {
       mockStore.isWarehouseContext.mockReturnValue(false);
-
-      expect(component.isCompanyDocumentsArchiveSupported).toBe(true);
-      expect(component.hasCompanyDocumentsAccess).toBe(true);
+      mockActiveCompany.manageableCompanies.set([{ id: 7, section_levels: { founding_docs: 'read' } }]);
     });
 
-    it('در نسخه فقط‌انبار حتی برای سوپریوزر پیوند بایگانی اسناد شرکت‌ها (company-documents) پنهان است', () => {
-      mockAuth.user = () => ({ id: 1, username: 'admin', is_superuser: true });
-      mockPersona.isSuperuser.mockReturnValue(true);
+    it('کاربر دارای بخش شرکتی آن را در سایدبار و در انتهای نوار پایین می‌بیند (فعال نیست)', () => {
+      expect(component.showCompaniesLink).toBe(true);
+      const last = component.mobileBottomNavItems().at(-1);
+      expect(last?.id).toBe('__companies');
+      expect(last?.active).toBe(false);
+    });
+
+    it('بی شرکت قابل مدیریت، در بافت انبار، یا برای دارندهٔ مرکز عملیات پنهان است', () => {
+      mockActiveCompany.manageableCompanies.set([]);
+      expect(component.showCompaniesLink).toBe(false);
+      mockActiveCompany.manageableCompanies.set([{ id: 7 }]);
+      mockStore.isWarehouseContext.mockReturnValue(true);
+      expect(component.showCompaniesLink).toBe(false);
       mockStore.isWarehouseContext.mockReturnValue(false);
-
-      // شبیه‌سازی نسخه فقط‌انبار بدون ماژول حسابداری
-      mockRegistry.getExtensions.mockImplementation((extKey: string) => {
-        if (extKey === 'layoutNav') {
-          return [
-            {
-              moduleCode: 'warehouse',
-              extension: {
-                showWarehouseSwitcher: true,
-                defaultExitRoute: '/app/warehouse/projects'
-              }
-            }
-          ];
-        }
-        return [];
-      });
-
-      expect(component.isCompanyDocumentsArchiveSupported).toBe(false);
-      expect(component.hasCompanyDocumentsAccess).toBe(false);
+      mockPersona.hasOperationsAccess.mockReturnValue(true);
+      expect(component.showCompaniesLink).toBe(false);
+      expect(component.mobileBottomNavItems().some(i => i.id === '__companies')).toBe(false);
     });
   });
 
@@ -613,7 +630,7 @@ describe('Layout Modular Extension Points & Shell Behavior Tests', () => {
       expect(items.length).toBeGreaterThan(3);
     });
 
-    it('سایدبار دکمه «کار من» را دارد و کلیک آن به /app/my-tasks می‌رود بدون تکرار در نوار پایین موبایل', () => {
+    it('سایدبار دکمه «کار من» را دارد و کلیک آن به /app/tasks می‌رود بدون تکرار در نوار پایین موبایل', () => {
       const btn = fixture.nativeElement.querySelector('[data-testid="sidebar-my-tasks"]') as HTMLButtonElement;
       expect(btn).not.toBeNull();
       expect(btn.textContent).toContain('کار من');
@@ -621,7 +638,7 @@ describe('Layout Modular Extension Points & Shell Behavior Tests', () => {
       const router = TestBed.inject(Router);
       const routerSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
       btn.click();
-      expect(routerSpy).toHaveBeenCalledWith('/app/my-tasks');
+      expect(routerSpy).toHaveBeenCalledWith('/app/tasks');
 
       const bottomIds = fixture.componentInstance.mobileBottomNavItems().map(i => i.id);
       expect(bottomIds).not.toContain('my-tasks');

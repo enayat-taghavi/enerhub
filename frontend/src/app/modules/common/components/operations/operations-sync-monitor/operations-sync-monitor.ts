@@ -204,6 +204,9 @@ export class OperationsSyncMonitorComponent implements OnInit, OnDestroy {
       })
     );
 
+    // اتصال دوباره یا برگشت به برنامه: رویدادهای از دست‌رفته با بازخوانی بی‌صدا جبران می‌شود
+    this.subs.add(this.ws.liveRefresh$?.().subscribe(() => this.refreshTelemetry(false)));
+
     this.initDeviceInfo();
     this.refreshTelemetry();
 

@@ -12,8 +12,28 @@ import {
   formatShebaDigitsDisplay,
   extractAccountNumberFromSheba,
   generateShebaFromAccount,
-  validateAccountNumber
+  validateAccountNumber,
+  cleanCardInput,
+  luhnValid,
+  getBankFromCard,
+  formatCardDisplay,
+  bankFieldIssues
 } from './sheba-utils';
+import { BANK_CHECK_CASES, GENERATED_BANKS } from './bank-table.generated';
+
+function computeLuhnCard(prefix15: string): string {
+  let sum = 0;
+  for (let i = 0; i < 15; i++) {
+    let n = Number(prefix15[i]);
+    if (i % 2 === 0) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    sum += n;
+  }
+  const check = (10 - (sum % 10)) % 10;
+  return prefix15 + String(check);
+}
 
 describe('ShebaUtils - Iranian IBAN Validator & Bank Directory', () => {
   it('should validate account number and reject zeros or short strings', () => {
@@ -164,4 +184,150 @@ describe('sheba copy and paste helpers', () => {
     expect(shebaPasteText(locked.event)).toBeNull();
     expect(locked.prevented()).toBe(false);
   });
+});
+
+describe('card utilities and free field checks', () => {
+  it('populates updated multi-BIN codes on IRANIAN_BANKS and leaves Ansar/Hekmat undefined', () => {
+    const sepah = IRANIAN_BANKS.find(b => b.code === '015');
+    expect(sepah?.binCodes).toEqual(['589210', '627381', '636949', '639599', '505801', '639370']);
+    const tejarat = IRANIAN_BANKS.find(b => b.code === '018');
+    expect(tejarat?.binCodes).toEqual(['627353', '585983']);
+    const sanat = IRANIAN_BANKS.find(b => b.code === '011');
+    expect(sanat?.binCodes).toEqual(['627961']);
+    const toseeSaderat = IRANIAN_BANKS.find(b => b.code === '020');
+    expect(toseeSaderat?.binCodes).toEqual(['627648', '207177']);
+    const ansar = IRANIAN_BANKS.find(b => b.code === '063');
+    const hekmat = IRANIAN_BANKS.find(b => b.code === '065');
+    expect(ansar?.binCodes).toBeUndefined();
+    expect(hekmat?.binCodes).toBeUndefined();
+  });
+
+  it('cleanCardInput normalizes Persian/Arabic digits, strips separators, and limits to 16 digits', () => {
+    expect(cleanCardInput('۵۸۵۹-۸۳۱۲-۴۷۵۹-۳۵۴۳-۹۹')).toBe('5859831247593543');
+    expect(cleanCardInput('٥٨٥٩ ٨٣١٢ ٤٧٥٩ ٣٥٤٣')).toBe('5859831247593543');
+    expect(cleanCardInput('abc5859-83')).toBe('585983');
+    expect(cleanCardInput('')).toBe('');
+  });
+
+  it('luhnValid verifies 16-digit cards using mod 10 check digit algorithm', () => {
+    expect(luhnValid('5859831247593543')).toBe(true);
+    expect(luhnValid('5859831247593544')).toBe(false);
+    expect(luhnValid('5859 8312 4759 3543')).toBe(true);
+    expect(luhnValid('۵۸۵۹۸۳۱۲۴۷۵۹۳۵۴۳')).toBe(true);
+    expect(luhnValid('585983124759354')).toBe(false);
+    expect(luhnValid('')).toBe(false);
+
+    const melliCard = computeLuhnCard('603799123456789');
+    expect(luhnValid(melliCard)).toBe(true);
+    const badMelli = melliCard.slice(0, 15) + String((Number(melliCard[15]) + 1) % 10);
+    expect(luhnValid(badMelli)).toBe(false);
+  });
+
+  it('getBankFromCard resolves bank by 6-digit BIN including merged Sepah cards', () => {
+    expect(getBankFromCard('5859831247593543')?.code).toBe('018');
+    expect(getBankFromCard('6273810000000000')?.code).toBe('015');
+    expect(getBankFromCard('6369490000000000')?.code).toBe('015');
+    expect(getBankFromCard('6037690000000000')?.code).toBe('019');
+    expect(getBankFromCard('9999990000000000')).toBeNull();
+    expect(getBankFromCard('58598')).toBeNull();
+  });
+
+  it('formatCardDisplay groups cleaned digits in blocks of 4 left to right', () => {
+    expect(formatCardDisplay('5859831247593543')).toBe('5859 8312 4759 3543');
+    expect(formatCardDisplay('585983')).toBe('5859 83');
+    expect(formatCardDisplay('')).toBe('');
+  });
+
+  it('bankFieldIssues passes when card, Sheba, bank, and account all match', () => {
+    const issues = bankFieldIssues({
+      card_number: '5859831247593543',
+      sheba_number: 'IR090180000000145849405957',
+      bank_name: 'بانک تجارت',
+      account_number: '145849405957'
+    });
+    expect(issues).toEqual([]);
+  });
+
+  it('bankFieldIssues emits card_invalid as block when changed/no initial and warn when unchanged', () => {
+    const noInitial = bankFieldIssues({ card_number: '5859831247593544' });
+    expect(noInitial).toEqual([
+      { code: 'card_invalid', level: 'block', message: 'شماره کارت اشتباه است' }
+    ]);
+
+    const shortCard = bankFieldIssues({ card_number: '585983' }, { card_number: '' });
+    expect(shortCard).toEqual([
+      { code: 'card_invalid', level: 'block', message: 'شماره کارت اشتباه است' }
+    ]);
+
+    const tooLongCard = bankFieldIssues({ card_number: '58598312475935431' }, { card_number: '' });
+    expect(tooLongCard).toEqual([
+      { code: 'card_invalid', level: 'block', message: 'شماره کارت اشتباه است' }
+    ]);
+
+    const unchanged = bankFieldIssues(
+      { card_number: '5859831247593544' },
+      { card_number: '5859-8312-4759-3544' }
+    );
+    expect(unchanged).toEqual([
+      { code: 'card_invalid', level: 'warn', message: 'شماره کارت اشتباه است' }
+    ]);
+  });
+
+  it('bankFieldIssues warns for unknown BIN, card/Sheba mismatch, chosen bank mismatch, and account/Sheba mismatch', () => {
+    const unknownCard = computeLuhnCard('987654111111111');
+    expect(bankFieldIssues({ card_number: unknownCard })).toEqual([
+      { code: 'card_bank_unknown', level: 'warn', message: 'بانک این کارت شناخته نشد' }
+    ]);
+
+    const cardShebaMismatch = bankFieldIssues({
+      card_number: '5859831247593543',
+      sheba_number: 'IR780170000000101111111001'
+    });
+    expect(cardShebaMismatch).toEqual([
+      { code: 'card_sheba_bank', level: 'warn', message: 'کارت و شبا مال دو بانک\u200cاند' }
+    ]);
+
+    const chosenBankMismatch = bankFieldIssues({
+      card_number: '5859831247593543',
+      sheba_number: 'IR090180000000145849405957',
+      bank_name: 'بانک ملی ایران'
+    });
+    expect(chosenBankMismatch).toEqual([
+      { code: 'chosen_bank', level: 'warn', message: 'بانک انتخاب\u200cشده با کارت یا شبا نمی\u200cخواند' }
+    ]);
+
+    const accountShebaMismatch = bankFieldIssues({
+      bank_name: 'بانک ملی ایران',
+      sheba_number: 'IR780170000000101111111001',
+      account_number: '202222222002'
+    });
+    expect(accountShebaMismatch).toEqual([
+      { code: 'account_sheba', level: 'warn', message: 'شماره حساب با شبا نمی\u200cخواند' }
+    ]);
+  });
+
+  it('bankFieldIssues skips masked fields containing *', () => {
+    const issues = bankFieldIssues({
+      card_number: '5859****3544',
+      sheba_number: 'IR780170000000101111****',
+      bank_name: 'بانک ملی ایران',
+      account_number: '1011****'
+    });
+    expect(issues).toEqual([]);
+  });
+});
+
+describe('shared bank check cases (backend/core/common/bank_checks_cases.json)', () => {
+  it('IRANIAN_BANKS is the generated table from banking.py (Melal 075, Noor 080)', () => {
+    expect(IRANIAN_BANKS).toBe(GENERATED_BANKS);
+    expect(IRANIAN_BANKS.find(b => b.code === '075')?.shortName).toBe('ملل');
+    expect(IRANIAN_BANKS.find(b => b.code === '080')?.shortName).toBe('نور');
+    expect(BANK_CHECK_CASES.length).toBeGreaterThan(0);
+  });
+
+  for (const c of BANK_CHECK_CASES) {
+    it(`bankFieldIssues matches the server rule: ${c.name}`, () => {
+      expect(bankFieldIssues(c.fields).map(i => i.message)).toEqual(c.expected);
+    });
+  }
 });

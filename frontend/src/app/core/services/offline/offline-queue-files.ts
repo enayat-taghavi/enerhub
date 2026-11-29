@@ -1,5 +1,5 @@
 import { getAllOfflineDbs, OfflineDatabase, QueueFileEntry, SyncQueueEntry } from '../offline-db';
-import { ImageCompressorService } from '../image-compressor.service';
+import { CompressionOptions, DOCUMENT_PHOTO, ImageCompressorService } from '../image-compressor.service';
 
 /**
  * فایل آفلاین، مسیر ساده (طرح آفلاین‌محور، گام ۴): FormData آفلاین باز می‌شود — فیلدهای متنی بدنهٔ ردیف صف و
@@ -32,7 +32,7 @@ const SPACE_MARGIN_RATIO = 1.1;
 const SPACE_RESERVE_BYTES = 5 * 1024 * 1024;
 
 /** عکس بزرگ‌تر از این پیش از ذخیره فشرده می‌شود */
-const COMPRESS_MIN_BYTES = 500 * 1024;
+const COMPRESS_MIN_BYTES = 200 * 1024;
 const COMPRESSIBLE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 function isFileLike(v: unknown): v is Blob {
@@ -80,29 +80,31 @@ export function rebuildFormData(body: any, files: Pick<QueueFileEntry, 'field' |
 }
 
 /**
- * فشرده‌سازی عکس‌های بزرگ پیش از ذخیره (JPEG، چون سرورها webp را همه‌جا نمی‌پذیرند). شکست یا بزرگ‌تر شدن ⇒ همان
- * فایل اصلی می‌ماند (تنها نسخهٔ عکس کاربر است).
+ * فشرده‌سازی عکس‌های بزرگ پیش از ذخیره یا ارسال (پیش‌فرض اندازهٔ رسید و فاکتور، WebP که همهٔ مسیرهای پیوست سرور
+ * می‌پذیرند). شکست یا بزرگ‌تر شدن ⇒ همان فایل اصلی می‌ماند (تنها نسخهٔ عکس کاربر است).
  */
 export async function compressQueueFiles(
   files: QueueFileInput[],
-  compressor: Pick<ImageCompressorService, 'compressImage'> = new ImageCompressorService()
+  compressor: Pick<ImageCompressorService, 'compressImage'> = new ImageCompressorService(),
+  types: readonly string[] = COMPRESSIBLE_TYPES,
+  options: CompressionOptions = DOCUMENT_PHOTO
 ): Promise<QueueFileInput[]> {
   const out: QueueFileInput[] = [];
   for (const f of files) {
-    if (!COMPRESSIBLE_TYPES.includes(f.type) || f.blob.size < COMPRESS_MIN_BYTES) {
+    if (!types.includes(f.type) || f.blob.size < COMPRESS_MIN_BYTES) {
       out.push(f);
       continue;
     }
     try {
       const source = f.blob instanceof File ? f.blob : new File([f.blob], f.name, { type: f.type });
-      const result = await compressor.compressImage(source, { mimeType: 'image/jpeg' });
+      const result = await compressor.compressImage(source, options);
       try {
         if (result.previewUrl) URL.revokeObjectURL(result.previewUrl);
       } catch {
         /* jsdom */
       }
       if (result.file.size > 0 && result.file.size < f.blob.size) {
-        out.push({ ...f, name: result.file.name, type: result.file.type || 'image/jpeg', blob: result.file });
+        out.push({ ...f, name: result.file.name, type: result.file.type || options.mimeType || 'image/webp', blob: result.file });
         continue;
       }
     } catch {

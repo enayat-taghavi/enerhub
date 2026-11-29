@@ -601,26 +601,49 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
     });
   });
 
-  describe('ت۳. هشدار تغییرات ذخیره‌نشده (A3)', () => {
-    it('بدون تغییر، خروج بدون پرسش مجاز است', async () => {
-      component.populateStudioData(sampleCompanies[0]);
-      expect(component.hasUnsavedChanges()).toBe(false);
-      await expect(component.confirmLeave()).resolves.toBe(true);
-      expect(mockConfirmDialog.open).not.toHaveBeenCalled();
-    });
+  describe('ت۳. پیش‌نویس استودیو به جای هشدار خروج', () => {
+    beforeEach(() => sessionStorage.setItem('wh_user_profile', JSON.stringify({ id: 5 })));
+    afterEach(() => sessionStorage.removeItem('wh_user_profile'));
 
-    it('تغییر فیلد یا فرم فرعی ثبت‌نشده پیش از خروج پرسیده می‌شود و «ماندن» خروج را لغو می‌کند', async () => {
+    it('خروج با تغییر ذخیره‌نشده بی‌پرسش است و هشدار beforeunload نیست', async () => {
       component.populateStudioData(sampleCompanies[0]);
       component.companyModal.data.ceo_name = 'مدیر تازه';
+      component.draft.touch();
       expect(component.hasUnsavedChanges()).toBe(true);
+      await expect(companiesLeaveGuard(component, null as any, null as any, null as any)).resolves.toBe(true);
+      expect(mockConfirmDialog.open).not.toHaveBeenCalled();
+      expect((component as any).onBeforeUnload).toBeUndefined();
+      component.draft.finish();
+    });
+
+    it('نوشته‌ها و فرم تخصیص دسترسی پس از خروج در نمونهٔ تازه برمی‌گردند', () => {
+      component.populateStudioData(sampleCompanies[0]);
+      component.companyModal.data.ceo_name = 'مدیر پیش‌نویس';
+      component.draft.touch();
+      component.selectStudioUser({ id: 9, username: 'u9', first_name: 'کاربر', last_name: 'نه' } as any);
+      component.studioRoleInCompany = 'حسابدار';
+      component.accessDraft.touch();
+      fixture.destroy();
+
+      const f2 = TestBed.createComponent(CompaniesManagementComponent);
+      const c2 = f2.componentInstance;
+      c2.populateStudioData(sampleCompanies[0]);
+      expect(c2.companyModal.data.ceo_name).toBe('مدیر پیش‌نویس');
+      expect(c2.draft.restored()).toBe(true);
+      expect(c2.studioSelectedUserId).toBe(9);
+      expect(c2.studioRoleInCompany).toBe('حسابدار');
+      expect(c2.accessDraft.restored()).toBe(true);
+      c2.draft.finish();
+      c2.accessDraft.finish();
+      f2.destroy();
+    });
+
+    it('گارد فقط وقتی لوگو روی دستگاه جا نشد می‌پرسد', async () => {
+      component.populateStudioData(sampleCompanies[0]);
+      vi.spyOn(component.draft, 'flush').mockResolvedValueOnce(false);
       mockConfirmDialog.open.mockResolvedValueOnce(false);
       await expect(companiesLeaveGuard(component, null as any, null as any, null as any)).resolves.toBe(false);
-      expect(mockConfirmDialog.open).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning' }));
-
-      component.companyModal.data.ceo_name = sampleCompanies[0].ceo_name || '';
-      expect(component.hasUnsavedChanges()).toBe(false);
-      component.studioSelectedUserId = 7;
-      expect(component.hasUnsavedChanges()).toBe(true);
+      expect(mockConfirmDialog.open).toHaveBeenCalledWith(expect.objectContaining({ title: 'فایل‌ها جا نشدند' }));
     });
 
     it('فیلدهایی که تب مشارکتی روی سرور ثبت کرد (حساب اصلی) در فرم می‌آیند و تغییر ذخیره‌نشده حساب نمی‌شوند', () => {
@@ -632,14 +655,6 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
       expect(component.companyModal.data.board_term_expiry).toBe('1405/01/01');
       expect((component.companyModal.data as any).unknown_field).toBeUndefined();
       expect(component.hasUnsavedChanges()).toBe(false);
-    });
-
-    it('رویداد beforeunload با تغییر ذخیره‌نشده جلوگیری می‌شود', () => {
-      component.populateStudioData(sampleCompanies[0]);
-      component.companyModal.data.address = 'نشانی تازه';
-      const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
-      component.onBeforeUnload(event);
-      expect(event.defaultPrevented).toBe(true);
     });
   });
 
@@ -1448,18 +1463,42 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
       expect(input.selectionStart).toBe(3);
     });
 
-    it('B3 و A24: دسترسی‌ها در موبایل کارت دارند و تاریخ انتساب شمسی نمایش داده می‌شود', () => {
+    it('B3 و A24: جدول یگانهٔ «کاربران این شرکت» عضو و دسترسی را یکی می‌کند، کارت موبایل دارد و تاریخ شمسی است', () => {
       component.openEditModal(sampleCompanies[0]);
       component.studioAccesses = [{ id: 1, user: 12, company: 1, section_levels: {}, is_default: true, username: 'reza', user_full_name: 'رضا محمدی', created_at: '2026-10-21T08:00:00Z' } as any];
+      component.companyMembers = [
+        { user_id: 12, username: 'reza', user_full_name: 'رضا محمدی', sources: ['از بخش الف', 'از انبار ب'] },
+        { user_id: 13, username: 'sara', user_full_name: 'سارا کریمی', sources: ['از بخش الف'] },
+      ];
       component.setModalTab('access');
       fixture.detectChanges();
+
+      // یک ردیف برای هر کاربر: رضا (دسترسی + دو انتساب) و سارا (فقط عضو)
+      const people = component.companyPeople;
+      expect(people.map(r => [r.username, r.sources.length, !!r.access])).toEqual([['reza', 2, true], ['sara', 1, false]]);
+      expect(component.membershipLabel(people[0])).toBe('۲ انتساب');
+      expect(component.personAccessSummary(people[1])).toBe('بدون مجوز حوزه');
+
       const el: HTMLElement = fixture.nativeElement;
-      const card = el.querySelector('ul.xl\\:hidden li') as HTMLElement;
-      expect(card).not.toBeNull();
-      expect(card.textContent).toContain('رضا محمدی');
-      expect(card.textContent).not.toContain('2026-10-21');
-      expect(card.textContent).toContain('۱۴۰۵');
-      expect(card.querySelector('button[aria-label="لغو دسترسی"]')).not.toBeNull();
+      expect(el.textContent).not.toContain('اعضای فضای کاری');
+      const cards = Array.from(el.querySelectorAll('app-data-table ul.md\\:hidden > li')) as HTMLElement[];
+      expect(cards).toHaveLength(2);
+      expect(cards[0].textContent).toContain('رضا محمدی');
+      expect(cards[0].textContent).not.toContain('2026-10-21');
+      expect(cards[0].textContent).toContain('۱۴۰۵');
+      expect(cards[0].querySelector('button[aria-label="لغو دسترسی"]')).not.toBeNull();
+      expect(cards[1].querySelector('button[aria-label="لغو دسترسی"]')).toBeNull();
+    });
+
+    it('عضو بی‌دسترسی با «تخصیص دسترسی» فرم را با همان کاربر پر می‌کند', () => {
+      component.openEditModal(sampleCompanies[0]);
+      component.studioAccesses = [];
+      component.companyMembers = [{ user_id: 13, username: 'sara', user_full_name: 'سارا کریمی', sources: ['از بخش الف'] }];
+      component.setModalTab('access');
+      fixture.detectChanges();
+      component.grantAccessTo(component.companyPeople[0]);
+      expect(component.studioSelectedUserId).toBe(13);
+      expect(component.userSearchQuery).toBe('سارا کریمی');
     });
   });
 
@@ -1762,17 +1801,12 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
       expect(el.querySelector('.contrib-tab')).toBeNull();
     });
 
-    it('فرم ذخیره‌نشدهٔ کامپوننت مشارکتی (registerDirty) هشدار خروج را فعال می‌کند', () => {
+    it('استودیو دربارهٔ فرم‌های تب‌های مشارکتی نمی‌پرسد (پیش‌نویس خودشان را دارند)', async () => {
       component.setupStudioForCompany(1);
+      const unregister = component.studioContext.registerDirty('x_tab', () => true);
       expect(component.hasUnsavedChanges()).toBe(false);
-      let dirty = true;
-      const unregister = component.studioContext.registerDirty('x_tab', () => dirty);
-      expect(component.hasUnsavedChanges()).toBe(true);
-      dirty = false;
-      expect(component.hasUnsavedChanges()).toBe(false);
-      dirty = true;
+      await expect(component.confirmLeave()).resolves.toBe(true);
       unregister();
-      expect(component.hasUnsavedChanges()).toBe(false);
     });
   });
 });

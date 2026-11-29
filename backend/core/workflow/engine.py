@@ -29,8 +29,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
-from companies.models import ProjectSection, section_role_ranks
-from platform_core.registry import is_entity_locked, resolve_entity
+from companies.models import Project, ProjectSection, section_role_ranks
+from platform_core.registry import contributions, is_entity_locked, resolve_entity
 
 from . import events
 from .errors import ReasonRequired, TaskAlreadyDone, WorkflowError, WorkflowPermissionDenied, WorkflowStateError
@@ -64,14 +64,16 @@ RESTARTABLE = (WorkflowInstance.RETURNED, WorkflowInstance.CANCELLED)
 
 class _Ctx:
     """
-    دادهٔ مشترک یک اقدام: اعلام، سند، بخش (با پروژه؛ None برای سند سطح شرکت)، شرکت و کش رتبه‌ها و بسته‌ها.
+    دادهٔ مشترک یک اقدام: اعلام، سند، بخش (با پروژه)، پروژه (برای سند سطح پروژه؛ وگرنه از بخش)، شرکت و کش رتبه‌ها و بسته‌ها.
     """
 
-    def __init__(self, spec, obj, section, company_id=None):
+    def __init__(self, spec, obj, section, company_id=None, project=None):
         self.spec = spec
         self.obj = obj
         self.section = section
-        self.company_id = section.project.company_id if section is not None else company_id
+        self.project = section.project if section is not None else project
+        self.company_id = (section.project.company_id if section is not None
+                           else (project.company_id if project is not None else company_id))
         self._ranks = None
         self._bundles = None
         self._policy = None
@@ -126,18 +128,31 @@ def _load_section(section_id):
     return section
 
 
+def _load_project(project_id):
+    project = Project.objects.filter(pk=project_id).first()
+    if project is None:
+        raise WorkflowError('no_section', 'پروژهٔ سند مشخص نیست', 400)
+    return project
+
+
 def _load_scope(spec, obj):
     """
-    (بخش یا None، شناسهٔ شرکت) سند. بخش‌دار: بخش با پروژه. بی‌بخش با company_field: سطح شرکت (ص۷ طرح ۳.۶).
-    نه بخش و نه شرکت: no_section مثل قبل.
+    (بخش یا None، پروژه یا None، شناسهٔ شرکت) سند.
+    بخش‌دار: بخش با پروژه (project روی نمونه None می‌ماند).
+    سطح پروژه: پروژه با شرکت (section روی نمونه None).
+    سطح شرکت: هر دو None و company_field (ص۷ طرح ۳.۶).
     """
     section_id = getattr(obj, f'{spec.section_field}_id', None) if spec.section_field else None
     if section_id:
         section = _load_section(section_id)
-        return section, section.project.company_id
+        return section, None, section.project.company_id
+    project_id = getattr(obj, f'{spec.project_field}_id', None) if spec.project_field else None
+    if project_id:
+        project = _load_project(project_id)
+        return None, project, project.company_id
     company_id = getattr(obj, f'{spec.company_field}_id', None) if spec.company_field else None
     if company_id:
-        return None, company_id
+        return None, None, company_id
     raise WorkflowError('no_section', 'بخش سند مشخص نیست', 400)
 
 
@@ -251,10 +266,10 @@ def _compute_recipients(ctx, instance, step, today=None, target=None):
     if step.assignees is not None:
         if not target:
             return set(), [], set()
-        item = (0, scope_triplet(ctx.section, ctx.company_id), step.role, step.permission, instance.created_by_id,
+        item = (0, scope_triplet(ctx.section, ctx.company_id, project=ctx.project), step.role, step.permission, instance.created_by_id,
                 target, getattr(instance, "allow_substitute", True))
         return compute_recipients_batch([item], today=today)[0]
-    item = (0, scope_triplet(ctx.section, ctx.company_id), step.role, step.permission, instance.created_by_id, None,
+    item = (0, scope_triplet(ctx.section, ctx.company_id, project=ctx.project), step.role, step.permission, instance.created_by_id, None,
             getattr(instance, "allow_substitute", True),
             bool(step.creator_may_act or (ctx.company_id and ctx.spec is not None
                                           and ctx.policy.creator_may_approve_own)))
@@ -469,6 +484,61 @@ def skip_lost_task(ctx, instance, task, holders, now, from_step=None):
     return new_task
 
 
+def refresh_required_steps(workflow_key, obj):
+    """
+    قلاب required مرحله‌ها را برای نمونهٔ در جریان این سند دوباره می‌سنجد (پس از تغییر تعریف گردش؛ کوچ دادهٔ
+    یک‌باره). ۱. مرحله‌های پس از مرحلهٔ جاری: False یعنی not_required در skip_plan، True یعنی برداشتن not_required.
+    ۲. کار باز مرحلهٔ جاری که دیگر لازم نیست (نه forced) با نتیجهٔ skipped بسته می‌شود و گردش با _advance پیش
+    می‌رود (ردیف auto با دلیل not_required). نمونهٔ با نسخهٔ قدیم نخست به نسخهٔ تازه برده می‌شود (ت۱۵).
+    خروجی: 'skipped'، 'replanned' یا None. خطای on_state_change (مثلاً پرداخت ناقص) بیرون می‌رود و تراکنش برمی‌گردد.
+    """
+    spec = get_spec(workflow_key)
+    now = timezone.now()
+    _sync_version_first(WorkflowInstance.objects.filter(
+        workflow_key=workflow_key, entity_kind=spec.entity_kind, entity_id=obj.pk,
+        status=WorkflowInstance.IN_PROGRESS).values_list('pk', flat=True).first(), obj)
+    with transaction.atomic():
+        instance = WorkflowInstance.objects.select_for_update().filter(
+            workflow_key=workflow_key, entity_kind=spec.entity_kind, entity_id=obj.pk,
+            status=WorkflowInstance.IN_PROGRESS).first()
+        if instance is None or instance.version != spec.version:
+            return None
+        ctx = _ctx_for(instance, obj)
+        keys = list(instance.step_keys or [])
+        current = instance.current_step
+        later = keys[keys.index(current) + 1:] if current in keys else []
+        plan = dict(instance.skip_plan or {})
+        for key in later:
+            step = spec.step(key)
+            if step is None or step.required is None:
+                continue
+            if not step.required(ctx.obj):
+                plan[key] = SKIP_NOT_REQUIRED
+            elif plan.get(key) == SKIP_NOT_REQUIRED:
+                plan.pop(key)
+        result = None
+        if plan != (instance.skip_plan or {}):
+            instance.skip_plan = plan
+            instance.save(update_fields=['skip_plan'])
+            result = 'replanned'
+        step = spec.step(current)
+        if step is None or step.required is None or step.required(ctx.obj):
+            return result
+        task = WorkflowTask.objects.select_for_update().filter(
+            instance=instance, is_open=True, track=WorkflowTask.TRACK_STEP, step_key=current).first()
+        if task is None or task.forced:
+            return result
+        old = _close_task(task, WorkflowTask.SKIPPED, None, now)
+        events.emit(events.REMOVED, instance, task, old)
+        instance.revision += 1
+        skipped = [{'step': current, 'reason': SKIP_NOT_REQUIRED}]
+        new_task, to_step, arrival = _advance(ctx, instance, _next_index(ctx, instance, current), now)
+        skipped.extend(arrival)
+        _history(instance, WorkflowStep.AUTO, task=new_task, from_step=current, to_step=to_step,
+                 skipped=skipped, now=now)
+    return 'skipped'
+
+
 def mark_waiting(instance, task, now, holders=(), policy=None) -> bool:
     """
     کار بی‌دریافت‌کنندهٔ اصلی منتظر می‌ماند؛ خبر انتظار فقط هنگام گذار از «دارد» به «ندارد» (نه در هر محاسبهٔ
@@ -488,7 +558,8 @@ def _ctx_for(instance, obj=None):
     spec = get_spec(instance.workflow_key)
     obj = _resolve(spec, instance.entity_id, obj)
     section = _load_section(instance.section_id) if instance.section_id else None
-    return _Ctx(spec, obj, section, instance.company_id)
+    project = _load_project(instance.project_id) if (section is None and instance.project_id) else None
+    return _Ctx(spec, obj, section, instance.company_id, project=project)
 
 
 # ─── ت۱۵: تعریف عوض‌شده ─────────────────────────────────────────────────────────
@@ -509,6 +580,11 @@ def _ensure_current_version(instance, ctx, now=None) -> bool:
     instance.version = spec.version
     instance.step_keys = new_keys
     instance.skip_plan = {k: v for k, v in (instance.skip_plan or {}).items() if k in new_keys}
+    # مرحله‌های تازهٔ نسخه قلاب required خود را دارند (مثل _plan_skips هنگام ارسال)
+    for key in new_keys:
+        new_step = spec.step(key)
+        if key not in old_keys and new_step.required is not None and not new_step.required(ctx.obj):
+            instance.skip_plan[key] = SKIP_NOT_REQUIRED
     task = WorkflowTask.objects.select_for_update().filter(
         instance=instance, is_open=True, track=WorkflowTask.TRACK_STEP).first()
     if current in new_keys:
@@ -607,8 +683,8 @@ def submit(workflow_key, obj, user, *, restart_closed=False, allow_substitute=No
     if spec.referral_only:
         raise WorkflowError('referral_only', 'این سند گردش تأیید ندارد و فقط ارجاع می‌گیرد', 400)
     entity_id = obj.pk
-    section, company_id = _load_scope(spec, obj)
-    ctx = _Ctx(spec, obj, section, company_id)
+    section, project, company_id = _load_scope(spec, obj)
+    ctx = _Ctx(spec, obj, section, company_id, project=project)
     now = timezone.now()
     _ensure_not_locked(spec.entity_kind, entity_id)
     with transaction.atomic():
@@ -631,8 +707,9 @@ def submit(workflow_key, obj, user, *, restart_closed=False, allow_substitute=No
         instance.version = spec.version
         instance.company_id = company_id
         instance.section = section
+        instance.project = project
         instance.created_by = user
-        instance.creator_rank = _creator_rank(user.pk, section, ctx.ranks, company_id=company_id)
+        instance.creator_rank = _creator_rank(user.pk, section, ctx.ranks, company_id=company_id, project=project)
         instance.status = WorkflowInstance.IN_PROGRESS
         instance.current_step = ''
         instance.step_keys = spec.step_keys
@@ -790,8 +867,8 @@ def open_at_step(workflow_key, obj, creator, step_key, *, reason=''):
     step = spec.step(step_key)
     if step is None:
         raise WorkflowError('unknown_step', f'مرحلهٔ «{step_key}» در گردش «{workflow_key}» نیست', 400)
-    section, company_id = _load_scope(spec, obj)
-    ctx = _Ctx(spec, obj, section, company_id)
+    section, project, company_id = _load_scope(spec, obj)
+    ctx = _Ctx(spec, obj, section, company_id, project=project)
     now = timezone.now()
     with transaction.atomic():
         exists = WorkflowInstance.objects.select_for_update().filter(
@@ -801,8 +878,8 @@ def open_at_step(workflow_key, obj, creator, step_key, *, reason=''):
         creator_id = getattr(creator, 'pk', None)
         instance = WorkflowInstance(
             workflow_key=workflow_key, entity_kind=spec.entity_kind, entity_id=obj.pk, version=spec.version,
-            company_id=company_id, section=section, created_by=creator,
-            creator_rank=_creator_rank(creator_id, section, ctx.ranks, company_id=company_id) if creator_id else 0,
+            company_id=company_id, section=section, project=project, created_by=creator,
+            creator_rank=_creator_rank(creator_id, section, ctx.ranks, company_id=company_id, project=project) if creator_id else 0,
             status=WorkflowInstance.IN_PROGRESS, current_step='', step_keys=spec.step_keys,
             amount=_amount(spec, obj), summary=_summary(spec, obj), others_acted=True, submitted_at=now,
         )
@@ -1156,6 +1233,62 @@ def can_act(user, task, action=None) -> bool:
     return True
 
 
+def can_act_referral(user, task) -> bool:
+    """
+    فقط‌خواندنی و بی‌قفل: آیا کاربر همین الان می‌تواند روی این کار ارجاع اقدام کند (گیرندهٔ اصلی یا جانشین
+    معتبر امروز). هرگز استثنا نمی‌دهد.
+    """
+    if task is None:
+        return False
+    if not isinstance(task, WorkflowTask):
+        try:
+            task = WorkflowTask.objects.select_related('instance').filter(pk=int(task)).first()
+        except (TypeError, ValueError):
+            return False
+    if task is None or not task.is_open or task.track != WorkflowTask.TRACK_REFERRAL:
+        return False
+    try:
+        instance = task.instance
+        if instance.status in REFERRAL_CLOSED_STATUSES:
+            return False
+        _authorize_referral(user, instance, task, timezone.localdate())
+    except Exception:
+        return False
+    return True
+
+
+def kind_has_module_owner(entity_kind) -> bool:
+    """آیا ماژولی قلاب مالکیت کار ارجاع (`owns_referral_task:<kind>`) برای این نوع سند ثبت کرده است."""
+    if not entity_kind:
+        return False
+    return bool(contributions(f'owns_referral_task:{entity_kind}'))
+
+
+def referral_owned_by_module(task) -> bool:
+    """آیا این کار ارجاع در اختیار صفحهٔ اختصاصی ماژول است (خطای قلاب = False)."""
+    if task is None:
+        return False
+    if not isinstance(task, WorkflowTask):
+        try:
+            task = WorkflowTask.objects.select_related('instance').filter(pk=int(task)).first()
+        except (TypeError, ValueError):
+            return False
+        if task is None:
+            return False
+    if task.track != WorkflowTask.TRACK_REFERRAL or not task.pk or not task.instance_id:
+        return False
+    kind = getattr(task.instance, 'entity_kind', None)
+    if not kind:
+        return False
+    for fn in contributions(f'owns_referral_task:{kind}'):
+        try:
+            if fn(task.pk) is True:
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def task_grants_view(user, kind, entity_id) -> bool:
     """
     ت۱۱: کاربر روی این سند کار باز دارد (دریافت‌کنندهٔ اصلی، یا جانشین در بازهٔ امروز). یک پرس‌وجو.
@@ -1316,7 +1449,7 @@ def _authorize_referral(user, instance, task, today):
     return behalf
 
 
-def complete_referral(user, task, *, action, reply='', revision=None):
+def complete_referral(user, task, *, action, reply='', revision=None, notify_done=True):
     """
     ر۷: بستن کار ارجاع؛ «ارجاع» با done (پاسخ اختیاری) و «برای اطلاع» با seen. همان قفل نمونه و کار و 409
     task_already_done (ت۱۳). شاخه‌های فرزند باز می‌مانند. خروجی کار بسته‌شده.
@@ -1337,7 +1470,8 @@ def complete_referral(user, task, *, action, reply='', revision=None):
             locked.reply = reply
             locked.save(update_fields=['reply'])
         holders = _close_task(locked, WorkflowTask.ACTED, user, now)
-        events.emit(events.DONE, instance, locked, {user.pk, locked.referred_by_id}, actor_id=user.pk)
+        if notify_done:
+            events.emit(events.DONE, instance, locked, {user.pk, locked.referred_by_id}, actor_id=user.pk)
         events.emit(events.REMOVED, instance, locked, holders - {user.pk}, actor_id=user.pk)
         _history(instance, action, task=locked, actor=user, on_behalf_of_id=behalf, from_step=locked.step_key,
                  reason=reply, now=now)
@@ -1362,12 +1496,16 @@ def _lock_open_referral(task):
     return instance, locked
 
 
-def _authorize_referrer(user, instance, task):
-    """چ۶: فقط ارجاع‌دهندهٔ همین کار، فعال و عضو فعال امروز شرکت نمونه؛ مدیر کل هرگز (بند ۴-۱)."""
+def _check_live_non_superuser(user):
     if not getattr(user, 'is_active', False) or not user.pk:
         raise WorkflowPermissionDenied()
     if user.is_superuser:
         raise superuser_view_only()
+
+
+def _authorize_referrer(user, instance, task):
+    """چ۶: فقط ارجاع‌دهندهٔ همین کار، فعال و عضو فعال امروز شرکت نمونه؛ مدیر کل هرگز (بند ۴-۱)."""
+    _check_live_non_superuser(user)
     if task.referred_by_id != user.pk:
         raise WorkflowPermissionDenied('not_referrer', 'فقط ارجاع‌دهنده این کار را می‌کند', 403)
     if (user.pk, instance.company_id) not in company_member_pairs([user.pk], [instance.company_id]):
@@ -1421,7 +1559,7 @@ def start_referral(user, task):
     return locked
 
 
-def cancel_referral(user, task, *, reason=''):
+def cancel_referral(user, task, *, reason='', by_module=False):
     """
     چ۶: لغو یک شاخهٔ ارجاع باز به دست ارجاع‌دهنده‌اش؛ کار با نتیجهٔ cancelled بسته و از کارتابل دارندگان برداشته
     می‌شود. شاخه‌های فرزند دست نمی‌خورند (مثل complete_referral).
@@ -1432,7 +1570,10 @@ def cancel_referral(user, task, *, reason=''):
         raise WorkflowError('reason_too_long', 'دلیل بیش از اندازه بلند است', 400)
     with transaction.atomic():
         instance, locked = _lock_open_referral(task)
-        _authorize_referrer(user, instance, locked)
+        if by_module:
+            _check_live_non_superuser(user)
+        else:
+            _authorize_referrer(user, instance, locked)
         holders = _close_task(locked, WorkflowTask.CANCELLED, user, now)
         events.emit(events.REMOVED, instance, locked, holders - {user.pk}, actor_id=user.pk)
         _history(instance, WorkflowStep.CANCEL, task=locked, actor=user, from_step=locked.step_key,
@@ -1440,7 +1581,7 @@ def cancel_referral(user, task, *, reason=''):
     return locked
 
 
-def set_referral_due(user, task, due_at):
+def set_referral_due(user, task, due_at, *, by_module=False):
     """
     چ۶: تغییر مهلت کار ارجاع باز به دست ارجاع‌دهنده؛ مهلت تازه باید در آینده باشد. یادآوری و خبر به بالاتر
     دوباره قابل ارسال می‌شوند (reminder_sent_at و escalated_at خالی).
@@ -1450,7 +1591,10 @@ def set_referral_due(user, task, due_at):
         raise WorkflowError('invalid_due_at', 'مهلت باید در آینده باشد', 400)
     with transaction.atomic():
         instance, locked = _lock_open_referral(task)
-        _authorize_referrer(user, instance, locked)
+        if by_module:
+            _check_live_non_superuser(user)
+        else:
+            _authorize_referrer(user, instance, locked)
         old = locked.due_at
         locked.due_at = due_at
         locked.reminder_sent_at = None
@@ -1483,11 +1627,11 @@ def open_for_referral(workflow_key, obj, user):
     existing = instance_of(workflow_key, obj.pk)
     if existing is not None:
         return existing
-    section, company_id = _load_scope(spec, obj)
+    section, project, company_id = _load_scope(spec, obj)
     now = timezone.now()
     instance = WorkflowInstance(
         workflow_key=workflow_key, version=spec.version, entity_kind=spec.entity_kind, entity_id=obj.pk,
-        company_id=company_id, section=section, created_by=user,
+        company_id=company_id, section=section, project=project, created_by=user,
         status=WorkflowInstance.COMPLETED, step_keys=[], amount=_amount(spec, obj), summary=_summary(spec, obj),
         submitted_at=now, closed_at=now,
     )
@@ -1535,12 +1679,11 @@ def participant_grants_view(user, kind, entity_id) -> bool:
     return bool(company_ids) and bool(company_member_pairs([user.pk], list(company_ids)))
 
 
-def role_covers(user, roles, *, section=None, company_id=None) -> bool:
+def role_covers(user, roles, *, section=None, project=None, company_id=None) -> bool:
     """
     کاربر انتساب فعال با یکی از نقش‌های roles دارد که دامنهٔ سند را می‌پوشاند (همان قاعدهٔ
-    covering_assignment_rows): سند بخش‌دار = انتساب همان بخش، پروژهٔ آن یا شرکت آن؛ سند سطح شرکت
-    (section=None) = فقط انتساب سطح همان شرکت. انتساب فعال خودش عضویت فعال در شرکت است. یک پرس‌وجو.
-    نقش‌ها را ماژول می‌دهد؛ هسته کلید نقشی نمی‌شناسد.
+    covering_assignment_rows): سند بخش‌دار = انتساب همان بخش، پروژهٔ آن یا شرکت آن؛ سند سطح پروژه = انتساب
+    همان پروژه یا شرکت آن؛ سند سطح شرکت (section=None و project=None) = فقط انتساب سطح همان شرکت.
     """
     roles = tuple(roles or ())
     if not roles or not getattr(user, 'is_active', False) or not getattr(user, 'pk', None):
@@ -1549,6 +1692,9 @@ def role_covers(user, roles, *, section=None, company_id=None) -> bool:
     if section is not None:
         sid, pid, cid = scope_triplet(section)
         scope_q = Q(section_id=sid) | Q(project_id=pid) | Q(company_id=cid)
+    elif project is not None:
+        _sid, pid, cid = scope_triplet(None, project=project)
+        scope_q = Q(project_id=pid) | Q(company_id=cid)
     elif company_id:
         scope_q = Q(company_id=company_id)
     else:

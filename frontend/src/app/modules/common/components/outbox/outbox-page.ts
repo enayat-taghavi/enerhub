@@ -25,6 +25,7 @@ import {
   getCurrentActiveAppScope,
   resolveOfflineDbStrict,
 } from '../../../../core/services/offline-db';
+import { faNumber } from '../../../../core/utils/fa-number';
 
 /** ردیف نمایشی یکی از بخش‌های صندوق خروجی */
 export interface OutboxRow {
@@ -298,7 +299,7 @@ export class OutboxPageComponent implements OnInit, OnDestroy {
   }
 
   faPercent(n: number | null): string {
-    return `${new Intl.NumberFormat('fa-IR').format(n ?? 0)}٪`;
+    return `${faNumber(n ?? 0)}٪`;
   }
 
   onEditError(row: OutboxRow): void {

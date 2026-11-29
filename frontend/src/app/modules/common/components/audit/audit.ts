@@ -552,6 +552,12 @@ export class Audit implements OnInit, OnDestroy {
       })
     );
 
+    // اتصال دوباره یا برگشت به برنامه: رویدادهای از دست‌رفته با بازخوانی بی‌صدا جبران می‌شود
+    const resync$ = this.wsService.liveRefresh$?.();
+    if (resync$) {
+      this.subs.add(resync$.subscribe(() => this.refreshAll(true)));
+    }
+
     // ── اشتراک در رویدادهای SWR پس‌زمینه (LocalFirst Revalidation) ──
     this.subs.add(
       this.offlineSync.liveDataUpdates$.subscribe(({ url, data }) => {
@@ -563,9 +569,9 @@ export class Audit implements OnInit, OnDestroy {
     this.loadActiveTabData();
   }
 
-  refreshAll(): void {
+  refreshAll(silent = false): void {
     this.loadStats();
-    this.loadActiveTabData();
+    this.loadActiveTabData(silent);
   }
 
   ngOnDestroy(): void {
@@ -968,11 +974,11 @@ export class Audit implements OnInit, OnDestroy {
     }
   }
 
-  loadActiveTabData(): void {
+  loadActiveTabData(silent = false): void {
     if (this.activeTab === 'audit' || this.activeTab === 'security') {
-      this.loadAuditLogs();
+      this.loadAuditLogs(silent);
     } else {
-      this.loadLoginLogs();
+      this.loadLoginLogs(silent);
       this.loadLockedUsers();
     }
   }
@@ -1025,8 +1031,8 @@ export class Audit implements OnInit, OnDestroy {
     }
   }
 
-  loadAuditLogs(): void {
-    this.isLoading = true;
+  loadAuditLogs(silent = false): void {
+    if (!silent) this.isLoading = true;
     this.hasError = false;
     this.cdr.markForCheck();
 
@@ -1068,8 +1074,8 @@ export class Audit implements OnInit, OnDestroy {
     });
   }
 
-  loadLoginLogs(): void {
-    this.isLoading = true;
+  loadLoginLogs(silent = false): void {
+    if (!silent) this.isLoading = true;
     this.hasError = false;
     this.cdr.markForCheck();
 

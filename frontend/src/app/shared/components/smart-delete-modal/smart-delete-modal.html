@@ -50,16 +50,16 @@
           <p class="font-bold mb-2">این مورد را نمی‌توان حذف کرد:</p>
           <ul class="list-disc list-inside space-y-1 font-medium">
             <li *ngFor="let message of blockers">{{ message }}</li>
-            <li *ngFor="let item of protectedRows">{{ fa(item.count) }} رکورد از «{{ item.model_name }}» مانع حذف است</li>
+            <li *ngFor="let item of protectedRows">{{ item.count | faNumber }} رکورد از «{{ item.model_name }}» مانع حذف است</li>
           </ul>
         </div>
 
         <!-- Impact List -->
         <div *ngIf="!isLoadingImpact && !impactError && !blocked && totalAffected > 0" class="bg-white/80 p-3 rounded-lg text-xs text-red-800 border border-red-200">
-          <p class="font-bold mb-2">همراه با این مورد، این سوابق وابسته هم برای همیشه پاک می‌شوند ({{ fa(totalAffected) }} رکورد):</p>
+          <p class="font-bold mb-2">همراه با این مورد، این سوابق وابسته هم برای همیشه پاک می‌شوند ({{ totalAffected | faNumber }} رکورد):</p>
           <ul class="list-disc list-inside space-y-1 font-medium">
             <li *ngFor="let item of impactData">
-              {{ fa(item.count) }} رکورد از «{{ item.model_name }}»
+              {{ item.count | faNumber }} رکورد از «{{ item.model_name }}»
             </li>
           </ul>
         </div>
@@ -98,7 +98,7 @@
         <button appAction="delete"
                 size="lg"
                 display="label"
-                [label]="countdown > 0 && !isSubmitting ? ('حذف (' + fa(countdown) + ' ثانیه)') : 'حذف برای همیشه'"
+                [label]="countdown > 0 && !isSubmitting ? ('حذف (' + (countdown | faNumber) + ' ثانیه)') : 'حذف برای همیشه'"
                 [disabled]="!isHardDeleteEnabled || isSubmitting"
                 [busy]="isSubmitting"
                 (click)="onHardDelete()"

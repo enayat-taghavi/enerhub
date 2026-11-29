@@ -82,6 +82,8 @@ export interface WorkflowTaskCard {
   valid_from_shamsi: string;
   valid_to_shamsi: string;
   can_cancel: boolean;
+  /** همین کاربر سند این کار را از همین کارت حذف می‌کند (قلاب ماژول در سرور؛ مثل سند خودش که به او برگشته) */
+  can_delete_document?: boolean;
   /** اقدام پرداخت فقط از سند بانکی؛ دکمهٔ «اجرا» در کارت پنهان و «پرداخت در سند» نشان داده می‌شود */
   act_in_document?: boolean;
   /** عنوان مرحلهٔ مقصد برگشت به قبل (برای متن دکمهٔ برگشت) */

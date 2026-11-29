@@ -21,6 +21,7 @@ import {
   UserPermissionAssignment,
   UserPermissionsDetail,
 } from '../../../../../core/models/permission.model';
+import { FaNumberPipe } from '../../../../../shared/pipes/fa-number.pipe';
 
 /** برچسب منشأ مجوز تیک‌خورده یا برداشته (ت۴) */
 export type PermissionBadge = 'role' | 'added' | 'removed' | null;
@@ -72,7 +73,7 @@ const OTHER_CATEGORY_LABEL = 'سایر';
 @Component({
   selector: 'app-user-permissions-tab',
   standalone: true,
-  imports: [CommonModule, SvgIconDirective, LoadingSkeletonComponent, ActionButtonComponent],
+  imports: [FaNumberPipe, CommonModule, SvgIconDirective, LoadingSkeletonComponent, ActionButtonComponent],
   templateUrl: './user-permissions-tab.html',
 })
 export class UserPermissionsTabComponent implements OnInit, OnChanges, OnDestroy {
@@ -600,9 +601,6 @@ export class UserPermissionsTabComponent implements OnInit, OnChanges, OnDestroy
     return fallback;
   }
 
-  formatFa(n: number): string {
-    return n.toLocaleString('fa-IR');
-  }
 
   assignmentPath(a: UserPermissionAssignment): string {
     return [a.company_name, a.project_name, a.section_name].filter(Boolean).join(' › ');

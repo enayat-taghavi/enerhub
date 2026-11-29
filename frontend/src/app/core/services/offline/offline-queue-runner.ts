@@ -248,7 +248,8 @@ export async function sendEntry(
   hasRetriedAuth = false,
   networkStatus: NetworkStatusService = NetworkStatusService.getInstance(),
   onRejected?: (err: SyncErrorEntry) => Promise<void>,
-  refs?: QueueRoundRefs
+  refs?: QueueRoundRefs,
+  onConflict?: (entry: SyncQueueEntry, body: Record<string, unknown>) => void
 ): Promise<EntryResult> {
   if (!entry.id) return 'rejected';
 
@@ -318,7 +319,7 @@ export async function sendEntry(
         }
         if (outcome.kind === 'auth') {
           if (!hasRetriedAuth && (await refreshAccessToken(appScope))) {
-            return sendEntry(entry, db, true, networkStatus, onRejected, refs);
+            return sendEntry(entry, db, true, networkStatus, onRejected, refs, onConflict);
           }
           await db.syncQueue.update(entry.id, { status: 'pending', lastError: 'نشست منقضی شده — پس از ورود مجدد ارسال می‌شود' });
           return 'auth-failed';
@@ -347,12 +348,22 @@ export async function sendEntry(
     }
 
     if (response.ok) {
+      let okBody: any = null;
+      let okBodyRead = false;
+      if (typeof response.clone === 'function') {
+        okBody = await response.clone().json().catch(() => null);
+        okBodyRead = true;
+      } else if (onConflict && typeof response.json === 'function') {
+        okBody = await response.json().catch(() => null);
+        okBodyRead = true;
+      }
       // کار ساخت: شناسهٔ سروری پیش از حذف ردیف خوانده و ماندگار می‌شود (کارهای وابسته پس از بارگذاری دوباره هم پر شوند)
       const tempId = createRowTempId(entry);
       if (tempId !== undefined && entry.opId) {
         let createdId: string | number | undefined;
         try {
-          createdId = extractCreatedId(await response.json());
+          const jsonBody = okBodyRead ? okBody : await response.json();
+          createdId = extractCreatedId(jsonBody);
         } catch {
           createdId = undefined;
         }
@@ -375,6 +386,13 @@ export async function sendEntry(
       }
       // موفقیت‌آمیز — حذف از صف اختصاصی (کار فایل‌دار: فایل‌ها در همان تراکنش)
       await deleteSentEntry(db, entry);
+      if (onConflict && okBody && okBody.conflict === true) {
+        try {
+          onConflict(entry, okBody);
+        } catch {
+          /* ignore conflict observer error */
+        }
+      }
       // outbox «sent» log (step 7): report only, after the row is gone; never blocks (1 s cap) or fails the send
       await Promise.race([recordSentOp(entry, appScope), new Promise<void>((r) => setTimeout(r, 1000))]);
       console.log(`[OfflineSync] ✅ ارسال موفق [${appScope}]: ${entry.method} ${entry.url}`);
@@ -382,7 +400,7 @@ export async function sendEntry(
     } else if (response.status === 401) {
       // توکن منقضی — تلاش برای refresh و ارسال مجدد (فقط یک بار)
       if (!hasRetriedAuth && (await refreshAccessToken(appScope))) {
-        return sendEntry(entry, db, true, networkStatus, onRejected, refs);
+        return sendEntry(entry, db, true, networkStatus, onRejected, refs, onConflict);
       }
       // refresh ناموفق — رکورد در صف بماند تا بعد از login مجدد ارسال شود
       await db.syncQueue.update(entry.id, {
@@ -482,7 +500,8 @@ export async function runQueueSequential(
   onProgress?: () => Promise<void>,
   onRejected?: (err: SyncErrorEntry) => Promise<void>,
   onSyncSuccess?: () => void,
-  options?: { bypassGate?: boolean }
+  options?: { bypassGate?: boolean },
+  onConflict?: (entry: SyncQueueEntry, body: Record<string, unknown>) => void
 ): Promise<SyncOutcome> {
   // اگر ارسال خودکار مسدود باشد و ارسال اضطراری نباشد، پردازش متوقف می‌شود (skip بدون تغییر داده‌ها)
   if (!options?.bypassGate && isAutoSendBlocked()) {
@@ -606,7 +625,7 @@ export async function runQueueSequential(
           continue;
         }
 
-        const result = await sendEntry(entry, db, false, networkStatus, onRejected, refs);
+        const result = await sendEntry(entry, db, false, networkStatus, onRejected, refs, onConflict);
         if (onProgress) await onProgress();
         passProcessed++;
 

@@ -1,9 +1,8 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, forwardRef, input, signal, viewChild } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { numberToPersianWords } from '../../../core/utils/number-to-words';
+import { normalizeDigits } from '../../../core/utils/date-utils';
 
-const PERSIAN_ZERO = 0x06f0;
-const ARABIC_ZERO = 0x0660;
 /** ممیز: نقطهٔ لاتین یا ممیز فارسی/عربی (٫) */
 const DECIMAL_MARKS = new Set(['.', '٫']);
 
@@ -11,11 +10,8 @@ const DECIMAL_MARKS = new Set(['.', '٫']);
 function extractChars(text: string, allowDot = false): string {
   let out = '';
   let dot = false;
-  for (const ch of text) {
-    const c = ch.charCodeAt(0);
-    if (c >= 0x30 && c <= 0x39) out += ch;
-    else if (c >= PERSIAN_ZERO && c <= PERSIAN_ZERO + 9) out += String(c - PERSIAN_ZERO);
-    else if (c >= ARABIC_ZERO && c <= ARABIC_ZERO + 9) out += String(c - ARABIC_ZERO);
+  for (const ch of normalizeDigits(text)) {
+    if (ch >= '0' && ch <= '9') out += ch;
     else if (allowDot && !dot && DECIMAL_MARKS.has(ch)) {
       out += '.';
       dot = true;
@@ -57,7 +53,7 @@ function format(value: string): string {
   selector: 'app-amount-input',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block min-w-0' },
+  host: { class: 'relative block min-w-0' },
   providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => AmountInputComponent), multi: true }],
   template: `
     <div class="min-w-0">
@@ -83,7 +79,7 @@ function format(value: string): string {
         (blur)="onTouched()"
       />
       @if (showToman() && tomanText(); as t) {
-        <p class="text-[11px] text-fg-muted mt-1 tabular-nums">{{ t }}</p>
+        <p class="text-[11px] text-fg-muted mt-1 tabular-nums" [class]="tomanClass()" data-toman>{{ t }}</p>
       }
       @if (showWords() && wordsText(); as w) {
         <p class="text-[11px] text-indigo-700 font-medium mt-1 leading-relaxed" data-words>{{ w }}</p>
@@ -101,6 +97,11 @@ export class AmountInputComponent implements ControlValueAccessor {
   readonly showWords = input(false);
   readonly wordsUnit = input<'rial' | 'toman'>('rial');
   readonly showToman = input(true);
+  /**
+   * کلاس اضافهٔ متن تومان. در ردیف‌های افقی «absolute top-full inset-x-0 whitespace-nowrap» بدهید
+   * (با پیشوند breakpoint در صورت نیاز) تا متن جا نگیرد و باکس هم‌تراز بقیهٔ باکس‌ها بماند.
+   */
+  readonly tomanClass = input('');
   /** نوع مقدار خروجی برای مدل */
   readonly valueType = input<'string' | 'number'>('string');
   /** شمار رقم اعشار مجاز؛ ۰ یعنی فقط عدد صحیح */
@@ -135,12 +136,9 @@ export class AmountInputComponent implements ControlValueAccessor {
   readonly tomanText = computed(() => {
     const d = this.intPart();
     if (!d) return '';
-    const fa = new Intl.NumberFormat('fa-IR');
-    if (d.length <= 15) {
-      const toman = Math.floor(Number(d) / 10);
-      return `${fa.format(toman)} تومان`;
-    }
-    return `${fa.format(BigInt(d) / 10n)} تومان`;
+    // همان ارقام و جداکنندهٔ خود باکس، تا عدد بالا و پایین یکدست دیده شود
+    const toman = d.length > 1 ? d.slice(0, -1) : '0';
+    return `${group(toman)} تومان`;
   });
 
   private onChange: (v: string | number | null) => void = () => {};

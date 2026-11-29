@@ -59,6 +59,47 @@ def section_permission_codes() -> frozenset:
     )
 
 
+def _permission_implications() -> tuple[dict[str, frozenset[str]], dict[str, frozenset[str]]]:
+    """
+    نقشهٔ مجوزهای ضمنی (implies) در همان دامنه، بدون مجوزهای حساس؛ با بستار تعدی.
+    اگر مجوز A مجوز B را ضمنی بدهد، داشتن A در یک سطح خودکار B را هم در همان سطح می‌دهد.
+    """
+    from platform_core.module_catalog import installed_permission_specs
+    specs = installed_permission_specs()
+    sensitive = _sensitive_codes()
+    direct_sec: dict[str, set[str]] = {}
+    direct_sys: dict[str, set[str]] = {}
+    for code, spec in specs.items():
+        raw_targets = spec.get('implies') or ()
+        if not raw_targets:
+            continue
+        scope = spec.get('scope')
+        valid = {
+            t for t in raw_targets
+            if t != code and t not in sensitive and t in specs and specs[t].get('scope') == scope
+        }
+        if not valid:
+            continue
+        (direct_sec if scope == SECTION else direct_sys)[code] = valid
+
+    def close(direct: dict[str, set[str]]) -> dict[str, frozenset[str]]:
+        out: dict[str, frozenset[str]] = {}
+        for src in direct:
+            seen: set[str] = set()
+            stack = list(direct[src])
+            while stack:
+                nxt = stack.pop()
+                if nxt == src or nxt in seen:
+                    continue
+                seen.add(nxt)
+                stack.extend(direct.get(nxt, ()))
+            if seen:
+                out[src] = frozenset(seen)
+        return out
+
+    return close(direct_sec), close(direct_sys)
+
+
 def _split_code(code):
     """('app_label' یا None، codename) از کد ساده یا 'app_label.codename'."""
     code = str(code)
@@ -152,7 +193,7 @@ def validate_user_override(permission, company_id):
 
 class _State:
     __slots__ = ('base', 'system', 'system_codenames', 'company', 'project', 'section',
-                 'project_company', 'section_chain', 'any_section', 'assignment_roles', 'chains', 'all_names')
+                 'project_company', 'section_chain', 'any_section', 'assignment_roles', 'chains', 'project_chains', 'all_names')
 
     def __init__(self):
         self.base = None                # همان شیء user._perm_cache جنگو؛ برای تشخیص کهنه شدن
@@ -166,6 +207,7 @@ class _State:
         self.any_section = set()        # مجوزهای بخشی که دست‌کم در یک بخش دارد
         self.assignment_roles = set()   # کلید نقش انتساب‌های فعال (مثلاً برای نمایش نقش در فرانت)
         self.chains = {}                # کش (project_id, company_id) بخش‌های پرسیده‌شده
+        self.project_chains = {}        # کش company_id پروژه‌های پرسیده‌شده
         self.all_names = None           # کش خروجی all_permission_names
 
 
@@ -204,6 +246,13 @@ def _build_state(user, base):
                 system.discard(full)
     state.system = system
     state.system_codenames = {p.split('.', 1)[1] for p in system if '.' in p}
+    section_imps, system_imps = _permission_implications()
+    if system_imps:
+        for code in tuple(state.system_codenames):
+            if f'{PERMISSION_APP_LABEL}.{code}' in state.system:
+                for extra in system_imps.get(code, ()):
+                    state.system.add(f'{PERMISSION_APP_LABEL}.{extra}')
+                    state.system_codenames.add(extra)
 
     rows = list(SectionAssignment.objects.filter(user_id=user.pk, is_active=True).values_list(
         'role', 'company_id', 'project_id', 'project__company_id',
@@ -229,6 +278,11 @@ def _build_state(user, base):
     def apply(codes, company_id):
         codes |= adds.get(company_id, set())
         codes -= removes.get(company_id, set())
+        if section_imps:
+            for c in tuple(codes):
+                extra = section_imps.get(c)
+                if extra:
+                    codes |= extra
 
     for cid, codes in state.company.items():
         apply(codes, cid)
@@ -329,6 +383,44 @@ def can(user, code, section=None) -> bool:
     return codename in _codes_in_section(state, section_id, project_id, company_id)
 
 
+def _project_chain(state, project):
+    """(project_id, company_id)؛ بی‌پرس‌وجو برای پروژه‌های انتساب‌ها یا نمونهٔ Project."""
+    from companies.models import Project
+    if isinstance(project, Project):
+        return project.pk, project.company_id
+    try:
+        project_id = int(project)
+    except (TypeError, ValueError):
+        return None, None
+    if project_id in state.project_company:
+        return project_id, state.project_company[project_id]
+    if project_id not in state.project_chains:
+        state.project_chains[project_id] = Project.objects.filter(pk=project_id).values_list('company_id', flat=True).first()
+    company_id = state.project_chains[project_id]
+    return (project_id, company_id) if company_id is not None else (None, None)
+
+
+def can_at_project_level(user, code, project) -> bool:
+    """
+    مجوز بخشی `code` از انتساب‌های فعال **سطح شرکت** یا **سطح پروژه** برای `project` (با تفاوت‌های همان شرکت).
+    انتساب تک‌بخشِ یکی از بخش‌های پروژه حساب نمی‌شود. مدیر کل فعال: True.
+    """
+    if not _is_live(user):
+        return False
+    if user.is_superuser:
+        return True
+    if permission_scope(code) != SECTION or project is None:
+        return False
+    state = _state(user)
+    _app_label, codename = _split_code(code)
+    if codename not in state.any_section:
+        return False
+    project_id, company_id = _project_chain(state, project)
+    if project_id is None:
+        return False
+    return codename in (state.company.get(company_id, set()) | state.project.get(project_id, set()))
+
+
 def can_at_company_level(user, code, company_id) -> bool:
     """
     مجوز بخشی `code` فقط از انتساب‌های فعال **سطح شرکت** `company_id` (با تفاوت‌های همان شرکت)؛ برای سند «سطح
@@ -387,6 +479,38 @@ def section_q(user, code, prefix='section') -> Q:
     if _is_live(user) and user.is_superuser:
         return Q()
     return Q(**{f'{prefix}_id__in': sections_where(user, code).values('id')})
+
+
+def projects_where(user, code):
+    """
+    queryset پروژه‌هایی (Project) که کاربر در سطح کل پروژه (انتساب سطح شرکت یا سطح پروژه) کار `code` را می‌تواند.
+    انتساب تک‌بخش حساب نمی‌شود.
+    """
+    from companies.models import Project
+    if not _is_live(user):
+        return Project.objects.none()
+    if user.is_superuser:
+        return Project.objects.all()
+    state = _state(user)
+    app_label, codename = _split_code(code)
+    if permission_scope(code) == SYSTEM:
+        has = (codename in state.system_codenames) if app_label is None else (f'{app_label}.{codename}' in state.system)
+        if not has:
+            return Project.objects.none()
+        company_ids, project_ids = list(state.company), list(state.project)
+    else:
+        company_ids = [cid for cid, codes in state.company.items() if codename in codes]
+        project_ids = [pid for pid, codes in state.project.items() if codename in codes]
+    if not (company_ids or project_ids):
+        return Project.objects.none()
+    return Project.objects.filter(Q(company_id__in=company_ids) | Q(id__in=project_ids))
+
+
+def project_q(user, code, prefix='project') -> Q:
+    """شرط محدود کردن مدلی که FK پروژه دارد به پروژه‌هایی که کاربر مجوز کل پروژهٔ آن را دارد."""
+    if _is_live(user) and user.is_superuser:
+        return Q()
+    return Q(**{f'{prefix}_id__in': projects_where(user, code).values('id')})
 
 
 def codes_in_company(user, company_id) -> frozenset:
@@ -525,11 +649,17 @@ def section_permission_holders(section_chains, codes, *, bundles=None, rows=None
         return out
     if bundles is None:
         bundles = effective_bundles()
+    section_imps, _sys_imps = _permission_implications()
+    sources_for = {
+        codename: tuple(sorted(src for src, targets in section_imps.items() if codename in targets))
+        for codename in wanted
+    }
+    query_codes = wanted | {src for srcs in sources_for.values() for src in srcs}
     company_ids = {cid for _pid, cid in section_chains.values() if cid}
     added, removed = {}, {}
     for uid, cid, codename, mode in UserPermissionOverride.objects.filter(
         user_id__in=list({r[0] for r in rows}), company_id__in=list(company_ids),
-        permission__content_type__app_label=PERMISSION_APP_LABEL, permission__codename__in=list(wanted),
+        permission__content_type__app_label=PERMISSION_APP_LABEL, permission__codename__in=list(query_codes),
     ).values_list('user_id', 'company_id', 'permission__codename', 'mode'):
         (added if mode == 'add' else removed).setdefault((cid, codename), set()).add(uid)
     index = CoveringIndex(rows)
@@ -540,7 +670,11 @@ def section_permission_holders(section_chains, codes, *, bundles=None, rows=None
             continue
         covered = {r[0] for r in covering}
         for codename in wanted:
-            have = {uid for uid, role, *_ in covering if codename in bundles.get(role, empty)}
-            plus = added.get((cid, codename), set()) & covered
-            out[(sid, codename)] = (have | plus) - removed.get((cid, codename), set())
+            accepted = (codename, *sources_for[codename])
+            holders = set()
+            for src in accepted:
+                have = {uid for uid, role, *_ in covering if src in bundles.get(role, empty)}
+                plus = added.get((cid, src), set()) & covered
+                holders |= (have | plus) - removed.get((cid, src), set())
+            out[(sid, codename)] = holders
     return out

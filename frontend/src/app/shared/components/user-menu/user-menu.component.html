@@ -79,6 +79,16 @@
         تنظیمات و ابزارها
       </div>
 
+      <!-- ابزارهای ماژول‌ها برای همه (userMenu.links)، مثلاً «ساخت شبا» -->
+      @for (link of toolLinks; track link.id) {
+        <button type="button" [attr.data-testid]="'user-menu-link-' + link.id" (click)="goToLink(link); closeUserMenu()"
+                class="w-full text-right py-2.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-all flex items-center gap-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                [attr.title]="link.titleFa || link.labelFa" [attr.aria-label]="link.labelFa">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="link.icon" aria-hidden="true"></svg>
+          <span>{{ link.labelFa }}</span>
+        </button>
+      }
+
       <!-- اعلان روی این دستگاه (Web Push) -->
       @if (pushState() !== 'unsupported') {
         <button

@@ -14,18 +14,39 @@ _current_client_tab_id_var = contextvars.ContextVar('current_client_tab_id', def
 _current_company_var = contextvars.ContextVar('current_company', default=None)
 _current_allowed_companies_cache = contextvars.ContextVar('current_allowed_companies_cache', default=None)
 
+def _parse_ip(value):
+    import ipaddress
+    try:
+        return ipaddress.ip_address(str(value or '').strip())
+    except ValueError:
+        return None
+
+
+def _is_loopback(ip) -> bool:
+    mapped = getattr(ip, 'ipv4_mapped', None)
+    return bool(ip.is_loopback or (mapped is not None and mapped.is_loopback))
+
+
 def get_client_ip(request):
     """
-    استخراج آدرس آی‌پی واقعی کلاینت با پشتیبانی از هدرهای پروکسی
+    آدرس واقعی کلاینت، بی‌اعتماد به آنچه خودِ کاربر در سرآیند می‌فرستد.
+
+    سرآیند X-Forwarded-For فقط وقتی خوانده می‌شود که درخواست از پروکسی همین ماشین آمده باشد
+    (REMOTE_ADDR حلقهٔ محلی: تونل Cloudflare + Express روی app، nginx روی soft). Cloudflare نشانی
+    واقعی را به «انتهای» فهرست می‌افزاید و nginx کل فهرست را با $remote_addr جایگزین می‌کند؛ پس
+    راست‌ترین نشانیِ غیرمحلی همان کاربر است و نشانی‌های ساختگیِ سمت چپ نادیده می‌مانند.
+    X-Real-IP دیگر خوانده نمی‌شود (از Cloudflare دست‌نخورده رد می‌شود و جعل‌شدنی است).
     """
     if not request:
         return None
-    x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-    if x_forwarded_for:
-        ip = x_forwarded_for.split(',')[0].strip()
-    else:
-        ip = request.META.get('HTTP_X_REAL_IP') or request.META.get('REMOTE_ADDR')
-    return ip
+    meta = request.META
+    remote = _parse_ip(meta.get('REMOTE_ADDR'))
+    if remote is None or _is_loopback(remote):
+        for part in reversed(str(meta.get('HTTP_X_FORWARDED_FOR') or '').split(',')):
+            ip = _parse_ip(part)
+            if ip is not None and not _is_loopback(ip):
+                return str(ip)
+    return str(remote) if remote is not None else None
 
 def get_current_user():
     return _current_user_var.get()

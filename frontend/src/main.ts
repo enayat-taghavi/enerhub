@@ -1,4 +1,6 @@
-import 'zone.js';
+// zone.js is loaded from the "polyfills" option of angular.json, not here: only then does the build turn
+// async/await into code zone.js can follow; native await inside a Dexie transaction commits it too early
+// (PrematureCommitError) and the local store never reports changes (live updates plan, 23 Nov 2026)
 import { bootstrapApplication } from '@angular/platform-browser';
 import { appConfig } from './app/app.config';
 import { App } from './app/app';

@@ -24,9 +24,12 @@ export interface MobileBottomNavItem {
   url?: string;
 }
 
-/** مسیر صفحهٔ «کارهای من» (کارهای گردش‌کار منتظر اقدام کاربر) */
-export const MY_TASKS_URL = '/app/my-tasks';
-export const isMyTasksUrl = (url: string | undefined): boolean => (url ?? '').split(/[?#]/)[0] === MY_TASKS_URL;
+/** مسیر صفحهٔ یکپارچهٔ «کارهای من / کارها» */
+export const MY_TASKS_URL = '/app/tasks';
+export const isMyTasksUrl = (url: string | undefined): boolean => {
+  const path = (url ?? '').split(/[?#]/)[0];
+  return path === '/app/tasks' || path.startsWith('/app/tasks/') || path === '/app/my-tasks';
+};
 
 /** «برنامه‌ها» از منوی کاربر: تنها گزینهٔ صفحه‌دار آن منو (جز «کارهای من» که خودش تب است)؛ ته فهرست و سنجاق‌شدنی */
 export const LAUNCHER_ITEM: MobileBottomNavItem = {
@@ -196,11 +199,13 @@ export class MobileBottomNavComponent {
 
   onTab(tab: BottomTab): void {
     switch (tab.kind) {
-      case 'work':
+      case 'work': {
         this.closeChat();
         this.sheetOpen.set(false);
-        if (!this.myTasksPage()) void this.router.navigateByUrl(MY_TASKS_URL);
+        const currentPath = (this.router.url ?? '').split(/[?#]/)[0];
+        if (currentPath !== MY_TASKS_URL) void this.router.navigateByUrl(MY_TASKS_URL);
         break;
+      }
       case 'chat':
         this.sheetOpen.set(false);
         this.overlayOpen.emit();

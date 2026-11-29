@@ -18,7 +18,7 @@ import { ScopeDirectoryService } from '../../../core/http/scope-directory.servic
 import { StateService } from '../../../core/services/state.service';
 import { ModuleRegistryService, getModuleRegistry } from '../../../core/modules/module-registry.service';
 import { normalizeScope, DEFAULT_OFFLINE_SCOPE, LOCKED_OFFLINE_SCOPES } from '../../../core/services/offline-db';
-import { DeepSyncSectionSpec } from '../../../core/modules/module-contract';
+import { DeepSyncSectionSpec, UserMenuLink } from '../../../core/modules/module-contract';
 import { ToastService } from '../toast/toast.component';
 import { ConfirmDialogService } from '../confirm-dialog/confirm-dialog.component';
 import { AttachmentsComponent } from '../attachments/attachments.component';
@@ -868,6 +868,18 @@ export class UserMenuComponent implements OnInit, OnDestroy {
     this.router.navigate(['/app/launcher']);
   }
 
+  /** ابزارهای ماژول‌های نصب‌شده برای همهٔ کاربران (userMenu.links)، به ترتیب order */
+  public get toolLinks(): UserMenuLink[] {
+    return this.moduleRegistry
+      .getExtensions('userMenu')
+      .flatMap(e => e.extension.links || [])
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }
+
+  public goToLink(link: UserMenuLink): void {
+    this.router.navigate([link.route]);
+  }
+
   public toggleUserMenu(): void {
     this.isUserMenuOpen = !this.isUserMenuOpen;
     if (this.isUserMenuOpen) {
@@ -919,7 +931,7 @@ export class UserMenuComponent implements OnInit, OnDestroy {
   }
 
   public logout(): void {
-    this.auth.logout();
+    void this.auth.requestLogout();
   }
 }
 

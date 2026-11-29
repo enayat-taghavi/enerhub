@@ -39,6 +39,31 @@
     <!-- دکمه تازه سازی -->
     <div class="flex items-center gap-2 self-end sm:self-auto">
       <button
+        *ngIf="!isSuperuser() && tasksAccess?.allowed()"
+        type="button"
+        appAction="create"
+        label="کار تازه"
+        size="sm"
+        title="کار تازه"
+        aria-label="کار تازه"
+        (click)="goToNewTask()"
+        data-testid="my-tasks-new-task-btn"
+      ></button>
+      <button
+        *ngIf="!isSuperuser() && tasksAccess?.allowed()"
+        type="button"
+        appAction="create"
+        icon="bell"
+        tone="indigo"
+        label="یادآوری تازه"
+        display="auto"
+        labelFrom="sm"
+        size="sm"
+        hint="یادآوری تازه"
+        (click)="goToNewReminder()"
+        data-testid="my-tasks-new-reminder-btn"
+      ></button>
+      <button
         type="button"
         (click)="refresh()"
         class="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center bg-slate-50 text-slate-600 hover:text-indigo-600 hover:bg-slate-100 border border-slate-200 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 shadow-sm"
@@ -53,7 +78,7 @@
           stroke="currentColor"
           stroke-width="2"
           appIcon="refresh-cw"
-          [class.animate-spin]="workflowTasks.loading() || unassignedLoading"
+          [class.animate-spin]="workflowTasks.loading() || unassignedLoading || embeddedTasksLoading || embeddedRemindersLoading"
         ></svg>
       </button>
     </div>
@@ -95,30 +120,19 @@
   </div>
 
   <!-- نوار تب‌ها و فیلترها -->
-  <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200/90 shadow-sm">
-    <app-tab-bar
-      [tabs]="tabs"
-      [active]="activeTab"
-      (activeChange)="onTabChange($event)"
-    ></app-tab-bar>
+  <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200/90 shadow-sm min-w-0">
+    <div class="flex items-center gap-2 min-w-0 max-w-full">
+      <app-tab-bar
+        [tabs]="tabs"
+        [active]="activeTab"
+        idPrefix="my-tasks"
+        fullLabelFrom="lg"
+        (activeChange)="onTabChange($event)"
+      ></app-tab-bar>
+    </div>
 
-    <!-- فیلترهای کلاینت: شرکت و گردش کار -->
-    <div *ngIf="activeTab !== 'created'" class="flex items-center gap-2 flex-wrap">
-      <!-- فیلتر شرکت -->
-      <div *ngIf="availableCompanies.length > 0" class="flex items-center gap-1">
-        <label for="company-filter" class="text-[11px] font-bold text-slate-500 whitespace-nowrap">شرکت:</label>
-        <select
-          id="company-filter"
-          [(ngModel)]="selectedCompany"
-          (change)="onFilterChange()"
-          class="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 min-h-[40px] focus-visible:outline-none focus:ring-2 focus-visible:ring-indigo-500 text-slate-700 cursor-pointer"
-        >
-          <option value="">همهٔ شرکت‌ها</option>
-          <option *ngFor="let c of availableCompanies" [value]="c.id">{{ c.name }}</option>
-        </select>
-      </div>
-
-      <!-- فیلتر گردش کار -->
+    <!-- فیلتر گردش کار (در تب‌های منتظر اقدام من و کارهای بی‌دریافت‌کننده) -->
+    <div *ngIf="!isStandaloneBoxTab && !isRemindersTab" class="flex items-center gap-2 flex-wrap">
       <div *ngIf="availableWorkflows.length > 0" class="flex items-center gap-1">
         <label for="workflow-filter" class="text-[11px] font-bold text-slate-500 whitespace-nowrap">گردش:</label>
         <select
@@ -193,7 +207,7 @@
     <div class="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-500">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="check-circle"></svg>
     </div>
-    <ng-container *ngIf="selectedCompany || selectedWorkflow; else defaultEmpty">
+    <ng-container *ngIf="selectedWorkflow; else defaultEmpty">
       <h3 class="text-sm font-black text-slate-700">موردی با این فیلتر یافت نشد</h3>
     </ng-container>
     <ng-template #defaultEmpty>
@@ -203,7 +217,13 @@
   </div>
 
   <!-- ۳. حالت داده: نمایش کارت‌ها -->
-  <div *ngIf="!showLoading && !showEmpty" class="flex flex-col gap-3">
+  <div
+    *ngIf="!showLoading && !showEmpty && !isStandaloneBoxTab && !isRemindersTab"
+    class="flex flex-col gap-3"
+    [id]="'my-tasks-panel-' + activeTab"
+    role="tabpanel"
+    [attr.aria-labelledby]="'my-tasks-tab-' + activeTab"
+  >
     <ng-container *ngFor="let item of displayItems; trackBy: trackItem">
     <!-- کارت گروه مشارکتی ماژول (extensions.myTasks.taskGroups): کارهای یک گروه با هم -->
     <ng-container *ngIf="$any(item).tasks">
@@ -322,7 +342,7 @@
           <span>مهلت: {{ card.due_at_shamsi }}</span>
           <span *ngIf="isOverdue(card)" class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-rose-50 border border-rose-200">گذشته</span>
         </span>
-        <div *ngIf="activeTab === 'my-tasks' && card.actions.includes('done')" class="flex flex-col gap-1">
+        <div *ngIf="activeTab === 'my-tasks' && !isChatTask(card) && card.actions.includes('done')" class="flex flex-col gap-1">
           <label [attr.for]="'reply-' + card.task_id" class="text-[11px] font-bold text-slate-500">پاسخ (اختیاری)</label>
           <textarea
             [id]="'reply-' + card.task_id"
@@ -341,19 +361,32 @@
         <!-- دکمه باز کردن سند و ارجاع -->
         <div class="flex items-center gap-2 flex-wrap">
           <button
-            *ngIf="card.route"
+            *ngIf="isChatTask(card)"
+            type="button"
+            data-testid="task-card-open"
+            (click)="openTaskCard(card); $event.stopPropagation()"
+            [disabled]="isPending(card)"
+            class="px-3.5 py-1.5 min-h-[40px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+            title="باز کردن کار"
+            aria-label="باز کردن کار"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="external-link" aria-hidden="true"></svg>
+            <span>باز کردن</span>
+          </button>
+          <button
+            *ngIf="!isChatTask(card) && card.route"
             type="button"
             (click)="openDocument(card)"
             [disabled]="isPending(card)"
             class="px-3 py-1.5 min-h-[40px] text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-            [title]="isChatTask(card) ? 'جزئیات کار' : 'مشاهدهٔ جزئیات سند'"
-            [attr.aria-label]="isChatTask(card) ? 'جزئیات کار' : 'مشاهدهٔ جزئیات سند'"
+            title="مشاهدهٔ جزئیات سند"
+            aria-label="مشاهدهٔ جزئیات سند"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="external-link"></svg>
-            <span class="hidden sm:inline">{{ isChatTask(card) ? 'جزئیات' : 'مشاهدهٔ سند' }}</span>
+            <span class="hidden sm:inline">مشاهدهٔ سند</span>
           </button>
           <button
-            *ngIf="activeTab === 'my-tasks' && !isReferral(card)"
+            *ngIf="activeTab === 'my-tasks' && !isReferral(card) && !isChatTask(card)"
             type="button"
             (click)="openReferModal(card, $event)"
             [disabled]="isPending(card)"
@@ -364,48 +397,14 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="send"></svg>
             <span>ارجاع</span>
           </button>
+          @if (activeTab === 'my-tasks' && card.can_delete_document) {
+            <button type="button" appAction="delete" size="sm" label="حذف" hint="حذف این سند (به خود شما برگشته است)"
+              data-testid="task-card-delete" [confirmGuarded]="true"
+              [busy]="deletingTaskId === card.task_id" [disabled]="isPending(card) || deletingTaskId !== null"
+              (click)="deleteDocument(card); $event.stopPropagation()"></button>
+          }
         </div>
 
-        <!-- دکمه‌های اقدام روی کار (فقط در تب کارهای من) -->
-        <div *ngIf="activeTab === 'my-tasks' && isChatTask(card)" class="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
-          <button
-            *ngIf="!card.started_at"
-            type="button"
-            data-testid="chat-card-start"
-            (click)="onChatAction(card, 'start'); $event.stopPropagation()"
-            [disabled]="isChatBusy(card)"
-            class="px-3.5 py-1.5 min-h-[40px] text-xs font-bold rounded-xl active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 flex items-center justify-center gap-1.5 disabled:opacity-50 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
-            title="شروع کردم"
-            aria-label="شروع کردم"
-          >
-            <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="play"></svg>
-            <span>شروع</span>
-          </button>
-          <button
-            type="button"
-            data-testid="chat-card-done"
-            (click)="onChatAction(card, 'done'); $event.stopPropagation()"
-            [disabled]="isChatBusy(card)"
-            class="px-3.5 py-1.5 min-h-[40px] text-xs font-bold rounded-xl active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 flex items-center justify-center gap-1.5 disabled:opacity-50 bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm"
-            title="انجام شد"
-            aria-label="انجام شد"
-          >
-            <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="check-circle"></svg>
-            <span>انجام شد</span>
-          </button>
-          <button
-            type="button"
-            data-testid="chat-card-decline"
-            (click)="onChatAction(card, 'decline'); $event.stopPropagation()"
-            [disabled]="isChatBusy(card)"
-            class="px-3.5 py-1.5 min-h-[40px] text-xs font-bold rounded-xl active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 flex items-center justify-center gap-1.5 disabled:opacity-50 bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200"
-            title="نمی‌توانم انجام دهم (نوشتن دلیل لازم است)"
-            aria-label="نمی‌توانم انجام دهم"
-          >
-            <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="x"></svg>
-            <span>نمی‌توانم</span>
-          </button>
-        </div>
         <!-- عنوان کوتاه یک‌کلمه‌ای؛ در موبایل همه در یک ردیف، و اگر بیش از سه دکمه است فقط آیکون (متن کامل در title/aria-label) -->
         <div *ngIf="activeTab === 'my-tasks' && !isChatTask(card)" class="flex gap-2 sm:flex-wrap">
           <button
@@ -488,65 +487,27 @@
     </ng-container>
   </div>
 
-  <!-- زیرتب «سپرده‌ام»: کارهای چتی که خودم ساخته‌ام (فقط آنلاین) -->
-  <ng-container *ngIf="activeTab === 'created'">
-    <div
-      *ngIf="createdError"
-      role="alert"
-      data-testid="created-error"
-      class="bg-rose-50 border border-rose-200/90 rounded-2xl p-4 text-center text-xs flex flex-col items-center gap-2"
-    >
-      <span class="font-bold text-rose-700">{{ createdError }}</span>
-      <button
-        type="button"
-        (click)="loadCreated()"
-        class="px-3 py-1.5 min-h-[40px] text-xs font-bold text-rose-700 bg-surface border border-rose-200 rounded-xl hover:bg-rose-100/50 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 flex items-center gap-1.5"
-      >
-        <svg class="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="refresh-cw"></svg>
-        <span>تلاش دوباره</span>
-      </button>
-    </div>
-    <p
-      *ngIf="createdOffline"
-      role="status"
-      data-testid="created-offline"
-      class="bg-amber-50/90 border border-amber-200/80 rounded-2xl p-3 text-center text-xs font-bold text-amber-800"
-    >برای دیدن این فهرست آنلاین باشید</p>
-    <app-loading-skeleton *ngIf="createdLoading && !createdLoaded" type="text" [lines]="3" data-testid="created-loading"></app-loading-skeleton>
-    <div
-      *ngIf="createdLoaded && createdTasks.length === 0"
-      data-testid="created-empty"
-      class="bg-surface rounded-2xl border border-line p-8 text-center text-sm font-black text-fg shadow-sm"
-    >کاری نسپرده‌اید</div>
-    <div *ngIf="createdTasks.length > 0" class="flex flex-col gap-2">
-      <button
-        *ngFor="let t of createdTasks"
-        type="button"
-        data-testid="created-row"
-        (click)="openChatTask(t.id)"
-        [title]="'جزئیات کار ' + t.title"
-        class="w-full text-start bg-surface rounded-2xl border border-line p-3 shadow-sm hover:shadow transition-all flex flex-col gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-      >
-        <span class="flex items-center gap-2 flex-wrap">
-          <span class="text-sm font-bold text-fg truncate">{{ t.title }}</span>
-          <span *ngIf="t.priority === 'urgent'" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-600 text-white">فوری</span>
-          <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">{{ createdStatusLabel(t) }}</span>
-        </span>
-        <span class="text-xs text-fg-muted flex items-center gap-2 flex-wrap">
-          <span *ngIf="createdTargets(t)">به: {{ createdTargets(t) }}</span>
-          <span *ngIf="createdDue(t)">مهلت: {{ createdDue(t) }}</span>
-        </span>
-      </button>
-    </div>
-  </ng-container>
+  <!-- زیرتب‌های کارهای مستقل: سپرده‌ام، سپرده به من، بسته‌شده -->
+  <app-tasks-list-page
+    *ngIf="isStandaloneBoxTab"
+    #embeddedTasksList
+    [box]="activeStandaloneBox"
+    (loadingChange)="onEmbeddedLoadingChange($event)"
+  ></app-tasks-list-page>
 
-  <!-- جزئیات کار چت (از ?chatTask=) -->
-  <app-chat-task-detail
-    *ngIf="detailTaskId"
-    [taskId]="detailTaskId"
-    (closed)="closeChatTask()"
-    (changed)="onChatTaskChanged($event)"
-  ></app-chat-task-detail>
+  <!-- تب یادآوری‌ها (توکار) -->
+  <div
+    *ngIf="isRemindersTab"
+    id="my-tasks-panel-reminders"
+    role="tabpanel"
+    aria-labelledby="my-tasks-tab-reminders"
+    data-testid="my-tasks-embedded-reminders"
+  >
+    <app-reminders-list-page
+      #embeddedReminders
+      (loadingChange)="onEmbeddedRemindersLoadingChange($event)"
+    ></app-reminders-list-page>
+  </div>
 
   <!-- پنجره دریافت دلیل (برای عودت یا رد) -->
   <app-workflow-reason-dialog
@@ -619,13 +580,12 @@
 
       <div *ngIf="referKind === 'refer'">
         <label for="refer-due-date" class="block font-bold text-slate-700 mb-1">مهلت انجام (شمسی، اختیاری):</label>
-        <input
-          id="refer-due-date"
-          type="text"
-          [(ngModel)]="referDueDate"
-          placeholder="1405/08/10"
-          dir="ltr"
-          class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-mono text-slate-800 min-h-[40px]"
+        <app-date-input
+          inputId="refer-due-date"
+          label="مهلت انجام"
+          placeholder="(اختیاری)"
+          [ngModel]="referDueDate"
+          (ngModelChange)="referDueDate = $event || ''"
         />
       </div>
 

@@ -14,6 +14,7 @@ import { ApiService } from '../../../../../../core/api/api.service';
 import { ToastService } from '../../../../../../shared/components/toast/toast.component';
 import { SvgIconDirective } from '../../../../../../shared/icons/svg-icon.directive';
 import { PersianDatePipe } from '../../../../../../shared/pipes/persian-date.pipe';
+import { normalizeDigits } from '../../../../../../core/utils/date-utils';
 
 export interface NumberingSeries {
   key: string;
@@ -107,7 +108,7 @@ export class CompanyNumberingTabComponent implements OnInit, OnChanges {
   }
 
   private latin(value: string | number | null | undefined): string {
-    return String(value ?? '').trim().replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+    return normalizeDigits(String(value ?? ''));
   }
 
   private get offline(): boolean {

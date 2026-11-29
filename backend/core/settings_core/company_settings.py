@@ -34,6 +34,8 @@ class CompanySettingSpec:
     perm: str = ''  # مجوز نوشتن؛ خالی = فقط مدیر کل
     # بخش مجوز شرکت (داده، مثل 'bank')؛ اگر داده شود، نوشتن با سطح «نوشتن» همان بخش در همان شرکت است، نه perm
     section: str = ''
+    min_value: int | float | None = None
+    max_value: int | float | None = None
 
 
 def company_setting_specs() -> dict:
@@ -138,6 +140,13 @@ class CompanySettingsView(APIView):
         value = data.get('value')
         if not value_matches_type(value, spec.type):
             return Response({'detail': 'نوع مقدار با این تنظیم جور نیست.'}, status=status.HTTP_400_BAD_REQUEST)
+        if spec.type in ('int', 'float'):
+            if spec.min_value is not None and value < spec.min_value:
+                return Response({'detail': f'مقدار باید حداقل {spec.min_value} باشد.'},
+                                status=status.HTTP_400_BAD_REQUEST)
+            if spec.max_value is not None and value > spec.max_value:
+                return Response({'detail': f'مقدار باید حداکثر {spec.max_value} باشد.'},
+                                status=status.HTTP_400_BAD_REQUEST)
         if len(json.dumps(value, ensure_ascii=False)) > MAX_VALUE_CHARS:
             return Response({'detail': 'مقدار این تنظیم بیش از حد بزرگ است.'}, status=status.HTTP_400_BAD_REQUEST)
         if not can_write_company_setting(request.user, spec, company.pk):

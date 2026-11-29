@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import '@angular/compiler';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { HttpRequest, HttpHeaders } from '@angular/common/http';
-import { getOfflineCacheKey } from './offline.interceptor';
+import { HttpRequest, HttpHeaders, HttpContext } from '@angular/common/http';
+import { CROSS_COMPANY_CACHE, getOfflineCacheKey } from './offline.interceptor';
 
 function createStorageMock() {
   let store: Record<string, string> = {};
@@ -61,5 +61,16 @@ describe('offlineInterceptor (Multi-Tenant Cache Key Isolation)', () => {
     const key = getOfflineCacheKey(req);
 
     expect(key).toBe('/api/warehouses/::cid_5');
+  });
+
+  it('should not append ::cid_ when CROSS_COMPANY_CACHE is enabled', () => {
+    sessionStorage.setItem('active_company_id', '5');
+
+    const req = new HttpRequest('GET', '/api/tasks/?box=waiting_me', {
+      context: new HttpContext().set(CROSS_COMPANY_CACHE, true),
+    });
+    const key = getOfflineCacheKey(req);
+
+    expect(key).toBe('/api/tasks/?box=waiting_me');
   });
 });

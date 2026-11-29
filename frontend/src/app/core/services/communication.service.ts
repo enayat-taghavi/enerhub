@@ -1,9 +1,9 @@
 import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
 import { HttpClient, HttpParams, HttpContext, HttpEvent, HttpEventType, HttpHeaders } from '@angular/common/http';
 import { BehaviorSubject, Subject, Observable, firstValueFrom, tap } from 'rxjs';
-import { ImageCompressorService } from './image-compressor.service';
 import { ConfigApiService } from '../api/config-api.service';
 import { SKIP_OFFLINE } from '../interceptors/offline.interceptor';
+import { KEEP_ORIGINAL_PHOTO } from '../interceptors/upload-photo.interceptor';
 import { SKIP_GLOBAL_ERROR_TOAST } from '../error/error.interceptor';
 import { wsUrl } from '../platform/server-origin';
 import { isServerUnreachable } from './server-reachability';
@@ -75,20 +75,6 @@ export function isResumableChatFile(file: File): boolean {
 /** لغو آپلود به دست کاربر */
 export class UploadCancelledError extends Error {
   constructor() { super('attachment upload cancelled'); this.name = 'UploadCancelledError'; }
-}
-
-/** یادآوری پیام چت (چ۴/چ۵)؛ فقط آنلاین، بدون صف آفلاین */
-export interface ChatReminder {
-  id: number;
-  message_id: number | null;
-  conversation_id: number;
-  message_text: string;
-  sender_name: string;
-  remind_at: string;
-  note: string;
-  sent_at: string | null;
-  cancelled_at: string | null;
-  created_at: string;
 }
 
 export interface UserShort {
@@ -273,7 +259,6 @@ export interface ChatCapabilities {
 })
 export class CommunicationService implements OnDestroy {
   private http = inject(HttpClient);
-  private imageCompressor = inject(ImageCompressorService);
   private configApi = inject(ConfigApiService);
 
   /** نشانی سوکت‌ها؛ تا نخستین connectSockets تهی است (پیش از ورود وصل نمی‌شوند) */
@@ -306,16 +291,6 @@ export class CommunicationService implements OnDestroy {
   public chatReturnUrl = signal<string | null>(null);
   /** کاربر داخل یک گفت‌وگوی کشوی چت است (نه فهرست)؛ نوار تب‌های پایین موبایل آن وقت پنهان می‌شود */
   public hasActiveConversation = signal<boolean>(false);
-  /** یادآوری‌های باز کاربر فعلی (فقط آنلاین؛ هر فراخوانی آن را به‌روز می‌کند) */
-  public openReminders = signal<ChatReminder[]>([]);
-  /** شناسهٔ پیام‌هایی که یادآوری باز دارند (برای نشان ساعت کنار پیام) */
-  public remindedMessageIds = computed(() => {
-    const ids = new Set<string>();
-    for (const r of this.openReminders()) {
-      if (r.message_id !== null && r.message_id !== undefined) ids.add(String(r.message_id));
-    }
-    return ids;
-  });
   /** پیامی که پس از باز شدن گفتگو از اعلان باید به آن پرش شود */
   public pendingJumpMessageId = signal<string | null>(null);
 
@@ -1391,7 +1366,6 @@ export class CommunicationService implements OnDestroy {
 
   /** پاک کردن پیام‌های ارسال‌نشدهٔ کاربر فعلی؛ فقط پس از تأیید صریح خروج در رابط کاربری */
   public async discardOutboxForLogout(): Promise<void> {
-    this.openReminders.set([]);
     const uid = this.getCurrentUserId();
     if (uid === null) return;
     this.clearOutgoingFiles();
@@ -2118,35 +2092,17 @@ export class CommunicationService implements OnDestroy {
   /**
    * آپلود یک فایل برای پیام. `onProgress` درصد پیشرفت را می‌گیرد و `register` تابع لغو را؛
    * لغو، وعده را با UploadCancelledError رد می‌کند.
+   *
+   * فایل همان‌طور که هست فرستاده می‌شود: عکس با دکمهٔ «عکس» هنگام انتخاب کوچک شده است و دکمهٔ «فایل»
+   * کیفیت اصلی را نگه می‌دارد (KEEP_ORIGINAL_PHOTO تا رهگیر عکس هم دوباره کوچکش نکند).
    */
   public async uploadAttachment(
     file: File,
     messageId: string,
     opts?: { onProgress?: (percent: number) => void; register?: (abort: () => void) => void }
   ): Promise<MessageAttachment> {
-    let uploadFile = file;
-    // لغو در حین فشرده‌سازی هم پذیرفته می‌شود (پیش از شروع درخواست)
-    let cancelledEarly = false;
-    opts?.register?.(() => { cancelledEarly = true; });
-
-    // اگر تصویر است، فشرده‌سازی در کلاینت به فرمت WebP
-    if (file.type.startsWith('image/')) {
-      try {
-        const compressed = await this.imageCompressor.compressImage(file, {
-          maxWidth: 1920,
-          maxHeight: 1920,
-          quality: 0.85,
-          mimeType: 'image/webp'
-        });
-        uploadFile = compressed.file;
-      } catch (e) {
-        console.warn('[ImageCompressor] Fallback to original image', e);
-      }
-    }
-    if (cancelledEarly) throw new UploadCancelledError();
-
     const formData = new FormData();
-    formData.append('file', uploadFile);
+    formData.append('file', file);
     formData.append('message_id', messageId);
 
     // فایل از صف آفلاین عبور نمی‌کند؛ شکست آپلود به فراخواننده برمی‌گردد تا پیام «ناموفق» و فایل نگه داشته شود
@@ -2154,7 +2110,7 @@ export class CommunicationService implements OnDestroy {
       let settled = false;
       const finish = (fn: () => void) => { if (!settled) { settled = true; fn(); } };
       const sub = this.http.post<MessageAttachment>('/api/communications/messages/upload/', formData, {
-        context: new HttpContext().set(SKIP_OFFLINE, true).set(SKIP_GLOBAL_ERROR_TOAST, true),
+        context: new HttpContext().set(SKIP_OFFLINE, true).set(SKIP_GLOBAL_ERROR_TOAST, true).set(KEEP_ORIGINAL_PHOTO, true),
         reportProgress: true,
         observe: 'events'
       }).subscribe({
@@ -2424,52 +2380,6 @@ export class CommunicationService implements OnDestroy {
   /** «حذف برای من» (چ۳): پیام فقط برای همین کاربر پنهان می‌شود و بی اثر از گفتگو برداشته می‌شود */
   public hideMessages(messageIds: (string | number)[]): Promise<any> {
     return this.removeMessagesOnServer('/api/communications/messages/hide/', messageIds);
-  }
-
-  /** یادآوری‌های باز کاربر (مرتب بر پایهٔ زمان)؛ فقط آنلاین */
-  public async listReminders(conversationId?: number | string): Promise<ChatReminder[]> {
-    let params = new HttpParams();
-    if (conversationId !== undefined && conversationId !== null) params = params.set('conversation_id', String(conversationId));
-    const list = await firstValueFrom(
-      this.http.get<ChatReminder[]>('/api/communications/reminders/', { params, context: this.chatCtx() })
-    );
-    if (conversationId === undefined || conversationId === null) {
-      this.openReminders.set(list);
-    } else {
-      // فهرست یک گفتگو فقط ردیف‌های همان گفتگو را جایگزین می‌کند
-      this.openReminders.update(cur => [...cur.filter(r => String(r.conversation_id) !== String(conversationId)), ...list]
-        .sort((a, b) => a.remind_at.localeCompare(b.remind_at)));
-    }
-    return list;
-  }
-
-  public async createReminder(messageId: number | string, remindAt: Date, note?: string): Promise<ChatReminder> {
-    const body: Record<string, unknown> = { message_id: Number(messageId), remind_at: toIsoWithOffset(remindAt) };
-    if (note && note.trim()) body['note'] = note.trim();
-    const created = await firstValueFrom(
-      this.http.post<ChatReminder>('/api/communications/reminders/', body, { context: this.chatCtx() })
-    );
-    this.openReminders.update(list => [...list.filter(r => r.id !== created.id), created]
-      .sort((a, b) => a.remind_at.localeCompare(b.remind_at)));
-    return created;
-  }
-
-  /** تعویق (زمان تازه)؛ یادآوری فرستاده‌شده دوباره باز می‌شود */
-  public async snoozeReminder(id: number, remindAt: Date): Promise<ChatReminder> {
-    const updated = await firstValueFrom(
-      this.http.patch<ChatReminder>(`/api/communications/reminders/${id}/`,
-        { remind_at: toIsoWithOffset(remindAt) }, { context: this.chatCtx() })
-    );
-    this.openReminders.update(list => [...list.filter(r => r.id !== updated.id), updated]
-      .sort((a, b) => a.remind_at.localeCompare(b.remind_at)));
-    return updated;
-  }
-
-  public async cancelReminder(id: number): Promise<void> {
-    await firstValueFrom(
-      this.http.post<ChatReminder>(`/api/communications/reminders/${id}/cancel/`, {}, { context: this.chatCtx() })
-    );
-    this.openReminders.update(list => list.filter(r => r.id !== id));
   }
 
   /**

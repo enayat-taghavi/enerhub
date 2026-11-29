@@ -24,7 +24,7 @@
         <div class="min-w-0">
           <h3 [id]="titleId" class="text-xs md:text-sm font-black text-white truncate min-w-0" [title]="previewModal.title">{{ previewModal.title }}</h3>
           <p *ngIf="current?.subtitle || isGallery" data-testid="preview-subtitle" class="text-[10px] md:text-[11px] text-slate-400 truncate">
-            <span *ngIf="isGallery" class="tabular-nums" aria-live="polite">{{ fa(galleryIndex + 1) }} از {{ fa(gallery.length) }}</span>
+            <span *ngIf="isGallery" class="tabular-nums" aria-live="polite">{{ galleryIndex + 1 | faNumber: { useGrouping: false } }} از {{ gallery.length | faNumber: { useGrouping: false } }}</span>
             <span *ngIf="isGallery && current?.subtitle"> · </span>
             <span *ngIf="current?.subtitle">{{ current?.subtitle }}</span>
           </p>
@@ -209,7 +209,7 @@
           class="w-10 h-10 lg:w-7 lg:h-7 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true" appIcon="chevron-right"></svg>
         </button>
-        <span class="text-[11px] font-bold px-1.5 text-slate-200 tabular-nums whitespace-nowrap" aria-live="polite">صفحهٔ {{ fa(pdfCurrentPage) }} از {{ fa(pdfTotalPages) }}</span>
+        <span class="text-[11px] font-bold px-1.5 text-slate-200 tabular-nums whitespace-nowrap" aria-live="polite">صفحهٔ {{ pdfCurrentPage | faNumber: { useGrouping: false } }} از {{ pdfTotalPages | faNumber: { useGrouping: false } }}</span>
         <button
           type="button"
           (click)="nextPdfPage()"
@@ -222,7 +222,7 @@
       </div>
 
       <span class="hidden sm:inline text-slate-400 tabular-nums whitespace-nowrap shrink-0">
-        مقیاس {{ fa(+(previewScale * 100).toFixed(0)) }}٪ · چرخش {{ fa(previewRotation) }}°
+        مقیاس {{ +(previewScale * 100).toFixed(0) | faNumber: { useGrouping: false } }}٪ · چرخش {{ previewRotation | faNumber: { useGrouping: false } }}°
       </span>
     </div>
 

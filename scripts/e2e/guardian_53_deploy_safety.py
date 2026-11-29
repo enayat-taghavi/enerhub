@@ -174,9 +174,28 @@ def verify_deploy_safety() -> bool:
         has_floating = any(">=" in l or "<=" in l for l in req_lines)
         lock_text = req_lock.read_text(encoding="utf-8")
         has_hashes = "--hash=sha256:" in lock_text
+        # Every pin in requirements.txt must be in the lock too: the server installs only the lock
+        # (pip --require-hashes), so a package missing there is silently absent in production.
+        def _norm(name):
+            return re.sub(r"[-_.]+", "-", name.split("[")[0].strip().lower())
+        lock_pins = {
+            _norm(m.group(1)) + "==" + m.group(2)
+            for m in re.finditer(r"^([A-Za-z0-9_.\-\[\]]+)==(\S+)", lock_text, re.M)
+        }
+        # weasyprint: letters module only (not on soft's accounting profile), with a ReportLab
+        # fallback when the import fails; lock it before letters ships to a server.
+        lock_exempt = {"weasyprint"}
+        missing_in_lock = [
+            l for l in req_lines
+            if "==" in l and _norm(l.split("==")[0]) not in lock_exempt
+            and _norm(l.split("==")[0]) + "==" + l.split("==")[1].split()[0] not in lock_pins
+        ]
         if has_floating or not has_hashes:
             errors.append("وابستگی‌ها قفل قطعی نیستند")
             print("❌ بند ۱۰: نسخه‌های شناور در requirements.txt یا فقدان هش در requirements.lock کشف شد.")
+        elif missing_in_lock:
+            errors.append("بستهٔ requirements.txt در requirements.lock نیست")
+            print("❌ بند ۱۰: این بسته‌ها در requirements.txt هستند ولی در requirements.lock نه: " + "، ".join(missing_in_lock))
         else:
             print("✅ بند ۱۰: کلیه وابستگی‌های پایتون دقیقاً قفل شده و requirements.lock دارای هش‌های sha256 است.")
 

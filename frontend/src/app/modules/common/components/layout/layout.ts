@@ -2,7 +2,6 @@ import { Component, OnInit, OnDestroy, computed, signal, ChangeDetectorRef, Host
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterOutlet, Router, NavigationEnd, ActivatedRoute } from '@angular/router';
-import { COMPANY_DOCUMENTS_TAB, companyDocumentsUrlTree } from '../../../../core/modules/documents-archive-route';
 import { filter, Subscription } from 'rxjs';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { AuthStore } from '../../../../core/stores/auth.store';
@@ -45,15 +44,19 @@ import { MobileBottomNavComponent, MobileBottomNavItem } from '../../../../share
 import { MobileBrandBarComponent } from '../../../../shared/components/mobile-bottom-nav/mobile-brand-bar.component';
 import { MY_TASKS_URL, isMyTasksUrl } from '../../../../shared/components/mobile-bottom-nav/mobile-bottom-nav.component';
 import { WorkflowTasksService } from '../../../../core/services/workflow-tasks.service';
+import { PLATFORM_PERSONAL_NAV_ITEMS } from '../../../../core/navigation/platform-nav-items';
+import { TasksAccessService } from '../../../../core/services/tasks-access.service';
+import { TasksService } from '../../../../core/services/tasks.service';
+import { faNumber } from '../../../../core/utils/fa-number';
+import { FaNumberPipe } from '../../../../shared/pipes/fa-number.pipe';
 
 /** شناسه‌های تب‌های ویژهٔ نوار پایین موبایل (جدا از شناسهٔ منوها) */
 const MOBILE_NAV_COMPANIES = '__companies';
-const MOBILE_NAV_COMPANY_DOCS = '__company-docs';
 const MOBILE_NAV_MODULE_PREFIX = '__module:';
 
 @Component({
   selector: 'app-layout',
-  imports: [
+  imports: [FaNumberPipe, 
     CommonModule,
     FormsModule,
     RouterOutlet,
@@ -101,6 +104,16 @@ export class Layout implements OnInit, OnDestroy {
   /** کاربرِ بی‌برنامه برنامه و نقشی ندارد؛ سوئیچر برنامه و نقش برایش پنهان است */
   get showRoleSwitcher(): boolean {
     return !this.isCompaniesOnlyShell;
+  }
+
+  /**
+   * تنها پیوند شرکت در منوی کناری: در پوستهٔ شرکت‌ها، و بیرون از آن برای هر کاربری که دست‌کم یک بخشِ شرکتی را
+   * می‌خواند (همان شرط کاشی «شرکت‌ها»ی لانچر). مدارک و پروژه‌ها تب‌های همان استودیواند و پیوند جدا ندارند.
+   */
+  get showCompaniesLink(): boolean {
+    if (this.isCompaniesShell) return true;
+    return !this.store.isWarehouseContext() && !this.personaService.hasOperationsAccess()
+      && this.activeCompanyService.manageableCompanies().length > 0;
   }
 
   openCompaniesList(): void {
@@ -512,6 +525,7 @@ export class Layout implements OnInit, OnDestroy {
     'activity', 'bar-chart-2', 'truck', 'dollar-sign', 'credit-card', 'briefcase',
     'calendar', 'user-plus', 'file-check', 'id-card', 'calculator', 'lock', 'clipboard-check',
     'columns', 'book', 'package', 'barcode', 'globe', 'file-lines', 'server', 'user-circle', 'building',
+    'file-plus', 'layout',
   ]);
 
   /**
@@ -528,6 +542,23 @@ export class Layout implements OnInit, OnDestroy {
     if (event) event.stopPropagation();
     this.isOrgAdminMenuOpen = !this.isOrgAdminMenuOpen;
     localStorage.setItem('isOrgAdminMenuOpen', String(this.isOrgAdminMenuOpen));
+    this.cdr.detectChanges();
+  }
+
+  /** بخش‌های «سامانه‌های دیگر» (مثل نامه‌ها) مثل منوی تشکیلات باز/بسته می‌شوند؛ پیش‌فرض باز */
+  private closedModuleNavSections = new Set<string>(
+    (localStorage.getItem('closedModuleNavSections') || '').split(',').filter(Boolean)
+  );
+
+  isModuleNavSectionOpen(code: string): boolean {
+    return !this.closedModuleNavSections.has(code);
+  }
+
+  toggleModuleNavSection(code: string, event?: Event) {
+    if (event) event.stopPropagation();
+    if (this.closedModuleNavSections.has(code)) this.closedModuleNavSections.delete(code);
+    else this.closedModuleNavSections.add(code);
+    localStorage.setItem('closedModuleNavSections', [...this.closedModuleNavSections].join(','));
     this.cdr.detectChanges();
   }
 
@@ -615,6 +646,12 @@ export class Layout implements OnInit, OnDestroy {
 
   /** شمارندهٔ دکمهٔ «کارهای من» سربرگ دسکتاپ */
   readonly workflowTasks = inject(WorkflowTasksService, { optional: true });
+  private readonly tasksAccess: TasksAccessService | null = (() => {
+    try { return inject(TasksAccessService, { optional: true }); } catch { return null; }
+  })();
+  private readonly tasksService: TasksService | null = (() => {
+    try { return inject(TasksService, { optional: true }); } catch { return null; }
+  })();
 
   /** دکمهٔ «کار من / کارهای من»: بستن منوی موبایل و رفتن به صفحهٔ کارهای منتظر اقدام کاربر */
   openMyTasks(): void {
@@ -629,14 +666,6 @@ export class Layout implements OnInit, OnDestroy {
 
   /** صفحهٔ «کار من» (/app/my-tasks) باز است */
   readonly isMyTasksActive = computed(() => isMyTasksUrl(this.currentUrl()));
-
-  /** تب «مدارک» استودیوی شرکت باز است (/app/companies/:id?tab=documents) */
-  readonly isCompanyDocumentsActive = computed(() => {
-    const tree = this.router.parseUrl(this.currentUrl() || '/');
-    const segments = tree.root.children['primary']?.segments.map(s => s.path) ?? [];
-    return segments[0] === 'app' && segments[1] === 'companies' && segments.length > 2
-      && tree.queryParams['tab'] === COMPANY_DOCUMENTS_TAB;
-  });
 
   constructor(
     public auth: AuthService,
@@ -655,8 +684,8 @@ export class Layout implements OnInit, OnDestroy {
     const parseTabFromUrl = (url: string): string => {
       const clean = (url || '').split('?')[0];
       const segments = clean.split('/').filter(Boolean);
-      // پوستهٔ «کارهای من» (/app/my-tasks): هیچ گزینهٔ منو فعال نیست
-      if (segments[0] === 'app' && (segments[1] === 'my-tasks' || segments[1] === 'outbox' || segments[1] === 'my-devices')) {
+      // پوستهٔ «کارهای من» (/app/tasks و زیرمسیرها، و نشانی قدیمی /app/my-tasks): هیچ گزینهٔ منو فعال نیست
+      if (segments[0] === 'app' && (segments[1] === 'my-tasks' || segments[1] === 'tasks' || segments[1] === 'outbox' || segments[1] === 'my-devices')) {
         return 'my-tasks';
       }
       if (segments[0] === 'app' && segments[2]) {
@@ -671,16 +700,19 @@ export class Layout implements OnInit, OnDestroy {
     const initialTab = parseTabFromUrl(this.router.url);
     this.currentUrl.set(this.router.url || '');
     this.store.setCurrentTab(initialTab);
-    if (this.isCompaniesShell || initialTab === 'my-tasks') this.updateTitle(initialTab);
+    if (this.isCompaniesShell || initialTab === 'my-tasks' || initialTab === 'tasks' || !!this.activeRouteTitle() || !!this.navLabelForTab(initialTab, this.currentUrl())) {
+      this.updateTitle(initialTab, this.currentUrl());
+    }
     this.openRoleMenusForTab(initialTab);
 
     this.router.events.pipe(
       filter((e): e is NavigationEnd => e instanceof NavigationEnd)
     ).subscribe((e) => {
-      const tab = parseTabFromUrl(e.urlAfterRedirects || e.url);
-      this.currentUrl.set(e.urlAfterRedirects || e.url);
+      const nextUrl = e.urlAfterRedirects || e.url;
+      const tab = parseTabFromUrl(nextUrl);
+      this.currentUrl.set(nextUrl);
       this.store.setCurrentTab(tab);
-      this.updateTitle(tab);
+      this.updateTitle(tab, nextUrl);
       this.openRoleMenusForTab(tab);
     });
   }
@@ -697,6 +729,9 @@ export class Layout implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    if (this.tasksAccess?.allowed()) {
+      this.tasksService?.start();
+    }
     // بارگذاری شرکت‌های مجاز کاربر و انتخاب خودکار / نمایش مودال انتخاب
     this.activeCompanyService.loadAvailableCompanies().subscribe();
 
@@ -1137,29 +1172,40 @@ export class Layout implements OnInit, OnDestroy {
     return cfg.items.filter(item => {
       if (!this.sectionToggles.isEnabled(item.sectionKey)) return false;
       if (isAdmin) return true;
-      return (hasRoleMarker || userPerms.includes(item.permission) || this.categoryUnlocks(item)) && hasRoutePermission(item.id, userPerms);
+      const hasItemPerm = item.anyPermissions?.length ? item.anyPermissions.some(p => userPerms.includes(p)) : userPerms.includes(item.permission);
+      return (hasRoleMarker || hasItemPerm || this.categoryUnlocks(item)) && hasRoutePermission(item.id, userPerms);
     });
   }
 
   /**
-   * آیتم‌های شخصی اپ فعال (layoutNav.personalItems): همان شرط بافت منوهای نقش ولی مستقل از پرسونا؛
-   * با visibleWhen (مثلاً «تن‌خواه من» فقط برای دارندهٔ حساب) یا مجوز خود آیتم دیده می‌شوند.
+   * آیتم‌های شخصی سراسری پلتفرم و اپ فعال در هر پوستهٔ غیرانبارداری:
+   * نخست `PLATFORM_PERSONAL_NAV_ITEMS` (با `visibleWhen`) و سپس آیتم‌های شخصی ماژول فعال.
    */
   readonly personalNavItems = computed<ModuleNavItem[]>(() => {
-    const active = this.activeAppModule;
-    if (!active || active.extensions?.layoutNav?.showWarehouseSwitcher || this.store.isWarehouseContext()) {
+    if (this.store.isWarehouseContext() || this.activeAppModule?.extensions?.layoutNav?.showWarehouseSwitcher) {
       return [];
     }
     const userPerms = this.auth.userPermissions();
     const isAdmin = userPerms.includes('admin_all');
-    return this.moduleRegistry.getExtensions('layoutNav')
-      .filter(e => e.moduleCode === active.code)
-      .flatMap(e => e.extension.personalItems || [])
-      .filter(item => {
-        if (!this.sectionToggles.isEnabled(item.sectionKey)) return false;
-        return item.visibleWhen ? item.visibleWhen(this.injector) : (isAdmin || userPerms.includes(item.permission));
-      });
+    const isVisible = (item: ModuleNavItem): boolean => {
+      if (!this.sectionToggles.isEnabled(item.sectionKey)) return false;
+      return item.visibleWhen ? item.visibleWhen(this.injector) : (isAdmin || userPerms.includes(item.permission));
+    };
+    const platformItems = PLATFORM_PERSONAL_NAV_ITEMS.filter(isVisible);
+    const active = this.activeAppModule;
+    const moduleItems = active
+      ? this.moduleRegistry.getExtensions('layoutNav')
+          .filter(e => e.moduleCode === active.code)
+          .flatMap(e => e.extension.personalItems || [])
+          .filter(isVisible)
+      : [];
+    return [...platformItems, ...moduleItems];
   });
+
+  /** شمارندهٔ نشان کنار آیتم منوی شخصی (وقتی صفر یا کمتر باشد نمایش داده نمی‌شود) */
+  personalItemBadge(item: ModuleNavItem): number {
+    return item.badgeCount ? item.badgeCount(this.injector) : 0;
+  }
 
   readonly orgAdminNavItems = computed(() => this.roleNavItems('org_admin'));
   readonly employeeNavItems = computed(() => this.roleNavItems('operator'));
@@ -1177,7 +1223,7 @@ export class Layout implements OnInit, OnDestroy {
     }
     const userPerms = this.auth.userPermissions();
     const isAdmin = userPerms.includes('admin_all');
-    const sections: Array<{ module: { code: string; titleFa: string }; items: ModuleNavItem[] }> = [];
+    const sections: Array<{ module: { code: string; titleFa: string; icon?: string }; items: ModuleNavItem[] }> = [];
 
     const exts = this.moduleRegistry.getExtensions('layoutNav');
     for (const ext of exts) {
@@ -1194,14 +1240,18 @@ export class Layout implements OnInit, OnDestroy {
       const visibleItems = candidateItems.filter(item => {
         if (!this.sectionToggles.isEnabled(item.sectionKey)) return false;
         if (isAdmin) return true;
-        return userPerms.includes(item.permission) || this.categoryUnlocks(item);
+        const hasItemPerm = item.anyPermissions?.length
+          ? item.anyPermissions.some(p => userPerms.includes(p))
+          : userPerms.includes(item.permission);
+        return hasItemPerm || this.categoryUnlocks(item);
       });
 
       if (visibleItems.length > 0) {
         sections.push({
           module: {
             code: modCode,
-            titleFa: spec?.titleFa || modCode
+            titleFa: spec?.titleFa || modCode,
+            icon: spec?.icon
           },
           items: visibleItems
         });
@@ -1228,9 +1278,17 @@ export class Layout implements OnInit, OnDestroy {
 
   isModuleNavItemActive(moduleCode: string, item: ModuleNavItem): boolean {
     this.store.currentTab(); // وابستگی واکنشی: با هر تغییر تب دوباره سنجیده شود
-    const url = this.router.url.split('?')[0];
+    const url = (this.router.url || '').split('?')[0].split('#')[0];
     const route = this.moduleNavItemRoute(moduleCode, item);
-    return url === route || url.startsWith(route + '/');
+    if (url !== route && !url.startsWith(route + '/')) return false;
+    const sec = this.otherModuleNavSections().find(s => s.module.code === moduleCode);
+    if (!sec) return true;
+    // اگر آیتم دقیق‌تر (مسیر بلندتر) در همین ماژول با نشانی جاری هم‌خوان است، آیتم ریشه هم‌زمان روشن نمی‌شود
+    return !sec.items.some(other => {
+      if (other.id === item.id) return false;
+      const otherRoute = this.moduleNavItemRoute(moduleCode, other);
+      return otherRoute.length > route.length && (url === otherRoute || url.startsWith(otherRoute + '/'));
+    });
   }
 
   readonly navItems = computed(() => [
@@ -1250,15 +1308,6 @@ export class Layout implements OnInit, OnDestroy {
   get userAvatar() { return this.auth.userAvatar(); }
   get userName() { return this.auth.userName(); }
   get userRole() { return this.auth.userRoleTitles()[0] || ''; }
-  get isCompanyDocumentsArchiveSupported(): boolean {
-    return this.moduleRegistry.getExtensions('layoutNav').some(e => e.extension.hasCompanyDocumentsArchive === true);
-  }
-  get hasCompanyDocumentsAccess(): boolean {
-    if (!this.isCompanyDocumentsArchiveSupported) return false;
-    const isSuper = !!this.auth.user()?.is_superuser || this.personaService.isSuperuser();
-    if (isSuper) return true;
-    return this.activeCompanyService.hasCompanyDocumentsAccess();
-  }
 
   openSidebar() { this.store.openSidebar(); }
   closeSidebar() { this.store.closeSidebar(); }
@@ -1270,15 +1319,11 @@ export class Layout implements OnInit, OnDestroy {
    * و باقی را در پنل «بیشتر»؛ `url` برای باز کردن از صفحه‌های بیرون از پوسته.
    */
   readonly mobileBottomNavItems = computed<MobileBottomNavItem[]>(() => {
+    const companiesItem: MobileBottomNavItem = {
+      id: MOBILE_NAV_COMPANIES, label: 'شرکت‌ها', title: 'فهرست شرکت‌های من', icon: 'building', active: this.isCompaniesShell, url: '/app/companies'
+    };
     if (this.isCompaniesShell) {
-      const items: MobileBottomNavItem[] = [
-        { id: MOBILE_NAV_COMPANIES, label: 'شرکت‌ها', title: 'فهرست شرکت‌های من', icon: 'building', active: !this.isCompanyDocumentsActive(), url: '/app/companies' }
-      ];
-      if (this.isCompanyDocumentsArchiveSupported && this.hasCompanyDocumentsAccess) {
-        items.push({ id: MOBILE_NAV_COMPANY_DOCS, label: 'مدارک شرکت', title: 'بایگانی اسناد و مدارک رسمی شرکت‌ها', icon: 'file-text', active: this.isCompanyDocumentsActive(),
-          url: this.router.serializeUrl(companyDocumentsUrlTree(this.router, this.activeCompanyService.companyDocumentsTargetId())) });
-      }
-      return items;
+      return [companiesItem];
     }
     const tabItems = [
       ...this.personalNavItems(),
@@ -1304,14 +1349,15 @@ export class Layout implements OnInit, OnDestroy {
         });
       }
     }
+    if (this.showCompaniesLink) {
+      items.push(companiesItem);
+    }
     return items;
   });
 
   onMobileBottomNavItem(id: string): void {
     if (id === MOBILE_NAV_COMPANIES) {
       this.openCompaniesList();
-    } else if (id === MOBILE_NAV_COMPANY_DOCS) {
-      this.openCompanyDocuments();
     } else if (id.startsWith(MOBILE_NAV_MODULE_PREFIX)) {
       const [code, ...rest] = id.slice(MOBILE_NAV_MODULE_PREFIX.length).split(':');
       const item = this.otherModuleNavSections().find(s => s.module.code === code)?.items.find(i => i.id === rest.join(':'));
@@ -1333,6 +1379,11 @@ export class Layout implements OnInit, OnDestroy {
   }
 
   private resolveRouteForTab(tabId: string): string {
+    const platformItem = PLATFORM_PERSONAL_NAV_ITEMS.find(i => i.id === tabId);
+    if (platformItem?.route) {
+      return platformItem.route;
+    }
+
     const opsSpec = this.moduleRegistry.getSpec('operations');
     const opsPrefix = opsSpec?.routePrefix || '/app/operations';
 
@@ -1372,12 +1423,6 @@ export class Layout implements OnInit, OnDestroy {
 
     // ۴. پیش‌فرض در بافت انبارداری
     return `${this.switcherModule?.routePrefix || '/app'}/${tabId}`;
-  }
-
-  /** بایگانی اسناد شرکت: تب مدارک استودیو برای شرکت فعال یا نخستین شرکتی که مدارکش دیدنی است */
-  openCompanyDocuments(): void {
-    this.closeSidebar();
-    this.router.navigateByUrl(companyDocumentsUrlTree(this.router, this.activeCompanyService.companyDocumentsTargetId()));
   }
 
   /** role: نقشِ گروه منویی که آیتم از آن باز شد؛ نقش فعال همان می‌شود (آیتم مشترک چند نقش، نقش همان گروه را می‌گیرد) */
@@ -1475,7 +1520,7 @@ export class Layout implements OnInit, OnDestroy {
     if (unsentChat > 0) {
       const confirmedChat = await this.confirmDialog.open({
         title: 'پیام‌های ارسال‌نشده دارید!',
-        message: `${unsentChat.toLocaleString('fa-IR')} پیام چت هنوز فرستاده نشده است. با خروج، پیام‌های ارسال‌نشده و فایل‌هایشان از این دستگاه پاک می‌شوند.`,
+        message: `${faNumber(unsentChat)} پیام چت هنوز فرستاده نشده است. با خروج، پیام‌های ارسال‌نشده و فایل‌هایشان از این دستگاه پاک می‌شوند.`,
         confirmText: 'پاک کن و خارج شو',
         cancelText: 'انصراف (پیشنهادی)',
         type: 'danger',
@@ -1512,7 +1557,11 @@ export class Layout implements OnInit, OnDestroy {
 
   /** ──── Private ──── */
   /** عنوان صفحه‌ای که در فهرست زیر نیست: برچسب همان گزینه در منوی ماژول‌های نصب‌شده */
-  private navLabelForTab(tab: string): string {
+  private navLabelForTab(tab: string, url?: string): string {
+    const platformItem = PLATFORM_PERSONAL_NAV_ITEMS.find(i => i.id === tab);
+    if (platformItem) return platformItem.label;
+    const cleanUrl = (url || '').split('?')[0];
+    let routeMatch = '';
     for (const e of this.moduleRegistry.getExtensions('layoutNav')) {
       const nav = e.extension;
       const items: ModuleNavItem[] = [
@@ -1523,18 +1572,34 @@ export class Layout implements OnInit, OnDestroy {
       ];
       const found = items.find(i => i.id === tab);
       if (found) return found.label;
+      if (!routeMatch && cleanUrl) {
+        const byRoute = items.find(i => i.route === cleanUrl);
+        if (byRoute) routeMatch = byRoute.label;
+      }
     }
-    return '';
+    return routeMatch;
   }
 
-  private updateTitle(tab: string) {
+  /** عنوان فارسی تعریف‌شده روی مسیر فعال (در data.title روت) */
+  private activeRouteTitle(): string {
+    let title = '';
+    let r: ActivatedRoute | null | undefined = this.shellRoute;
+    while (r) {
+      const t = r.snapshot?.data?.['title'];
+      if (typeof t === 'string' && t.trim()) title = t.trim();
+      r = r.firstChild;
+    }
+    return title;
+  }
+
+  private updateTitle(tab: string, url = this.currentUrl()) {
     const titles: any = {
       'my-tasks': 'کارهای من',
       dashboard: 'داشبورد مانیتورینگ',
       projects: 'انبارها',
       dispatch: 'تخصیص کالا',
       users: 'کاربران و نقش‌ها',
-      tasks: 'وظایف و اسناد',
+      tasks: 'کارها',
       labels: 'لیبل‌زن هوشمند',
       docs: 'انبار',
       'id-cards': 'صدور کارت پرسنلی و گیت‌پاس',
@@ -1560,6 +1625,7 @@ export class Layout implements OnInit, OnDestroy {
       'employee-petty-cash': 'مدیریت و ثبت اسناد تن‌خواه (پنل کارمند)',
       'employee-new-vehicle': 'تعریف خودرو و ناوگان جدید (پنل کارمند)',
       'employee-new-personnel': 'تعریف پرسنل و همکار جدید (پنل کارمند)',
+      personnel: 'پرسنل: ثبت، تایید، کارکرد، حقوق و احکام',
       'supervisor-personnel': 'پرسنل، کارکرد و درخواست‌های تغییر (پنل سرپرست کارگاه)',
       'supervisor-attendance': 'تایید کارکرد پرسنل (پنل سرپرست کارگاه)',
       'supervisor-fleet': 'تایید کارکرد ماشین‌آلات (پنل سرپرست کارگاه)',
@@ -1591,7 +1657,10 @@ export class Layout implements OnInit, OnDestroy {
       companies: 'مدیریت شرکت‌ها و هلدینگ',
       health: 'مرکز جامع پایش سلامت و تاب‌آوری سامانه'
     };
-    this.currentTitle = this.isCompaniesShell ? 'شرکت‌های من' : (titles[tab] || this.navLabelForTab(tab) || tab);
+    const routeTitle = this.activeRouteTitle();
+    this.currentTitle = this.isCompaniesShell
+      ? 'شرکت‌های من'
+      : (routeTitle || titles[tab] || this.navLabelForTab(tab, url) || tab);
     this.baseTitle = `${this.appTitle} — ${this.currentTitle}`;
     document.title = this.isOffline ? `📴 آفلاین — ${this.baseTitle}` : this.baseTitle;
   }

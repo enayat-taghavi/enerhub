@@ -1,0 +1,575 @@
+<div class="max-w-6xl mx-auto p-3 sm:p-5 flex flex-col gap-5" dir="rtl" data-testid="integration-detail-page">
+  <app-command-center rowFrom="all">
+    <div cc-tabs class="flex items-center gap-2 md:gap-3 min-w-0">
+      <button
+        type="button"
+        appAction="back"
+        label="بازگشت"
+        size="sm"
+        (click)="goBack()"
+        data-testid="integration-detail-back"
+      ></button>
+      <h1 class="text-sm md:text-base font-black text-fg truncate" data-testid="integration-detail-title">
+        {{ settings()?.label_fa || code() }}
+      </h1>
+      @if (settings(); as s) {
+        <span
+          class="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0"
+          [ngClass]="s.enabled
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : 'bg-slate-100 text-slate-600 border-slate-200'"
+        >
+          {{ s.enabled ? 'روشن' : 'خاموش' }}
+        </span>
+        @if (s.fake_mode) {
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+            آزمایشی
+          </span>
+        }
+      }
+    </div>
+
+    <div cc-actions class="flex items-center gap-2 justify-end">
+      <button
+        type="button"
+        appAction="refresh"
+        live
+        [busy]="isLoading()"
+        (click)="loadAll()"
+        data-testid="integration-detail-refresh"
+      ></button>
+    </div>
+  </app-command-center>
+
+  @if (isLoading() && !settings()) {
+    <div class="rounded-2xl border border-line bg-surface p-5">
+      <app-loading-skeleton type="form" [rows]="5" />
+    </div>
+  } @else if (loadError() && !settings()) {
+    <div class="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center space-y-3" role="alert" data-testid="integration-detail-error">
+      <svg appIcon="alert-triangle" class="w-7 h-7 text-rose-600 mx-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+      <p class="text-xs sm:text-sm font-bold text-rose-900">{{ loadError() }}</p>
+      <button type="button" appAction="refresh" display="label" label="تلاش دوباره" (click)="loadSettings()"></button>
+    </div>
+  } @else if (settings(); as s) {
+    <!-- تنظیمات مشترک سامانه -->
+    <section class="rounded-2xl border border-line bg-surface p-4 sm:p-5 space-y-5 shadow-sm" data-testid="integration-settings-section">
+      @if (s.description_fa) {
+        <p class="text-xs text-fg-muted">{{ s.description_fa }}</p>
+      }
+
+      <!-- کلید روشن/خاموش و حالت آزمایشی -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="rounded-xl border border-line bg-surface-muted p-3.5 flex items-center justify-between gap-3">
+          <span class="text-xs sm:text-sm font-bold text-fg">روشن</span>
+          <app-toggle-switch
+            [checked]="formEnabled()"
+            (checkedChange)="formEnabled.set($event); saveSuccess.set(null); saveError.set(null)"
+            label="روشن"
+            data-testid="toggle-enabled"
+          ></app-toggle-switch>
+        </div>
+
+        <div class="rounded-xl border border-line bg-surface-muted p-3.5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-xs sm:text-sm font-bold text-fg">حالت آزمایشی</div>
+            <p class="text-[11px] text-fg-muted mt-0.5">پاسخ ساختگی؛ هیچ تماسی با سامانه گرفته نمی‌شود</p>
+          </div>
+          <app-toggle-switch
+            [checked]="formFakeMode()"
+            (checkedChange)="formFakeMode.set($event); saveSuccess.set(null); saveError.set(null)"
+            label="حالت آزمایشی"
+            data-testid="toggle-fake-mode"
+          ></app-toggle-switch>
+        </div>
+      </div>
+
+      <!-- انتخاب آدرس و آدرس‌های قابل ویرایش -->
+      <div class="space-y-3 pt-2 border-t border-line-subtle" data-testid="integration-bases-section">
+        <div class="space-y-1">
+          <h2 class="text-xs sm:text-sm font-black text-fg">آدرس اتصال</h2>
+          <p class="text-[11px] text-fg-muted">اگر سرور بیرون از ایران است یا فیلترشکن دارد، خارج را بزنید.</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          @for (key of baseKeys(); track key) {
+            <div class="rounded-xl border p-3.5 space-y-2.5" [ngClass]="formBase() === key ? 'bg-indigo-50/40 border-indigo-200' : 'bg-surface border-line'">
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="integration-base"
+                  [value]="key"
+                  [checked]="formBase() === key"
+                  (change)="formBase.set(key); saveSuccess.set(null); saveError.set(null)"
+                  class="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500 cursor-pointer"
+                  [attr.data-base-radio]="key"
+                />
+                <span class="text-xs sm:text-sm font-bold text-fg">{{ s.base_labels[key] || key }}</span>
+              </label>
+
+              <div class="flex items-center gap-2">
+                <input
+                  type="url"
+                  dir="ltr"
+                  [value]="formBases()[key] || ''"
+                  (input)="onBaseUrlInput(key, $any($event.target).value)"
+                  [attr.aria-label]="(s.base_labels[key] || key) + ' آدرس'"
+                  [attr.data-base-input]="key"
+                  class="flex-1 min-w-0 min-h-[40px] rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-mono text-fg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+                <button
+                  type="button"
+                  (click)="resetBase(key)"
+                  [disabled]="resettingBase() === key || isSaving()"
+                  [attr.data-reset-base]="key"
+                  class="min-h-[40px] px-3 py-1.5 rounded-xl border border-line bg-surface-muted hover:bg-slate-100 text-fg text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  آدرس پیش‌فرض
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- سقف‌های روزانه -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-line-subtle">
+        <div class="space-y-1">
+          <label for="daily-cap-input" class="block text-xs font-bold text-fg">سقف روزانهٔ برنامه</label>
+          <input
+            id="daily-cap-input"
+            type="number"
+            inputmode="numeric"
+            min="0"
+            max="100000"
+            step="1"
+            [value]="formDailyCap()"
+            (input)="formDailyCap.set($any($event.target).value); capErrors.set({}); saveSuccess.set(null); saveError.set(null)"
+            data-testid="input-daily-cap"
+            class="w-full min-h-[40px] rounded-xl border border-line bg-surface px-3 py-2 text-xs font-mono text-fg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          />
+          @if (capErrors().daily_cap) {
+            <p class="text-[11px] font-bold text-rose-700" role="alert">{{ capErrors().daily_cap }}</p>
+          }
+        </div>
+
+        <div class="space-y-1">
+          <label for="user-daily-cap-input" class="block text-xs font-bold text-fg">سقف روزانهٔ هر کاربر</label>
+          <input
+            id="user-daily-cap-input"
+            type="number"
+            inputmode="numeric"
+            min="0"
+            max="100000"
+            step="1"
+            [value]="formUserDailyCap()"
+            (input)="formUserDailyCap.set($any($event.target).value); capErrors.set({}); saveSuccess.set(null); saveError.set(null)"
+            data-testid="input-user-daily-cap"
+            class="w-full min-h-[40px] rounded-xl border border-line bg-surface px-3 py-2 text-xs font-mono text-fg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          />
+          @if (capErrors().user_daily_cap) {
+            <p class="text-[11px] font-bold text-rose-700" role="alert">{{ capErrors().user_daily_cap }}</p>
+          }
+        </div>
+      </div>
+
+      <!-- کلیدهای فقط‌نوشتنی -->
+      @if (s.secret_fields.length > 0) {
+        <div class="space-y-3 pt-2 border-t border-line-subtle" data-testid="integration-secrets-section">
+          <h2 class="text-xs sm:text-sm font-black text-fg">کلیدهای دسترسی</h2>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            @for (field of s.secret_fields; track field.name) {
+              <div class="rounded-xl border border-line bg-surface-muted p-3.5 space-y-2" [attr.data-secret-row]="field.name">
+                <div class="flex items-center justify-between gap-2">
+                  <label [for]="'secret-' + field.name" class="text-xs font-bold text-fg">
+                    {{ field.label_fa }}
+                  </label>
+                  <div class="flex items-center gap-2">
+                    @if (s.secrets[field.name]) {
+                      <span
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        [attr.data-secret-state]="field.name"
+                      >
+                        <svg appIcon="check" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"></svg>
+                        ذخیره شده
+                      </span>
+                      <button
+                        type="button"
+                        appAction="delete"
+                        size="sm"
+                        label="پاک کردن"
+                        [busy]="clearingSecret() === field.name"
+                        [disabled]="clearingSecret() === field.name || isSaving()"
+                        (click)="clearSecret(field)"
+                        [attr.data-clear-secret]="field.name"
+                      ></button>
+                    } @else {
+                      <span
+                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
+                        [attr.data-secret-state]="field.name"
+                      >
+                        ثبت نشده
+                      </span>
+                    }
+                  </div>
+                </div>
+
+                <input
+                  #secretInput
+                  [id]="'secret-' + field.name"
+                  type="password"
+                  dir="ltr"
+                  autocomplete="new-password"
+                  placeholder="مقدار جدید (خالی = حفظ کلید فعلی)"
+                  (input)="onSecretInput(field.name, $event)"
+                  [attr.data-secret-input]="field.name"
+                  class="w-full min-h-[40px] rounded-xl border border-line bg-surface px-3 py-2 text-xs font-mono text-fg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- پیام‌های ذخیره و دکمه‌های ذخیره / آزمایش اتصال -->
+      <div class="pt-3 border-t border-line-subtle space-y-3">
+        @if (saveSuccess()) {
+          <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 flex items-center gap-2" role="status" data-testid="save-success">
+            <svg appIcon="check-circle" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            <span>{{ saveSuccess() }}</span>
+          </div>
+        }
+        @if (saveError()) {
+          <div class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 flex items-center gap-2" role="alert" data-testid="save-error">
+            <svg appIcon="alert-circle" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            <span>{{ saveError() }}</span>
+          </div>
+        }
+
+        @if (!online()) {
+          <p
+            role="status"
+            data-testid="integration-offline-note"
+            class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 flex items-center gap-2"
+          >
+            <svg appIcon="wifi-off" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            <span>بدون اینترنت؛ ذخیره و آزمایش اتصال فقط با اینترنت انجام می‌شود</span>
+          </p>
+        }
+
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              appAction="save"
+              display="label"
+              label="ذخیره"
+              [busy]="isSaving()"
+              [disabled]="isSaving() || !hasPendingChanges() || !online()"
+              [hint]="!online() ? 'بدون اینترنت' : undefined"
+              [attr.title]="!online() ? 'بدون اینترنت' : null"
+              (click)="save()"
+              data-testid="btn-save-settings"
+            ></button>
+
+            <button
+              type="button"
+              (click)="testConnection()"
+              [disabled]="isTesting() || isSaving() || !online()"
+              [attr.title]="!online() ? 'بدون اینترنت' : null"
+              data-testid="btn-test-connection"
+              class="min-h-[40px] px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <svg appIcon="zap" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+              <span>آزمایش اتصال</span>
+            </button>
+            <span class="text-[11px] text-fg-muted" title="با مقدارهای همین فرم، بدون ذخیره">رایگان، بدون ذخیره</span>
+          </div>
+
+          @if (s.updated_at) {
+            <div class="text-[11px] text-fg-muted" data-testid="last-updated-line">
+              آخرین تغییر: {{ s.updated_by_name || '—' }} — {{ s.updated_at | persianDate:'short-time' }}
+            </div>
+          }
+        </div>
+
+        @if (testFeedback(); as tf) {
+          <div
+            class="rounded-xl border px-3 py-2.5 text-xs font-bold flex flex-wrap items-center justify-between gap-2"
+            [ngClass]="tf.ok
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-rose-200 bg-rose-50 text-rose-800'"
+            role="status"
+            data-testid="test-connection-result"
+          >
+            <span>{{ tf.message }}</span>
+            @if (tf.last_test_at) {
+              <span class="text-[11px] font-normal tabular-nums">{{ tf.last_test_at | persianDate:'short-time' }}</span>
+            }
+          </div>
+        }
+      </div>
+    </section>
+
+    <!-- پنل اختصاصی سامانه (در حال حاضر فقط جیبیت) -->
+    @if (code() === 'jibit') {
+      <app-jibit-panel [providerCode]="code()" />
+    }
+
+    <!-- سابقهٔ تماس‌ها -->
+    <section class="space-y-3" data-testid="calls-history-section">
+      <h2 class="text-sm sm:text-base font-black text-fg">سابقهٔ تماس‌ها</h2>
+
+      <app-data-table
+        data-testid="calls-data-table"
+        [data]="calls()"
+        [totalCount]="callsTotal()"
+        [pageSize]="callsPageSize"
+        [currentPage]="callsPage()"
+        [showPagination]="true"
+        [showGlobalSearch]="false"
+        [showRowNumber]="true"
+        [showColumnToggle]="true"
+        [showFilters]="true"
+        [showClearFilters]="true"
+        [showFilterChips]="true"
+        [alwaysShowHeader]="true"
+        storageKey="operations-integration-calls"
+        [sort]="callsSort()"
+        [filters]="callsFilters()"
+        [isLoading]="callsLoading()"
+        [errorMessage]="callsError()"
+        [isOffline]="!online()"
+        itemLabel="تماس"
+        emptyMessage="تماسی ثبت نشده است"
+        (sortChanged)="onCallsSort($event)"
+        (filterChanged)="onCallsFilters($event)"
+        (filtersCleared)="onCallsFiltersCleared()"
+        (pageChanged)="onCallsPage($event)"
+        (retry)="loadCalls()"
+      >
+        <div table-actions class="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="شرکت"
+            [ngModel]="callsFilters()['company'] || ''"
+            (ngModelChange)="setSingleFilter('company', $event)"
+            data-testid="filter-company-select"
+            class="min-h-[40px] rounded-lg border border-line bg-surface px-2 py-1 text-xs text-fg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="">همه شرکت‌ها</option>
+            @for (opt of companyOptions(); track opt.value) {
+              <option [value]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+
+          <select
+            aria-label="نتیجه"
+            [ngModel]="callsFilters()['outcome'] || ''"
+            (ngModelChange)="setSingleFilter('outcome', $event)"
+            data-testid="filter-outcome-select"
+            class="min-h-[40px] rounded-lg border border-line bg-surface px-2 py-1 text-xs text-fg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="">همه نتیجه‌ها</option>
+            @for (opt of outcomeOptions; track opt.value) {
+              <option [value]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+
+          <select
+            aria-label="نوع"
+            [ngModel]="callsFilters()['kind'] || ''"
+            (ngModelChange)="setSingleFilter('kind', $event)"
+            data-testid="filter-kind-select"
+            class="min-h-[40px] rounded-lg border border-line bg-surface px-2 py-1 text-xs text-fg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="">همه نوع‌ها</option>
+            @for (opt of kindOptions; track opt.value) {
+              <option [value]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+
+          <select
+            aria-label="مبدا"
+            [ngModel]="callsFilters()['origin'] || ''"
+            (ngModelChange)="setSingleFilter('origin', $event)"
+            data-testid="filter-origin-select"
+            class="min-h-[40px] rounded-lg border border-line bg-surface px-2 py-1 text-xs text-fg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="">همه مبداها</option>
+            @for (opt of originOptions; track opt.value) {
+              <option [value]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+
+          <app-date-input
+            class="w-36"
+            valueType="gregorian"
+            [compact]="true"
+            [clearable]="true"
+            ariaLabel="از تاریخ"
+            placeholder="از تاریخ"
+            [ngModel]="filterDateFrom()"
+            (ngModelChange)="setSingleFilter('date_from', $event || '')"
+            data-testid="filter-date-from"
+          />
+
+          <app-date-input
+            class="w-36"
+            valueType="gregorian"
+            [compact]="true"
+            [clearable]="true"
+            ariaLabel="تا تاریخ"
+            placeholder="تا تاریخ"
+            [ngModel]="filterDateTo()"
+            (ngModelChange)="setSingleFilter('date_to', $event || '')"
+            data-testid="filter-date-to"
+          />
+
+          <input
+            type="text"
+            dir="ltr"
+            aria-label="جستجوی شناسهٔ پیگیری"
+            placeholder="شناسهٔ پیگیری..."
+            [value]="callsFilters()['track_id'] || ''"
+            (input)="onTrackIdInput($any($event.target).value)"
+            data-testid="filter-track-id-input"
+            class="w-40 min-h-[40px] rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-mono text-fg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+
+        <ng-template appTableCol="created_at" label="تاریخ" filterType="date_range" filterMinKey="date_from" filterMaxKey="date_to" [sortable]="true" firstSortDirection="desc" let-row>
+          <span class="font-mono text-[11px] text-fg-muted whitespace-nowrap">{{ row.created_at | persianDate:'short-time' }}</span>
+        </ng-template>
+
+        <ng-template appTableCol="company" label="شرکت" filterType="checkbox" [filterOptions]="companyOptions()" [sortable]="false" let-row>
+          <span class="font-bold text-fg">{{ row.company_name || '—' }}</span>
+        </ng-template>
+
+        <ng-template appTableCol="user_name" label="کاربر" [sortable]="false" [filterable]="false" let-row>
+          <span class="text-fg-muted">{{ row.user_name || '—' }}</span>
+        </ng-template>
+
+        <ng-template appTableCol="kind" label="نوع" filterType="checkbox" [filterOptions]="kindOptions" [sortable]="false" let-row>
+          <span class="font-bold text-fg">{{ getKindLabel(row.kind) }}</span>
+        </ng-template>
+
+        <ng-template appTableCol="value" label="مقدار" [sortable]="false" [filterable]="false" let-row>
+          <bdi dir="ltr" class="font-mono text-[11px] text-fg">{{ row.value || '—' }}</bdi>
+        </ng-template>
+
+        <ng-template appTableCol="outcome" label="نتیجه" filterType="checkbox" [filterOptions]="outcomeOptions" [sortable]="false" let-row>
+          <span
+            class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap"
+            [ngClass]="getOutcomeBadgeClass(row.outcome)"
+          >
+            {{ getOutcomeLabel(row.outcome) }}
+          </span>
+        </ng-template>
+
+        <ng-template appTableCol="charged" label="پولی" [sortable]="false" [filterable]="false" let-row>
+          <span class="text-[11px] font-bold" [ngClass]="row.charged ? 'text-indigo-700' : 'text-fg-muted'">
+            {{ row.charged ? 'پولی' : 'رایگان' }}
+          </span>
+        </ng-template>
+
+        <ng-template appTableCol="price_rials" label="هزینه (ریال)" align="end" [sortable]="true" [filterable]="false" firstSortDirection="desc" let-row>
+          <span class="tabular-nums font-bold text-fg">
+            @if (row.price_rials !== null && row.price_rials !== undefined) {
+              {{ row.price_rials | faNumber }} ریال
+            } @else {
+              —
+            }
+          </span>
+        </ng-template>
+
+        <ng-template appTableCol="duration_ms" label="مدت (ms)" align="end" [sortable]="true" [filterable]="false" firstSortDirection="desc" let-row>
+          <bdi dir="ltr" class="font-mono text-[11px] text-fg-muted tabular-nums">
+            @if (row.duration_ms !== null && row.duration_ms !== undefined) {
+              {{ row.duration_ms | faNumber }} ms
+            } @else {
+              —
+            }
+          </bdi>
+        </ng-template>
+
+        <ng-template appTableCol="origin" label="مبدا" filterType="checkbox" [filterOptions]="originOptions" [sortable]="false" let-row>
+          <span class="text-fg-muted">{{ getOriginLabel(row.origin) }}</span>
+        </ng-template>
+
+        <ng-template appTableCol="track_id" label="شناسهٔ پیگیری" filterType="text" [sortable]="false" let-row>
+          @if (row.track_id) {
+            <div class="inline-flex items-center gap-1">
+              <bdi dir="ltr" class="font-mono text-[11px] text-fg-muted">{{ row.track_id }}</bdi>
+              <button
+                type="button"
+                (click)="copyTrackId(row.track_id); $event.stopPropagation()"
+                title="کپی شناسهٔ پیگیری"
+                aria-label="کپی شناسهٔ پیگیری"
+                class="w-7 h-7 inline-flex items-center justify-center rounded-lg border border-line bg-surface hover:bg-surface-muted text-fg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <svg [appIcon]="copiedTrackId() === row.track_id ? 'check' : 'copy'" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+              </button>
+            </div>
+          } @else {
+            <span>—</span>
+          }
+        </ng-template>
+
+        <ng-template #mobileCard let-row>
+          <div class="space-y-2 text-xs" data-testid="call-mobile-card">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-fg">{{ getKindLabel(row.kind) }}</span>
+              <span
+                class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                [ngClass]="getOutcomeBadgeClass(row.outcome)"
+              >
+                {{ getOutcomeLabel(row.outcome) }}
+              </span>
+            </div>
+
+            <div class="flex items-center justify-between gap-2">
+              <bdi dir="ltr" class="font-mono text-[11px] text-fg">{{ row.value || '—' }}</bdi>
+              <span class="text-[11px] font-bold" [ngClass]="row.charged ? 'text-indigo-700' : 'text-fg-muted'">
+                {{ row.charged ? 'پولی' : 'رایگان' }}
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-fg-muted">
+              <span>{{ row.company_name || '—' }} · {{ row.user_name || '—' }} · {{ getOriginLabel(row.origin) }}</span>
+              <span class="font-mono">{{ row.created_at | persianDate:'short-time' }}</span>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 text-[11px] pt-1 border-t border-line-subtle">
+              <span class="tabular-nums text-fg font-bold">
+                @if (row.price_rials !== null && row.price_rials !== undefined) {
+                  {{ row.price_rials | faNumber }} ریال
+                } @else {
+                  —
+                }
+                @if (row.duration_ms !== null && row.duration_ms !== undefined) {
+                  <span class="text-fg-muted font-normal"> · <bdi dir="ltr">{{ row.duration_ms | faNumber }} ms</bdi></span>
+                }
+              </span>
+
+              @if (row.track_id) {
+                <div class="inline-flex items-center gap-1">
+                  <bdi dir="ltr" class="font-mono text-[11px] text-fg-muted">{{ row.track_id }}</bdi>
+                  <button
+                    type="button"
+                    (click)="copyTrackId(row.track_id); $event.stopPropagation()"
+                    title="کپی شناسهٔ پیگیری"
+                    aria-label="کپی شناسهٔ پیگیری"
+                    class="w-10 h-10 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl border border-line bg-surface hover:bg-surface-muted text-fg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    <svg [appIcon]="copiedTrackId() === row.track_id ? 'check' : 'copy'" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+                  </button>
+                </div>
+              }
+            </div>
+          </div>
+        </ng-template>
+      </app-data-table>
+    </section>
+  }
+</div>

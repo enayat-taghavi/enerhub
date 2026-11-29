@@ -19,6 +19,7 @@ import { ToastService } from '../toast/toast.component';
 import { AuthService } from '../../../core/auth/auth.service';
 import { isServerUnreachable } from '../../../core/services/server-reachability';
 import { viewedFiles } from '../../../core/services/offline/viewed-file-cache';
+import { faNumber } from '../../../core/utils/fa-number';
 
 export interface AttachmentItem {
   id: number;
@@ -84,6 +85,10 @@ export class AttachmentsComponent implements OnChanges, OnDestroy {
     this.revokePreviews();
   }
 
+  get allowMultiple(): boolean {
+    return !this.single && this.replaceTargetId === null;
+  }
+
   get uploadLabel(): string {
     return this.single && this.items.length > 0 ? 'جایگزینی' : 'بارگذاری';
   }
@@ -91,9 +96,9 @@ export class AttachmentsComponent implements OnChanges, OnDestroy {
   formatSize(bytes: number): string {
     const n = Number(bytes) || 0;
     if (n >= 1048576) {
-      return `${(n / 1048576).toLocaleString('fa-IR', { maximumFractionDigits: 1 })} مگابایت`;
+      return `${faNumber(n / 1048576, { maximumFractionDigits: 1 })} مگابایت`;
     }
-    return `${Math.max(1, Math.round(n / 1024)).toLocaleString('fa-IR')} کیلوبایت`;
+    return `${faNumber(Math.max(1, Math.round(n / 1024)))} کیلوبایت`;
   }
 
   isImage(item: AttachmentItem): boolean {
@@ -215,31 +220,48 @@ export class AttachmentsComponent implements OnChanges, OnDestroy {
 
   pickFile(input: HTMLInputElement, replaceId: number | null = null): void {
     this.replaceTargetId = replaceId;
+    input.multiple = !this.single && replaceId === null;
     input.value = '';
     input.click();
   }
 
   async onFileChosen(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = Array.from(input.files ?? []);
     input.value = '';
-    if (!file || this.busy) return;
+    if (!files.length || this.busy) return;
     const replaceId = this.replaceTargetId ?? (this.single && this.items.length > 0 ? this.items[0].id : null);
     this.replaceTargetId = null;
-    const form = new FormData();
-    form.append('file', file);
     this.busy = true;
     this.cdr.markForCheck();
     try {
       if (replaceId != null) {
+        const form = new FormData();
+        form.append('file', files[0]);
         await firstValueFrom(this.api.upload(`attachments/${replaceId}/replace`, form));
         this.toast?.success('پیوست جایگزین شد');
       } else {
-        form.append('kind', this.kind);
-        form.append('id', String(this.entityId));
-        if (this.label) form.append('label', this.label);
-        await firstValueFrom(this.api.upload('attachments', form));
-        this.toast?.success('پیوست بارگذاری شد');
+        let uploaded = 0;
+        let firstErr: unknown = null;
+        for (const file of files) {
+          const form = new FormData();
+          form.append('file', file);
+          form.append('kind', this.kind);
+          form.append('id', String(this.entityId));
+          if (this.label) form.append('label', this.label);
+          try {
+            await firstValueFrom(this.api.upload('attachments', form));
+            uploaded++;
+          } catch (err) {
+            if (!firstErr) firstErr = err;
+          }
+        }
+        if (uploaded > 0) {
+          this.toast?.success(uploaded === 1 ? 'پیوست بارگذاری شد' : `${faNumber(uploaded)} پیوست بارگذاری شد`);
+        }
+        if (firstErr) {
+          this.toast?.error(this.messageOf(firstErr, 'بارگذاری پیوست انجام نشد'));
+        }
       }
       this.changed.emit();
       await this.load();

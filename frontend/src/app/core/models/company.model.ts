@@ -150,6 +150,8 @@ export interface CompanyBankAccount {
   internet_bank_url?: string;
   /** حساب گردش دارد (فقط‌خواندنی) */
   has_movements?: boolean;
+  /** هشدارهای ناسازگاری شبا، حساب، کارت و استعلام (فقط‌خواندنی، از سرور) */
+  mismatch_warnings?: string[];
   created_at?: string;
   updated_at?: string;
 }
@@ -333,4 +335,10 @@ export function isSafeBankUrl(url: string | null | undefined): boolean {
   } catch {
     return false;
   }
+}
+
+/** نشانی امن برای پیوند بیرونی (سایت بانک یا سایت پرداخت طرف‌حساب)؛ ناامن = null */
+export function safeExternalUrl(url: string | null | undefined): string | null {
+  const value = (url || '').trim();
+  return isSafeBankUrl(value) ? value : null;
 }

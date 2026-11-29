@@ -16,6 +16,7 @@ import { SvgIconDirective } from '../../../../../../shared/icons/svg-icon.direct
 import { PersianDatePipe } from '../../../../../../shared/pipes/persian-date.pipe';
 import { ConfirmDialogService } from '../../../../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { CompanyApiService } from '../../../../../../core/api/company-api.service';
+import { FileUploadComponent } from '../../../../../../shared/components/file-upload/file-upload.component';
 import { ActionButtonComponent } from '../../../../../../shared/components/action-button/action-button.component';
 import { openExternal } from '../../../../../../core/platform/external-link';
 import { isNativePlatform } from '../../../../../../core/platform/platform';
@@ -24,7 +25,7 @@ import { ExternalLinkDirective } from '../../../../../../shared/directives/exter
 @Component({
   selector: 'app-settings-backup-tab',
   standalone: true,
-  imports: [CommonModule, FormsModule, SvgIconDirective, PersianDatePipe, ActionButtonComponent, ExternalLinkDirective],
+  imports: [CommonModule, FormsModule, SvgIconDirective, PersianDatePipe, ActionButtonComponent, ExternalLinkDirective, FileUploadComponent],
   templateUrl: './settings-backup-tab.html'
 })
 export class SettingsBackupTabComponent implements OnInit, OnDestroy {
@@ -300,7 +301,7 @@ export class SettingsBackupTabComponent implements OnInit, OnDestroy {
           }).format(now).replace(/[/\s:]/g, '-');
           const fileName = `warehouse_backup_${pDate}.wbak`;
 
-          void saveBlob(blob, fileName, { offerShare: false });
+          void saveBlob(blob, fileName);
 
           this.toast.show('success', 'نسخه پشتیبان با موفقیت ساخته و دانلود شد.');
           this.backupPassword = '';
@@ -312,17 +313,14 @@ export class SettingsBackupTabComponent implements OnInit, OnDestroy {
       });
   }
 
-  triggerFileInput() {
-    document.getElementById('backupFileInput')?.click();
+  onFileSelected(file: File) {
+    this.restoreFile = file;
+    this.restoreFileName = file.name;
   }
 
-  onFileSelected(event: any) {
-    const file = event.target.files[0];
-    if (file) {
-      this.restoreFile = file;
-      this.restoreFileName = file.name;
-    }
-    event.target.value = null;
+  onFileRemoved() {
+    this.restoreFile = null;
+    this.restoreFileName = '';
   }
 
   async openRestoreConfirm() {

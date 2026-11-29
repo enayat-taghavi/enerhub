@@ -1,6 +1,6 @@
 import { Component, OnInit, OnDestroy, ElementRef, HostListener, inject, input, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { environment } from '../../../../environments/environment';
@@ -75,15 +75,27 @@ export function isInAppUrl(url: unknown): url is string {
               {{ unreadCount() }} جدید
             </span>
           </div>
-          <button
-            *ngIf="unreadCount() > 0"
-            type="button"
-            (click)="markAllAsRead($event)"
-            class="min-h-10 px-2 shrink-0 text-[11px] font-bold text-brand-600 dark:text-brand-400 hover:text-brand-800 dark:hover:text-brand-300 cursor-pointer transition-colors rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-            title="علامت‌گذاری همهٔ اعلان‌ها به عنوان خوانده‌شده"
-          >
-            خواندم همه
-          </button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              (click)="refresh($event)"
+              [disabled]="isLoading()"
+              class="w-10 h-10 shrink-0 flex items-center justify-center text-fg-muted hover:text-brand-600 dark:text-slate-300 dark:hover:text-brand-400 hover:bg-surface dark:hover:bg-slate-700 cursor-pointer transition-colors rounded-lg disabled:opacity-50 disabled:cursor-wait focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              title="نوسازی اعلان‌ها"
+              aria-label="نوسازی اعلان‌ها"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="refresh-cw" [class.animate-spin]="isLoading()"></svg>
+            </button>
+            <button
+              *ngIf="unreadCount() > 0"
+              type="button"
+              (click)="markAllAsRead($event)"
+              class="min-h-10 px-2 shrink-0 text-[11px] font-bold text-brand-600 dark:text-brand-400 hover:text-brand-800 dark:hover:text-brand-300 cursor-pointer transition-colors rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              title="علامت‌گذاری همهٔ اعلان‌ها به عنوان خوانده‌شده"
+            >
+              خواندم همه
+            </button>
+          </div>
         </div>
 
         <!-- Body: Notification List -->
@@ -161,17 +173,22 @@ export class NotificationCenterComponent implements OnInit, OnDestroy {
   static readonly REFRESH_DEBOUNCE_MS = 500;
 
   private sub: Subscription | null = null;
+  private resumeSub: Subscription | null = null;
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   ngOnInit(): void {
     this.loadUnreadCount();
     this.listenToWebSocket();
+    // آیفون سوکت را در پس‌زمینه می‌بندد: با برگشت به برنامه یا وصل دوبارهٔ سوکت،
+    // اعلان‌هایی که در این فاصله رسیده‌اند از سرور خوانده می‌شوند
+    this.resumeSub = this.ws.liveRefresh$().subscribe(() => this.scheduleRefresh());
   }
 
   ngOnDestroy(): void {
     if (this.sub) {
       this.sub.unsubscribe();
     }
+    this.resumeSub?.unsubscribe();
     if (this.refreshTimer) {
       clearTimeout(this.refreshTimer);
       this.refreshTimer = null;
@@ -198,6 +215,14 @@ export class NotificationCenterComponent implements OnInit, OnDestroy {
       this.hasNewPulse.set(false);
       this.loadNotifications();
     }
+  }
+
+  /** دکمهٔ «نوسازی»: شمارنده و فهرست همین حالا از سرور خوانده می‌شوند */
+  refresh(event: MouseEvent): void {
+    event.stopPropagation();
+    this.hasNewPulse.set(false);
+    this.loadUnreadCount();
+    this.loadNotifications();
   }
 
   loadUnreadCount(): void {
@@ -237,7 +262,14 @@ export class NotificationCenterComponent implements OnInit, OnDestroy {
 
     const context = new HttpContext().set(SKIP_GLOBAL_ERROR_TOAST, true);
     this.http.post(`${environment.apiUrl}/notifications/${item.id}/mark-read/`, {}, { context }).subscribe({
-      error: () => {}
+      error: (err: HttpErrorResponse) => {
+        // هشدار امنیتی ورود که این دستگاه اجازهٔ بستنش را ندارد: نشان «خوانده‌نشده» برمی‌گردد
+        if (err?.status === 403) {
+          item.is_read = false;
+          this.notifications.set([...this.notifications()]);
+          this.unreadCount.update((cnt) => cnt + 1);
+        }
+      }
     });
   }
 
@@ -252,6 +284,11 @@ export class NotificationCenterComponent implements OnInit, OnDestroy {
 
     const context = new HttpContext().set(SKIP_GLOBAL_ERROR_TOAST, true);
     this.http.post(`${environment.apiUrl}/notifications/mark-all-read/`, {}, { context }).subscribe({
+      // سرور هشدارهای امنیتی ورودِ بسته‌نشدنی را خوانده نمی‌کند؛ فهرست و شمارش از سرور تازه می‌شود
+      next: () => {
+        this.loadNotifications();
+        this.loadUnreadCount();
+      },
       error: () => {}
     });
   }

@@ -7,6 +7,11 @@ export interface CompressionOptions {
   mimeType?: string;
 }
 
+/** رسید و فاکتور: متن و عددهای ریز باید خوانا بمانند (حدود ۲۰۰ تا ۳۵۰ کیلوبایت) */
+export const DOCUMENT_PHOTO: CompressionOptions = { maxWidth: 1600, maxHeight: 1600, quality: 0.85, mimeType: 'image/webp' };
+/** عکس چت: هم‌اندازهٔ شبکه‌های اجتماعی (حدود ۱۰۰ تا ۲۵۰ کیلوبایت) */
+export const CHAT_PHOTO: CompressionOptions = { maxWidth: 1080, maxHeight: 1080, quality: 0.85, mimeType: 'image/webp' };
+
 export interface CompressedImageResult {
   file: File;
   previewUrl: string;

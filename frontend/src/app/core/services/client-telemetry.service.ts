@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, Injector, inject, signal } from '@angular/core';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { SessionTabService, TabSessionMessage } from './session-tab.service';
 import { detectClientDeviceModel, formatDeviceModelName } from '../utils/device-detector';
@@ -9,6 +9,7 @@ import { WebSocketService } from '../http/websocket.service';
 import { SKIP_OFFLINE } from '../interceptors/offline.interceptor';
 import { SKIP_GLOBAL_ERROR_TOAST } from '../error/error.interceptor';
 import { firstValueFrom } from 'rxjs';
+import { AuthService } from '../auth/auth.service';
 
 export interface FleetSessionItem {
   id: number;
@@ -64,6 +65,8 @@ export class ClientTelemetryService {
   private network = NetworkStatusService.getInstance();
   private toast = inject(ToastService);
   private ws = inject(WebSocketService);
+  private injector = inject(Injector);
+  private revocationHandled = false;
 
   private cachedDeviceModel: string | null = null;
   private heartbeatTimer: any = null;
@@ -373,9 +376,17 @@ export class ClientTelemetryService {
    * اخراج اجباری در صورت ابطال نشست توسط سرور
    */
   private handleRevocationEnforcement(): void {
+    // وب‌سوکت و ضربان هر دو ممکن است همین فرمان را برسانند
+    if (this.revocationHandled) return;
+    this.revocationHandled = true;
     this.toast.show('error', 'نشست این دستگاه بسته شد. برای ادامه دوباره وارد شوید.');
-    this.sessionTab.broadcastMessage('AUTH_LOGOUT', { reason: 'REVOKED' });
-    this.sessionTab.clearTabSession();
+    // خروج کامل (توکن‌های localStorage هم)؛ پاک کردن sessionStorage به‌تنهایی کاربر را به برنامه برمی‌گرداند
+    try {
+      this.injector.get(AuthService).endRevokedSession();
+    } catch {
+      this.sessionTab.broadcastMessage('AUTH_LOGOUT', { reason: 'REVOKED' });
+      this.sessionTab.clearTabSession();
+    }
     setTimeout(() => {
       window.location.href = '/login?revoked=1';
     }, 1500);

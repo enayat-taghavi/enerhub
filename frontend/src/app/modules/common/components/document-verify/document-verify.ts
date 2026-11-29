@@ -5,6 +5,7 @@ import { environment } from '../../../../../environments/environment';
 import { SKIP_GLOBAL_ERROR_TOAST } from '../../../../core/error/error.interceptor';
 import { isServerUnreachable } from '../../../../core/services/server-reachability';
 import { SvgIconDirective } from '../../../../shared/icons/svg-icon.directive';
+import { faNumber } from '../../../../core/utils/fa-number';
 
 interface DocumentVerifyResponse {
   valid: boolean;
@@ -104,6 +105,6 @@ export class DocumentVerify {
     if (Number.isNaN(n)) {
       return '';
     }
-    return new Intl.NumberFormat('fa-IR').format(n) + ' ریال';
+    return faNumber(n) + ' ریال';
   }
 }

@@ -1,4 +1,4 @@
-import { Component, OnChanges, OnDestroy, OnInit, SimpleChanges, ChangeDetectorRef, Input, inject } from '@angular/core';
+import { Component, OnChanges, OnDestroy, OnInit, SimpleChanges, ChangeDetectorRef, HostListener, Input, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -26,6 +26,11 @@ import { ActionButtonComponent } from '../../../../../../shared/components/actio
 import { ACTION_ICONS, PLATFORM_ENTITY_ICONS, STATUS_ICONS } from '../../../../../../shared/icons/semantic-icons';
 import { ExportDialogComponent } from '../../../../../../shared/components/export-dialog/export-dialog.component';
 import { ExportColumnDef, ExportRequestPayload } from '../../../../../../shared/components/export-dialog/export-dialog.types';
+import { faNumber } from '../../../../../../core/utils/fa-number';
+import { FaNumberPipe } from '../../../../../../shared/pipes/fa-number.pipe';
+import { FormDraft } from '../../../../../../core/utils/form-draft';
+import { getStoredCurrentUserId } from '../../../../../../core/services/sync-pull.service';
+import { DraftRestoredBarComponent } from '../../../../../../shared/components/draft-restored-bar/draft-restored-bar.component';
 
 type SubTab = 'projects' | 'sections' | 'assignments';
 
@@ -103,10 +108,22 @@ const LEVEL_BADGE_CLASSES: Record<OrgAssignmentLevel, string> = {
  * نقش‌های انتساب را ماژول‌های نصب‌شده اعلام می‌کنند (companies.sectionRoles). نوشتن با سطح «نوشتن» بخش projects است
  * (ورودی canWrite)؛ سرور هم می‌سنجد.
  */
+/** پیش‌نویس فرم پروژه: شناسهٔ پروژهٔ در حال ویرایش (null = تازه) و مقدارهای فرم */
+interface ProjectFormDraft {
+  id: number | null;
+  value: { code: string; name: string; bank_short_name: string; description: string; is_active: boolean };
+}
+
+/** پیش‌نویس فرم بخش */
+interface SectionFormDraft {
+  id: number | null;
+  value: { project: number | null; code: string; name: string; is_active: boolean };
+}
+
 @Component({
   selector: 'app-company-projects-tab',
   standalone: true,
-  imports: [CommonModule, FormsModule, ExcelImportModal, ModalComponent, LoadingSkeletonComponent, SvgIconDirective, TabBarComponent, ActionButtonComponent, ExportDialogComponent],
+  imports: [FaNumberPipe, CommonModule, FormsModule, ExcelImportModal, ModalComponent, LoadingSkeletonComponent, SvgIconDirective, TabBarComponent, ActionButtonComponent, ExportDialogComponent, DraftRestoredBarComponent],
   templateUrl: './company-projects-tab.html',
   host: { class: 'block' }
 })
@@ -220,7 +237,32 @@ export class CompanyProjectsTabComponent implements OnInit, OnChanges, OnDestroy
   excelTemplateFn!: () => void;
 
   private subs: Subscription[] = [];
-  private unregisterDirty: (() => void) | null = null;
+
+  /** پیش‌نویس فرم پروژه روی دستگاه (شرکت + پروژهٔ در حال ویرایش یا تازه): با خروج از استودیو نوشته‌ها می‌مانند */
+  readonly projectDraft = new FormDraft<ProjectFormDraft | null>({
+    form: 'company-project-form',
+    recordId: () => this.companyId,
+    userId: () => getStoredCurrentUserId(),
+    snapshot: () => this.projectFormDraft(),
+    apply: (v) => this.applyProjectDraft(v),
+    reset: () => {
+      this.cancelEditProject();
+      this.projectDraft.start();
+    },
+  });
+
+  /** پیش‌نویس فرم بخش روی دستگاه */
+  readonly sectionDraft = new FormDraft<SectionFormDraft | null>({
+    form: 'company-section-form',
+    recordId: () => this.companyId,
+    userId: () => getStoredCurrentUserId(),
+    snapshot: () => this.sectionFormDraft(),
+    apply: (v) => this.applySectionDraft(v),
+    reset: () => {
+      this.cancelEditSection();
+      this.sectionDraft.start();
+    },
+  });
 
   // ─── نقش‌های انتساب (مشارکت ماژول‌ها) ───
   private _rolesKey = '';
@@ -323,20 +365,39 @@ export class CompanyProjectsTabComponent implements OnInit, OnChanges, OnDestroy
     if (sub === 'projects' || sub === 'sections' || (sub === 'assignments' && this.roles.length > 0)) this.activeSubTab = sub;
     this.ws?.connect();
     this.setupRealtimeListeners();
-    this.unregisterDirty = this.studioContext?.registerDirty('projects', () => this.isFormDirty()) || null;
     this.loadUsers();
   }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['companyId'] && this.companyId) {
+      // تایپ آخرِ شرکت قبلی (هنوز در مکث ذخیره) با کلید همان شرکت نوشته می‌شود، پیش از خالی شدن فرم
+      const prev = changes['companyId'].previousValue;
+      if (prev && prev !== this.companyId) {
+        const current = this.companyId;
+        this.companyId = prev;
+        this.projectDraft.saveNow();
+        this.sectionDraft.saveNow();
+        this.companyId = current;
+      }
       this.resetForCompany();
+      this.projectDraft.start();
+      this.sectionDraft.start();
       this.loadAllData();
     }
   }
 
   ngOnDestroy(): void {
     this.subs.forEach(s => s.unsubscribe());
-    this.unregisterDirty?.();
+    this.projectDraft.destroy();
+    this.sectionDraft.destroy();
+  }
+
+  @HostListener('input')
+  @HostListener('change')
+  @HostListener('click')
+  onDraftActivity(): void {
+    this.projectDraft.touch();
+    this.sectionDraft.touch();
   }
 
   private resetForCompany(): void {
@@ -350,13 +411,53 @@ export class CompanyProjectsTabComponent implements OnInit, OnChanges, OnDestroy
     this.invalidateAssignmentsCache();
   }
 
-  /** فرم پروژه یا بخش نیمه‌کاره (برای هشدار خروج استودیو) */
-  isFormDirty(): boolean {
+  /** فرم پروژهٔ باز و تغییرکرده؛ فرم بسته یا دست‌نخورده پیش‌نویس نمی‌سازد */
+  private projectFormDraft(): ProjectFormDraft | null {
+    if (!this.isProjectFormOpen) return null;
     const p = this.newProject;
+    const value = {
+      code: p.code || '', name: p.name || '', bank_short_name: p.bank_short_name || '',
+      description: p.description || '', is_active: p.is_active !== false
+    };
+    const e = this.editingProject;
+    const base = e
+      ? { code: e.code || '', name: e.name || '', bank_short_name: e.bank_short_name || '', description: e.description || '', is_active: e.is_active !== false }
+      : { code: '', name: '', bank_short_name: '', description: '', is_active: true };
+    if (JSON.stringify(value) === JSON.stringify(base)) return null;
+    return { id: e?.id ?? null, value };
+  }
+
+  private applyProjectDraft(v: ProjectFormDraft | null): void {
+    if (!v?.value) return;
+    this.isProjectFormOpen = true;
+    this.editingProject = v.id ? (this.projects.find(p => p.id === v.id) ?? ({ ...v.value, id: v.id } as OrgProject)) : null;
+    this.newProject = { ...(this.editingProject || {}), ...v.value };
+    this.cdr.markForCheck();
+  }
+
+  /** فرم بخش باز و تغییرکرده */
+  private sectionFormDraft(): SectionFormDraft | null {
+    if (!this.isSectionFormOpen) return null;
     const s = this.newSection;
-    const pDirty = this.isProjectFormOpen && !!(this.editingProject || p.code?.trim() || p.name?.trim() || p.description?.trim());
-    const sDirty = this.isSectionFormOpen && !!(this.editingSection || s.code?.trim() || s.name?.trim());
-    return pDirty || sDirty;
+    const value = { project: s.project ?? null, code: s.code || '', name: s.name || '', is_active: s.is_active !== false };
+    const e = this.editingSection;
+    if (e) {
+      const base = { project: e.project ?? value.project, code: e.code || '', name: e.name || '', is_active: e.is_active !== false };
+      if (JSON.stringify(value) === JSON.stringify(base)) return null;
+    } else if (!value.code.trim() && !value.name.trim()) {
+      return null;
+    }
+    return { id: e?.id ?? null, value };
+  }
+
+  private applySectionDraft(v: SectionFormDraft | null): void {
+    if (!v?.value) return;
+    this.isSectionFormOpen = true;
+    this.editingSection = v.id
+      ? (this.sections.find(s => s.id === v.id) ?? ({ id: v.id, project: v.value.project, code: v.value.code, name: v.value.name, is_active: v.value.is_active } as OrgProjectSection))
+      : null;
+    this.newSection = { ...v.value };
+    this.cdr.markForCheck();
   }
 
   switchSubTab(tab: string): void {
@@ -380,6 +481,16 @@ export class CompanyProjectsTabComponent implements OnInit, OnChanges, OnDestroy
         else if (msg.entity_type === 'section') this.loadSections();
         else if (msg.entity_type === 'assignment') this.loadAssignments(true);
       }));
+      // اتصال دوباره یا برگشت به برنامه: رویدادهای از دست‌رفته با بازخوانی بی‌صدا (بی‌نشان «در حال بارگذاری») جبران می‌شود
+      const resync$ = this.ws.liveRefresh$?.();
+      if (resync$) {
+        this.subs.push(resync$.subscribe(() => {
+          if (!this.companyId) return;
+          this.loadProjects();
+          this.loadSections();
+          this.loadAssignments(true);
+        }));
+      }
     }
     // پاسخ تازهٔ پس‌زمینه (SWR) فقط وقتی جایگزین می‌شود که همان درخواست فهرست همین شرکت باشد
     this.subs.push(this.offlineSync.liveDataUpdates$.subscribe(({ url, data }) => {
@@ -702,9 +813,6 @@ export class CompanyProjectsTabComponent implements OnInit, OnChanges, OnDestroy
     return parts.length >= 2 ? `${parts[0][0]} ${parts[1][0]}` : clean.slice(0, 2);
   }
 
-  fa(n: number): string {
-    return new Intl.NumberFormat('fa-IR').format(n);
-  }
 
   // ─── اکسل ───
   isExportDialogOpen = false;
@@ -870,6 +978,8 @@ export class CompanyProjectsTabComponent implements OnInit, OnChanges, OnDestroy
           ? this.projects.map(p => p.id === editId ? (queued ? { ...p, ...payload, _offlinePending: true } : { ...p, ...saved }) : p)
           : [saved, ...this.projects.filter(p => p.id !== saved.id)];
         this.cancelEditProject();
+        this.projectDraft.finish();
+        this.projectDraft.start();
         this.afterDataChange();
         if (!editId && saved.id && !this.newSection.project) this.newSection.project = saved.id;
       },
@@ -976,6 +1086,8 @@ export class CompanyProjectsTabComponent implements OnInit, OnChanges, OnDestroy
         this.editingSection = null;
         this.isSectionFormOpen = false;
         this.newSection = this.emptySection(project);
+        this.sectionDraft.finish();
+        this.sectionDraft.start();
         // شمار بخش‌های پروژه از سرور می‌آید (فقط آنلاین)
         if (!queued) this.loadProjects();
         this.afterDataChange();
@@ -1205,7 +1317,7 @@ export class CompanyProjectsTabComponent implements OnInit, OnChanges, OnDestroy
         }
         const list = Array.isArray(created) ? created : [];
         const where = target.level === 'company' ? 'در سطح شرکت' : target.level === 'project' ? `در پروژهٔ «${target.name}»` : `در بخش «${target.name}»`;
-        this.toast.success(`${this.fa(list.length)} کاربر به‌عنوان «${role.shortLabelFa}» ${where} منتسب شدند.`);
+        this.toast.success(`${faNumber(list.length)} کاربر به‌عنوان «${role.shortLabelFa}» ${where} منتسب شدند.`);
         const ids = new Set(list.map(a => a.id));
         this.assignments = [...list, ...this.assignments.filter(a => !ids.has(a.id))];
         this.closeQuickAssign();

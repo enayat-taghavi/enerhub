@@ -8,6 +8,8 @@ urlpatterns = [
     path('tasks/count/', views.MyTasksCountView.as_view(), name='workflow-tasks-count'),
     path('tasks/unassigned/', views.UnassignedTasksView.as_view(), name='workflow-tasks-unassigned'),
     path('tasks/<int:task_id>/action/', views.TaskActionView.as_view(), name='workflow-task-action'),
+    path('tasks/<int:task_id>/delete-document/', views.TaskDeleteDocumentView.as_view(),
+         name='workflow-task-delete-document'),
     path('tasks/<int:task_id>/read/', views.TaskReadView.as_view(), name='workflow-task-read'),
     path('instances/<int:instance_id>/refer/', views.InstanceReferView.as_view(), name='workflow-instance-refer'),
     path('instances/<int:instance_id>/referrals/', views.InstanceReferralsView.as_view(),

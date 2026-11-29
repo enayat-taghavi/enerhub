@@ -7,6 +7,7 @@ import { CommonModule } from '@angular/common';
  * استفاده:
  *   <app-loading-skeleton type="table" [rows]="5" />
  *   <app-loading-skeleton type="card" [count]="4" />
+ *   <app-loading-skeleton type="list" [count]="4" />
  *   <app-loading-skeleton type="text" [lines]="3" />
  */
 @Component({
@@ -52,6 +53,27 @@ import { CommonModule } from '@angular/common';
         </div>
       }
 
+      @case ('list') {
+        <div class="flex flex-col gap-2.5">
+          @for (_ of countArray; track $index) {
+            <div class="bg-surface rounded-2xl border border-line p-3.5 sm:p-4 flex flex-col gap-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-1 min-w-0">
+                  <div class="skeleton h-4 w-44 max-w-[60%] rounded"></div>
+                  <div class="skeleton h-5 w-16 rounded-full"></div>
+                </div>
+                <div class="skeleton h-5 w-20 rounded-lg"></div>
+              </div>
+              <div class="flex items-center gap-3">
+                <div class="skeleton h-3 w-24 rounded"></div>
+                <div class="skeleton h-3 w-20 rounded"></div>
+                <div class="skeleton h-3 w-24 rounded"></div>
+              </div>
+            </div>
+          }
+        </div>
+      }
+
       @case ('text') {
         <div class="space-y-3">
           @for (_ of lineArray; track $index; let last = $last) {
@@ -85,7 +107,7 @@ import { CommonModule } from '@angular/common';
   `],
 })
 export class LoadingSkeletonComponent {
-  @Input() type: 'table' | 'card' | 'text' | 'form' = 'table';
+  @Input() type: 'table' | 'card' | 'list' | 'text' | 'form' = 'table';
   @Input() rows = 5;
   @Input() count = 4;
   @Input() lines = 3;

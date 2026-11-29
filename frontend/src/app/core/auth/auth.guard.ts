@@ -37,10 +37,25 @@ function getModuleRouteAccess(mod?: WhFrontendModule | null): ModuleRouteAccess 
   return mod.routeAccess ?? (mod.code ? getModuleRegistry().getSpec(mod.code)?.routeAccess : undefined);
 }
 
-function getRequiredRoutePermissions(path: string): string[] | undefined {
+/** ماژول صاحب نشانی (پیشوند مسیر)؛ کلیدهای pagePermissions فقط درون همان ماژول معنا دارند (مثلاً `settings` انبار ≠ `settings` نامه‌ها) */
+function ownerModuleOf(url: string | undefined): WhFrontendModule | undefined {
+  const clean = (url || '').split('?')[0].split('#')[0];
+  if (!clean) return undefined;
+  return getModuleRegistry().getInstalledModules().find(m => {
+    const prefix = m.routePrefix;
+    return Boolean(prefix && getModuleRouteAccess(m) && (clean === prefix || clean.startsWith(prefix + '/')));
+  });
+}
+
+function getRequiredRoutePermissions(path: string, url?: string): string[] | undefined {
   const core = ROUTE_PERMISSIONS[path];
   if (core) {
     return core;
+  }
+  const owner = ownerModuleOf(url);
+  if (owner) {
+    const perms = getModuleRouteAccess(owner)?.pagePermissions?.[path];
+    return perms ? expandPermissionAliases(perms) : undefined;
   }
   const installed = getModuleRegistry().getInstalledModules();
   for (const mod of installed) {
@@ -201,11 +216,12 @@ export const AuthGuard: CanActivateFn = (route, state) => {
     }
 
     // Check RBAC permissions on individual page
-    const requiredPerms = path ? getRequiredRoutePermissions(path) : undefined;
+    const requiredPerms = path ? getRequiredRoutePermissions(path, state.url) : undefined;
     if (path && requiredPerms) {
       if (!isAdmin) {
         // صفحهٔ متعلق به ماژولی که کاربر به آن دسترسی ندارد: مقصد را خود ماژول تعیین می‌کند (deniedPageFallback)
-        for (const mod of installedWithRouteAccess) {
+        const owner = ownerModuleOf(state.url);
+        for (const mod of owner ? [owner] : installedWithRouteAccess) {
           const modRouteAccess = getModuleRouteAccess(mod)!;
           const isModRoute = Boolean(modRouteAccess.pagePermissions && path in modRouteAccess.pagePermissions);
           if (isModRoute && !hasModuleAccess(mod) && !pageOpenByHook(mod, path)) {

@@ -1,0 +1,387 @@
+<div class="task-detail-page max-w-4xl mx-auto p-3 sm:p-5 flex flex-col gap-4 min-w-0" dir="rtl" data-testid="task-detail-page">
+  <app-command-center>
+    <div cc-tabs class="flex items-center gap-3 min-w-0">
+      <button
+        type="button"
+        appAction="back"
+        label="بازگشت"
+        size="sm"
+        title="بازگشت"
+        aria-label="بازگشت"
+        (click)="goBack()"
+        data-testid="task-detail-back"
+      ></button>
+      <div class="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center shrink-0">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="check-square" aria-hidden="true"></svg>
+      </div>
+      <h1 class="text-sm md:text-base font-black text-fg truncate" data-testid="task-detail-header-title">
+        {{ task()?.title || (task()?.source === 'chat' ? 'کار از پیام' : 'جزئیات کار') }}
+      </h1>
+    </div>
+
+    <div cc-actions class="flex flex-wrap items-center gap-2">
+      @if (canSetDueTask()) {
+        <button
+          type="button"
+          appAction="edit"
+          icon="calendar"
+          tone="slate"
+          label="تغییر مهلت"
+          display="label"
+          size="sm"
+          [disabled]="taskBusy()"
+          (click)="toggleDueEdit()"
+          data-testid="task-detail-set-due-btn"
+        ></button>
+      }
+      @if (canCancelTask()) {
+        <button
+          type="button"
+          appAction="delete"
+          label="لغو کار"
+          display="label"
+          size="sm"
+          [disabled]="taskBusy()"
+          [busy]="taskBusy()"
+          (click)="cancelTask()"
+          data-testid="task-detail-cancel-btn"
+        ></button>
+      }
+      <button
+        type="button"
+        appAction="refresh"
+        live
+        size="sm"
+        [busy]="loading()"
+        title="تازه‌سازی جزئیات کار"
+        aria-label="تازه‌سازی جزئیات کار"
+        (click)="refresh()"
+        data-testid="task-detail-refresh-btn"
+      ></button>
+    </div>
+  </app-command-center>
+
+  @if (!isOnline()) {
+    <div role="status" class="rounded-2xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-bold px-3 py-2.5 flex items-center gap-2" data-testid="task-detail-offline">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="wifi-off" class="shrink-0 text-amber-600" aria-hidden="true"></svg>
+      <span>آفلاین هستید؛ داده‌های ذخیره‌شده نمایش داده می‌شوند و تغییرات تازه در صف ارسال می‌مانند.</span>
+    </div>
+  }
+
+  @if (loading() && !task()) {
+    <div role="status" aria-busy="true" data-testid="task-detail-loading">
+      <app-loading-skeleton type="card" [count]="3" />
+      <span class="sr-only">در حال بارگذاری جزئیات کار</span>
+    </div>
+  } @else if (notFound()) {
+    <div class="bg-surface rounded-2xl border border-line p-8 text-center flex flex-col items-center gap-3 shadow-sm" data-testid="task-detail-not-found">
+      <div class="w-12 h-12 rounded-full bg-surface-muted flex items-center justify-center text-fg-muted">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" aria-hidden="true"></svg>
+      </div>
+      <h2 class="text-sm font-black text-fg">کار یافت نشد</h2>
+      <p class="text-xs text-fg-muted">ممکن است این کار وجود نداشته باشد یا دسترسی به آن نداشته باشید.</p>
+      <button
+        type="button"
+        appAction="back"
+        label="بازگشت به فهرست کارها"
+        display="label"
+        size="sm"
+        (click)="goToList()"
+        data-testid="task-detail-back-to-list"
+      ></button>
+    </div>
+  } @else if (errorMessage() && !task()) {
+    <div role="alert" class="bg-rose-50 border border-rose-200/90 rounded-2xl p-6 text-center flex flex-col items-center gap-3 shadow-sm" data-testid="task-detail-error">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" class="text-rose-600" aria-hidden="true"></svg>
+      <p class="text-xs sm:text-sm font-bold text-rose-700">{{ errorMessage() }}</p>
+      <button type="button" appAction="refresh" label="تلاش دوباره" display="label" size="sm" (click)="refresh()" data-testid="task-detail-retry-btn"></button>
+    </div>
+  } @else if (task(); as t) {
+    <!-- سرصفحه و مشخصات کار -->
+    <section class="bg-surface rounded-2xl border border-line p-3.5 sm:p-5 shadow-sm flex flex-col gap-3 min-w-0" data-testid="task-detail-summary">
+      <div class="flex flex-wrap items-start justify-between gap-2 min-w-0">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          <h2 class="text-sm sm:text-base font-black text-fg break-words" data-testid="task-detail-title">{{ t.title || 'از پیام' }}</h2>
+          @if (t.priority === 'urgent') {
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-600 text-white whitespace-nowrap" data-testid="task-detail-priority">
+              {{ TASK_PRIORITY_LABELS.urgent }}
+            </span>
+          } @else {
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-surface-muted text-fg-muted border border-line whitespace-nowrap" data-testid="task-detail-priority">
+              {{ TASK_PRIORITY_LABELS.normal }}
+            </span>
+          }
+          @if (t.is_closed) {
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap" data-testid="task-detail-closed">
+              بسته‌شده
+            </span>
+          }
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-fg-muted">
+        @if (t.created_by?.name) {
+          <span class="inline-flex items-center gap-1" data-testid="task-detail-creator">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="user" aria-hidden="true"></svg>
+            <span>سپرده‌شده از: <strong class="text-fg font-bold">{{ t.created_by?.name }}</strong></span>
+          </span>
+        }
+        @if (t.company?.name) {
+          <span data-testid="task-detail-company">{{ t.company.name }}</span>
+        }
+        @if (t.section?.name) {
+          <span data-testid="task-detail-section">{{ t.section?.name }}</span>
+        }
+        @if (t.due_at_shamsi) {
+          <span
+            class="inline-flex items-center gap-1 tabular-nums"
+            [ngClass]="isOverdue(t.due_at, t.is_closed) ? 'text-rose-600 font-bold' : 'text-fg-muted'"
+            data-testid="task-detail-due"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="clock" aria-hidden="true"></svg>
+            <span>مهلت:</span>
+            <bdi dir="ltr">{{ t.due_at_shamsi }}</bdi>
+          </span>
+        }
+        @if (t.created_at_shamsi) {
+          <span class="inline-flex items-center gap-1 tabular-nums">
+            <span>ثبت:</span>
+            <bdi dir="ltr">{{ t.created_at_shamsi }}</bdi>
+          </span>
+        }
+      </div>
+
+      @if (pendingTaskActions().length > 0) {
+        <div class="flex flex-col gap-1.5 pt-1" data-testid="task-detail-pending-actions">
+          @for (p of pendingTaskActions(); track p.entitySyncId) {
+            <div class="rounded-xl border border-dashed border-amber-300 bg-amber-50/70 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+              <span class="font-bold text-fg">{{ pendingLabel(p) }}</span>
+              <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="cloud-upload" aria-hidden="true"></svg>
+                <span>در صف ارسال</span>
+              </span>
+            </div>
+          }
+        </div>
+      }
+
+      @if (dueEditing()) {
+        <div class="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3 flex flex-col gap-2.5 min-w-0" data-testid="task-detail-due-editor">
+          <span class="text-xs font-bold text-fg">تغییر مهلت برای همهٔ مسئولان باز</span>
+          <div class="grid grid-cols-1 sm:grid-cols-[1fr_8.5rem] gap-2 min-w-0">
+            <app-date-input
+              [formControl]="dueDateCtrl"
+              valueType="gregorian"
+              [clearable]="true"
+              label="مهلت"
+              ariaLabel="تاریخ مهلت کار"
+              data-testid="task-detail-due-date"
+            ></app-date-input>
+            <input
+              type="time"
+              [formControl]="dueTimeCtrl"
+              aria-label="ساعت مهلت کار"
+              title="ساعت مهلت کار"
+              data-testid="task-detail-due-time"
+              dir="ltr"
+              class="w-full min-h-[40px] px-2.5 rounded-xl border border-line bg-surface text-xs font-bold text-fg tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            />
+          </div>
+          @if (dueError()) {
+            <p role="alert" class="text-xs font-bold text-rose-600" data-testid="task-detail-due-error">{{ dueError() }}</p>
+          }
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              appAction="close"
+              label="انصراف"
+              display="label"
+              size="sm"
+              [disabled]="taskBusy()"
+              (click)="cancelDueEdit()"
+              data-testid="task-detail-due-cancel"
+            ></button>
+            <button
+              type="button"
+              appAction="save"
+              label="ذخیره مهلت"
+              display="label"
+              size="sm"
+              [busy]="taskBusy()"
+              (click)="saveDueEdit()"
+              data-testid="task-detail-due-save"
+            ></button>
+          </div>
+        </div>
+      }
+
+      @if (actionError()) {
+        <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 flex items-center gap-2 text-xs font-bold text-rose-700" data-testid="task-detail-action-error">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" class="shrink-0" aria-hidden="true"></svg>
+          <span>{{ actionError() }}</span>
+        </div>
+      }
+    </section>
+
+    <!-- جعبهٔ پیام مبدأ -->
+    @if (hasSourceMessage()) {
+      <section class="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-3.5 sm:p-4 flex flex-col gap-2.5 min-w-0" data-testid="task-detail-source-message">
+        <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <div class="flex items-center gap-2 text-xs font-black text-indigo-800 min-w-0">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="message-square" class="shrink-0 text-indigo-600" aria-hidden="true"></svg>
+            <span class="truncate">از پیام {{ t.sender_name || 'گفتگو' }}</span>
+          </div>
+          @if (t.can_open_message) {
+            <button
+              type="button"
+              (click)="openMessage(t)"
+              title="باز کردن پیام در گفتگو"
+              aria-label="باز کردن پیام"
+              data-testid="task-detail-open-message"
+              class="min-h-[40px] px-3 py-1.5 rounded-xl bg-surface border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="external-link" class="shrink-0" aria-hidden="true"></svg>
+              <span>باز کردن پیام</span>
+            </button>
+          }
+        </div>
+
+        @if (t.message_text) {
+          <p class="text-xs sm:text-sm text-fg whitespace-pre-wrap break-words leading-relaxed bg-surface rounded-xl border border-indigo-100 px-3 py-2" data-testid="task-detail-message-text">{{ t.message_text }}</p>
+        }
+
+        @if (t.message_files.length > 0) {
+          <div class="flex flex-wrap gap-2 min-w-0" data-testid="task-detail-message-files">
+            @for (mf of t.message_files; track mf.id) {
+              <button
+                type="button"
+                (click)="downloadMessageFile(mf)"
+                [disabled]="downloadingId() === 'msg-' + mf.id"
+                [title]="'دانلود ' + mf.file_name"
+                [attr.aria-label]="'دانلود ' + mf.file_name"
+                data-testid="task-detail-message-file"
+                class="min-h-[40px] px-3 py-1.5 rounded-xl border border-indigo-100 bg-surface hover:bg-indigo-50 text-xs font-bold text-fg inline-flex items-center gap-2 max-w-full cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="file" class="shrink-0 text-indigo-600" aria-hidden="true"></svg>
+                <span class="truncate">{{ mf.file_name }}</span>
+                @if (mf.file_size > 0) {
+                  <span class="text-[11px] font-normal text-fg-muted shrink-0">{{ formatFileSize(mf.file_size) }}</span>
+                }
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="download" class="shrink-0 text-fg-muted" aria-hidden="true"></svg>
+              </button>
+            }
+          </div>
+        }
+      </section>
+    }
+
+    <!-- توضیح و فایل‌های رویداد ساخت -->
+    @if (descriptionText() || createdVoiceFiles().length > 0 || createdOtherFiles().length > 0) {
+      <section class="bg-surface rounded-2xl border border-line p-3.5 sm:p-5 shadow-sm flex flex-col gap-3 min-w-0" data-testid="task-detail-description-box">
+        <h3 class="text-xs font-black text-fg-muted">توضیح و پیوست‌های کار</h3>
+
+        @if (descriptionText()) {
+          <p class="text-xs sm:text-sm text-fg whitespace-pre-wrap break-words leading-relaxed" data-testid="task-detail-description">{{ descriptionText() }}</p>
+        }
+
+        @if (createdVoiceFiles().length > 0) {
+          <div class="flex flex-col gap-2 min-w-0" data-testid="task-detail-created-voices">
+            @for (vf of createdVoiceFiles(); track vf.id) {
+              <div class="rounded-xl border border-line bg-surface-muted p-2 min-w-0">
+                <app-voice-player
+                  [load]="voiceLoader(vf)"
+                  [duration]="vf.duration_seconds"
+                  [cacheKey]="'task-file-' + vf.id"
+                  [label]="vf.name || 'پیام صوتی'"
+                ></app-voice-player>
+              </div>
+            }
+          </div>
+        }
+
+        @if (createdOtherFiles().length > 0) {
+          <div class="flex flex-wrap gap-2 min-w-0" data-testid="task-detail-created-files">
+            @for (file of createdOtherFiles(); track file.id) {
+              <button
+                type="button"
+                (click)="downloadCreatedFile(file)"
+                [disabled]="downloadingId() === 'att-' + file.id"
+                [title]="'دانلود ' + file.name"
+                [attr.aria-label]="'دانلود ' + file.name"
+                data-testid="task-detail-created-file"
+                class="min-h-[40px] px-3 py-1.5 rounded-xl border border-line bg-surface-muted hover:bg-surface text-xs font-bold text-fg inline-flex items-center gap-2 max-w-full cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="file" class="shrink-0 text-indigo-600" aria-hidden="true"></svg>
+                <span class="truncate">{{ file.name }}</span>
+                @if (file.size > 0) {
+                  <span class="text-[11px] font-normal text-fg-muted shrink-0">{{ formatFileSize(file.size) }}</span>
+                }
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="download" class="shrink-0 text-fg-muted" aria-hidden="true"></svg>
+              </button>
+            }
+          </div>
+        }
+      </section>
+    }
+
+    <!-- فهرست مسئولان (برای سازندهٔ کار) -->
+    @if (t.is_creator && t.assignments.length > 0) {
+      <section class="bg-surface rounded-2xl border border-line p-3.5 sm:p-5 shadow-sm flex flex-col gap-3 min-w-0" data-testid="task-detail-assignees">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-xs sm:text-sm font-black text-fg inline-flex items-center gap-1.5">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="users" class="text-indigo-600" aria-hidden="true"></svg>
+            <span>مسئولان انجام ({{ formatCount(t.assignments.length) }})</span>
+          </h3>
+        </div>
+
+        <div class="flex flex-col gap-2 min-w-0">
+          @for (asg of t.assignments; track asg.id) {
+            <button
+              type="button"
+              (click)="openThread(asg)"
+              [attr.data-testid]="'task-detail-assignee-row-' + asg.id"
+              class="w-full text-start rounded-2xl border border-line bg-surface-muted/50 hover:border-indigo-300 hover:bg-surface p-3 transition-colors flex flex-wrap items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 min-w-0"
+            >
+              <div class="flex flex-wrap items-center gap-2 min-w-0">
+                <span class="text-xs sm:text-sm font-black text-fg truncate">{{ asg.assignee.name }}</span>
+                <span
+                  class="text-[11px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap"
+                  [ngClass]="asgStateClass(asg)"
+                  data-testid="task-detail-assignee-state"
+                >
+                  {{ asgStateLabel(asg) }}
+                </span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-surface border border-line text-fg-muted whitespace-nowrap" data-testid="task-detail-assignee-round">
+                  دور {{ formatCount(asg.round) }}
+                </span>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                @if (asgHolderLabel(asg, t); as holder) {
+                  <span
+                    class="text-[11px] font-bold px-2 py-0.5 rounded-lg whitespace-nowrap"
+                    [ngClass]="asg.waiting_me ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/80' : 'bg-surface text-fg-muted border border-line'"
+                    data-testid="task-detail-assignee-holder"
+                  >
+                    {{ holder }}
+                  </span>
+                }
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="chevron-left" class="text-fg-muted shrink-0" aria-hidden="true"></svg>
+              </div>
+            </button>
+          }
+        </div>
+      </section>
+    }
+
+    <!-- رشتهٔ مستقیم وقتی بیننده دقیقاً یک مسئول می‌بیند -->
+    @if (singleAssignment(); as onlyAsg) {
+      <app-task-thread
+        [task]="t"
+        [assignment]="onlyAsg"
+        (changed)="onTaskChanged($event)"
+        data-testid="task-detail-inline-thread"
+      ></app-task-thread>
+    }
+  }
+</div>

@@ -5,10 +5,6 @@ import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { Printer } from '@capgo/capacitor-printer';
 
-export interface SaveOptions {
-  offerShare?: boolean;
-}
-
 export interface ShareOffer {
   blob: Blob;
   filename: string;
@@ -198,12 +194,11 @@ function authHeaders(): Record<string, string> {
 /**
  * Downloads/saves a Blob as a file with the specified filename.
  * - On web: creates an object URL, clicks an anchor element, and revokes the URL after 1000ms.
- *   If offerShare !== false and sharing is supported and an offer notifier is set, offers share.
  * - On native: writes the blob as base64 with Filesystem.writeFile to Directory.Documents under CoManage/<filename> (recursive: true),
  *   falling back to Directory.Data if the first write fails,
  *   then invokes Share.share({ title: filename, url: fileUri }).
  */
-export async function saveBlob(blob: Blob, filename: string, options?: SaveOptions): Promise<void> {
+export async function saveBlob(blob: Blob, filename: string): Promise<void> {
   if (isNativePlatform()) {
     try {
       const { uri, usedFallback } = await writeNativeFile(blob, filename);
@@ -239,10 +234,6 @@ export async function saveBlob(blob: Blob, filename: string, options?: SaveOptio
   setTimeout(() => {
     URL.revokeObjectURL(url);
   }, 1000);
-
-  if (options?.offerShare !== false && canShareFiles() && fileShareOfferNotifier) {
-    fileShareOfferNotifier({ blob, filename });
-  }
 }
 
 const SHARE_TEXT_ERROR = 'اشتراک‌گذاری متن انجام نشد. دوباره تلاش کنید.';
@@ -304,7 +295,7 @@ export function shareBlob(blob: Blob, filename: string, text?: string): Promise<
  *   (one file as url with its name as title, several as files).
  * - On web: checks canShareFiles & canShare({ files }), calls navigator.share({ files, title?, text? }).
  *   Handles AbortError (cancelled), NotAllowedError (offers share for a single file or falls back),
- *   or falls back to saveBlob({ offerShare: false }) for each file with an info notification.
+ *   or falls back to saveBlob for each file with an info notification.
  */
 export async function shareFiles(files: ShareOffer[], text?: string): Promise<ShareResult> {
   if (files.length === 0) {
@@ -367,7 +358,7 @@ export async function shareFiles(files: ShareOffer[], text?: string): Promise<Sh
   }
 
   for (const f of files) {
-    await saveBlob(f.blob, f.filename, { offerShare: false });
+    await saveBlob(f.blob, f.filename);
   }
   fileOutputInfoNotifier?.(single
     ? 'مرورگر شما اشتراک‌گذاری این فایل را پشتیبانی نمی‌کند؛ فایل دانلود شد.'
@@ -457,8 +448,8 @@ export async function printWindow(target?: Window | null): Promise<void> {
 
 @Injectable({ providedIn: 'root' })
 export class FileOutputService {
-  saveBlob(blob: Blob, filename: string, options?: SaveOptions): Promise<void> {
-    return saveBlob(blob, filename, options);
+  saveBlob(blob: Blob, filename: string): Promise<void> {
+    return saveBlob(blob, filename);
   }
 
   saveUrl(url: string, filename?: string): Promise<void> {

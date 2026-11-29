@@ -7,6 +7,7 @@ import { WebSocketService, patchDocumentRow, withoutDocumentRow, DocumentChanged
 import { AuthService } from '../auth/auth.service';
 import { ToastService } from '../../shared';
 import { ActiveCompanyService } from '../services/active-company.service';
+import { cachedBeforeServerChange, resetServerChangeMark } from './server-change-mark';
 
 describe('WebSocket document_changed specs', () => {
   let service: WebSocketService;
@@ -212,5 +213,17 @@ describe('WebSocket document_changed specs', () => {
     expect(emitted[0].company_id).toBe(3);
 
     sub.unsubscribe();
+  });
+
+  it('a live event (not pong) marks the server as changed before any page sees it', () => {
+    resetServerChangeMark();
+    (service as any).handleMessage({ type: 'pong' });
+    expect(cachedBeforeServerChange(0)).toBe(false);
+    let markedWhenSeen = false;
+    const sub = service.notifications$.subscribe(() => { markedWhenSeen = cachedBeforeServerChange(Date.now() - 1); });
+    (service as any).handleMessage({ type: 'sync_changed', seq: 9, company_id: 3 });
+    expect(markedWhenSeen).toBe(true);
+    sub.unsubscribe();
+    resetServerChangeMark();
   });
 });

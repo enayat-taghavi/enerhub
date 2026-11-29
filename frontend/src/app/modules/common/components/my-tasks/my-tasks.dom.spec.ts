@@ -2,7 +2,7 @@
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Injector, runInInjectionContext, signal, ChangeDetectorRef } from '@angular/core';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { MyTasksComponent } from './my-tasks';
@@ -12,7 +12,6 @@ import { PermissionService } from '../../../../core/services/permission.service'
 import { ToastService } from '../../../../shared/components/toast/toast.component';
 import { CommunicationService } from '../../../../core/services/communication.service';
 import { NavigationHistoryService } from '../../../../core/services/navigation-history.service';
-import { ChatTasksService } from '../../../../core/services/chat-tasks.service';
 import { WorkflowTaskCard } from '../../../../core/models/workflow.model';
 
 describe('MyTasksComponent DOM Spec', () => {
@@ -177,19 +176,18 @@ describe('MyTasksComponent DOM Spec', () => {
       error: vi.fn()
     };
 
-    queryParamsSub = of({ tab: 'my-tasks' });
+    queryParamsSub = new BehaviorSubject<Record<string, any>>({ tab: 'my-tasks' });
 
     const injector = Injector.create({
       providers: [
         { provide: WorkflowTasksService, useValue: mockTasksService },
         { provide: WorkflowApiService, useValue: mockApiService },
         { provide: PermissionService, useValue: mockPermissionService },
-        { provide: ActivatedRoute, useValue: { queryParams: queryParamsSub } },
+        { provide: ActivatedRoute, useValue: { queryParams: queryParamsSub.asObservable() } },
         { provide: Router, useValue: mockRouter },
         { provide: ToastService, useValue: mockToast },
         { provide: CommunicationService, useValue: { isChatDrawerOpen: signal(false), isChatAvailable: signal(false) } },
         { provide: NavigationHistoryService, useValue: { canGoBack: () => false, back: () => {} } },
-        { provide: ChatTasksService, useValue: { list: vi.fn().mockResolvedValue([]), act: vi.fn(), get: vi.fn() } },
         { provide: ChangeDetectorRef, useValue: { detectChanges: vi.fn(), markForCheck: vi.fn() } }
       ]
     });
@@ -259,16 +257,13 @@ describe('MyTasksComponent DOM Spec', () => {
   });
 
   it('superuser tab is visible only when user is superuser and loads unassigned tasks', () => {
-    // Normal user: my tasks + «سپرده‌ام» (chat tasks I created, C7); no unassigned tab
+    // Normal user: 5 tabs (منتظر من، سپرده‌ام، سپرده به من، بسته‌شده، یادآوری‌ها); no unassigned tab
     mockPermissionService.isSuperuser.set(false);
-    expect(component.tabs.length).toBe(2);
-    expect(component.tabs[0].id).toBe('my-tasks');
-    expect(component.tabs[1].id).toBe('created');
+    expect(component.tabs.map((t) => t.id)).toEqual(['my-tasks', 'created', 'assigned', 'closed', 'reminders']);
 
     // Superuser: 2 tabs
     mockPermissionService.isSuperuser.set(true);
-    expect(component.tabs.length).toBe(2);
-    expect(component.tabs[1].id).toBe('unassigned');
+    expect(component.tabs.map((t) => t.id)).toEqual(['my-tasks', 'unassigned']);
 
     component.onTabChange('unassigned');
     expect(mockApiService.getUnassignedTasks).toHaveBeenCalled();
@@ -302,9 +297,7 @@ describe('MyTasksComponent DOM Spec', () => {
 
   it('keeps filter and summary lists stable between change-detection passes (NG0103 regression)', () => {
     component.ngOnInit();
-    const companies = component.availableCompanies;
     const workflows = component.availableWorkflows;
-    expect(component.availableCompanies).toBe(companies);
     expect(component.availableWorkflows).toBe(workflows);
 
     const summary = component.filteredCards[0].summary;
@@ -314,7 +307,7 @@ describe('MyTasksComponent DOM Spec', () => {
     expect(component.getSummaryTitle(summary)).toBe('خرید تجهیزات شبکه');
 
     tasksSignal.set([...tasksSignal()]);
-    expect(component.availableCompanies).not.toBe(companies);
+    expect(component.availableWorkflows).not.toBe(workflows);
   });
 
   it('computes showOffline accurately based on loaded, loading, isStale and tasks length', () => {
@@ -409,5 +402,38 @@ describe('MyTasksComponent DOM Spec', () => {
   it('returns appropriate Persian action labels for done and seen actions', () => {
     expect(component.getActionLabel('done', 'refer')).toBe('انجام شد');
     expect(component.getActionLabel('seen', 'inform')).toBe('رؤیت شد');
+  });
+
+  it('supports legacy ?box= aliases and falls back safely for superuser', () => {
+    mockPermissionService.isSuperuser.set(false);
+    component.ngOnInit();
+
+    queryParamsSub.next({ box: 'assigned' });
+    expect(component.activeTab).toBe('assigned');
+
+    queryParamsSub.next({ box: 'closed' });
+    expect(component.activeTab).toBe('closed');
+
+    queryParamsSub.next({ box: 'created' });
+    expect(component.activeTab).toBe('created');
+
+    queryParamsSub.next({ box: 'waiting_me' });
+    expect(component.activeTab).toBe('my-tasks');
+
+    mockPermissionService.isSuperuser.set(true);
+    queryParamsSub.next({ tab: 'created' });
+    expect(component.activeTab).toBe('my-tasks');
+    queryParamsSub.next({ tab: 'assigned' });
+    expect(component.activeTab).toBe('my-tasks');
+    queryParamsSub.next({ tab: 'closed' });
+    expect(component.activeTab).toBe('my-tasks');
+  });
+
+  it('switches to reminders tab and navigates to new reminder page', () => {
+    component.onTabChange('reminders');
+    expect(component.activeTab).toBe('reminders');
+
+    component.goToNewReminder();
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/app/tasks/reminders/new']);
   });
 });

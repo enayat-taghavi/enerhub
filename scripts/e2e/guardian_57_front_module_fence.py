@@ -51,6 +51,7 @@ COMPOSITION_ROOT_FILES = {
     "app.component.ts",
     "app.ts",
     "installed-modules.ts",
+    "installed-modules.dev.ts",
 }
 
 IMPORT_RE = re.compile(r"""(?:from\s+|import\s*\(|import\s+)['"]([^'"]+)['"]""")

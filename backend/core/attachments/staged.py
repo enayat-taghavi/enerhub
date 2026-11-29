@@ -24,7 +24,8 @@ from django.http import QueryDict
 from django.utils import timezone
 from rest_framework import serializers
 
-from common.serializer_fields import validate_uploaded_document
+from common.serializer_fields import ALLOWED_DOCUMENT_EXTENSIONS, validate_uploaded_document
+from communications.previews import AUDIO_EXTENSIONS
 
 from .models import StagedUpload
 
@@ -90,9 +91,10 @@ def create_staged(request, data):
     sha256 = str(data.get('sha256') or '').strip().lower()
     if not name or size < 1 or not _SHA_RE.match(sha256):
         raise StagedUploadError(400, 'upload_meta_invalid', 'نام، حجم یا چکیدهٔ فایل نامعتبر است.')
+    allowed = tuple(dict.fromkeys((*ALLOWED_DOCUMENT_EXTENSIONS, *AUDIO_EXTENSIONS)))
     try:
-        # همان سقف حجم و پسوندهای مجاز پیوست‌ها، پیش از فرستادن حتی یک تکه
-        validate_uploaded_document(SimpleNamespace(name=name, size=size))
+        # همان سقف حجم و پسوندهای مجاز پیوست‌ها یا صدا، پیش از فرستادن حتی یک تکه
+        validate_uploaded_document(SimpleNamespace(name=name, size=size), allowed_exts=allowed)
     except serializers.ValidationError as exc:
         detail = exc.detail[0] if isinstance(exc.detail, list) and exc.detail else str(exc.detail)
         raise StagedUploadError(400, 'upload_file_rejected', str(detail))
@@ -187,7 +189,7 @@ def append_chunk(request, upload_id, content_range, chunk):
     return obj
 
 
-def take_staged_file(request, upload_id, field='file'):
+def take_staged_file(request, upload_id, field='file', *, allowed_exts=None, max_size_bytes=None):
     """
     فایل کامل بارگذاری (مالک = کاربر درخواست، در شرکت فعال درخواست) را برمی‌دارد و ردیف را «برداشته‌شده» می‌کند.
     باید درون تراکنش ذخیرهٔ کار اصلی صدا زده شود تا با شکست کار، برداشتن هم برگردد.
@@ -208,7 +210,12 @@ def take_staged_file(request, upload_id, field='file'):
         content = ContentFile(fh.read(), name=obj.original_name)
     if content.size != obj.size:
         raise serializers.ValidationError({field: ['فایل بارگذاری‌شده ناقص است.'], 'code': 'upload_incomplete'})
-    validate_uploaded_document(content)
+    kwargs = {}
+    if allowed_exts is not None:
+        kwargs['allowed_exts'] = allowed_exts
+    if max_size_bytes is not None:
+        kwargs['max_size_bytes'] = max_size_bytes
+    validate_uploaded_document(content, **kwargs)
     obj.status = StagedUpload.STATUS_TAKEN
     obj.taken_at = timezone.now()
     obj.save(update_fields=['status', 'taken_at', 'updated_at'])
@@ -262,15 +269,26 @@ class StagedFileFieldsMixin:
         return self._with_staged_files(super().update, request, *args, **kwargs)
 
 
-def take_from_request(request, field):
+def take_from_request(request, field, *, allowed_exts=None, max_size_bytes=None):
     """برای APIView ساده: فایل خود درخواست، وگرنه `<فیلد>_upload_id` (درون تراکنش صدازننده)، وگرنه None."""
     upload = request.FILES.get(field)
     upload_id = request.data.get(field + UPLOAD_ID_SUFFIX) if hasattr(request.data, 'get') else None
     if upload and upload_id:
         raise serializers.ValidationError({field: ['فقط یکی از فایل یا شناسهٔ بارگذاری را بفرستید.']})
-    if upload or upload_id in (None, ''):
+    if upload:
+        if allowed_exts is not None or max_size_bytes is not None:
+            kwargs = {}
+            if allowed_exts is not None:
+                kwargs['allowed_exts'] = allowed_exts
+            if max_size_bytes is not None:
+                kwargs['max_size_bytes'] = max_size_bytes
+            validate_uploaded_document(upload, **kwargs)
         return upload
-    return take_staged_file(request, upload_id, field=field)
+    if upload_id in (None, ''):
+        return None
+    return take_staged_file(
+        request, upload_id, field=field, allowed_exts=allowed_exts, max_size_bytes=max_size_bytes
+    )
 
 
 def purge_staged_uploads(now=None, today=None):

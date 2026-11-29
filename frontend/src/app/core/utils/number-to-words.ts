@@ -1,3 +1,4 @@
+import { normalizeDigits } from './date-utils';
 /**
  * موتور مرکزی تبدیل اعداد و مبالغ به حروف فارسی
  * Zero-dependency, High-performance Persian Number-to-Words Engine
@@ -65,9 +66,7 @@ export function normalizeNumberInput(input: number | string | bigint | null | un
   if (input === null || input === undefined || input === '') return '';
   let str = String(input).trim();
   // تبدیل ارقام فارسی (۰-۹) و عربی (٠-٩)
-  str = str
-    .replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0))
-    .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660))
+  str = normalizeDigits(str)
     .replace(/[,_\s\u060C]/g, ''); // حذف کاما، آندرلاین، فاصله و کامای فارسی
   return str;
 }

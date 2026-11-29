@@ -165,6 +165,13 @@ export class OperationsLayoutComponent implements OnInit, OnDestroy {
       icon: PLATFORM_ENTITY_ICONS.backup
     },
     {
+      id: 'integrations',
+      label: 'سامانه‌های خارجی',
+      shortLabel: 'سامانه‌ها',
+      route: '/app/operations/integrations',
+      icon: 'globe'
+    },
+    {
       id: 'users',
       label: 'مدیریت کاربران و نقش‌ها',
       shortLabel: 'کاربران',
@@ -278,6 +285,6 @@ export class OperationsLayoutComponent implements OnInit, OnDestroy {
   }
 
   public logout(): void {
-    this.auth.logout();
+    void this.auth.requestLogout();
   }
 }

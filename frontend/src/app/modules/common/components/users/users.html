@@ -29,7 +29,7 @@
         </ng-container>
 
         <!-- بروزرسانی سراسری -->
-        <button type="button" appAction="refresh" label="بروزرسانی داده‌ها" [busy]="isLoading" (click)="loadData()"></button>
+        <button type="button" appAction="refresh" live label="بروزرسانی داده‌ها" [busy]="isLoading" (click)="loadData()"></button>
 
         <!-- دکمه‌های اصلی ایجاد (کاربر / نقش) -->
         <button *ngIf="activeTab === 'users' && canAddUsers()" type="button" appAction="create" label="کاربر جدید" [disabled]="isOffline" [hint]="isOffline ? offlineTitle : ''" (click)="openUserModal()">
@@ -186,7 +186,7 @@
           </button>
         </div>
         <span class="text-[11px] font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200/80 shrink-0 tabular-nums">
-          {{ formatFa(displayedRoles.length) }} نقش
+          {{ displayedRoles.length | faNumber }} نقش
         </span>
       </div>
     </div>
@@ -680,8 +680,8 @@
                       <p class="text-xs font-black text-fg truncate">{{ role.title || role.name }}</p>
                       <p class="text-[10px] text-fg-muted truncate">
                         <span dir="ltr" class="font-mono">{{ role.name }}</span>
-                        · <span class="tabular-nums">{{ formatFa(getUsersInRoleCount(role.id)) }}</span> نفر
-                        · <span class="tabular-nums">{{ formatFa(role.permissions?.length) }}</span> مجوز
+                        · <span class="tabular-nums">{{ getUsersInRoleCount(role.id) | faNumber }}</span> نفر
+                        · <span class="tabular-nums">{{ (role.permissions?.length ?? 0) | faNumber }}</span> مجوز
                       </p>
                     </div>
                     <div *ngIf="canWriteRoles()" class="flex items-center gap-1 shrink-0">
@@ -867,6 +867,7 @@
     
     <!-- Modal Body (پدینگ بهینه و ارگونومیک) -->
     <div class="p-4 overflow-y-auto flex-1 custom-scrollbar">
+      <app-draft-restored-bar class="mb-3" [draft]="roleDraft" />
       <form class="space-y-3 text-right" (submit)="$event.preventDefault()">
         <fieldset [disabled]="isOffline" class="contents">
         <!-- ۱. مشخصات اصلی نقش (چیدمان افقی و تک‌خطی فوق‌العاده فشرده) -->
@@ -1258,6 +1259,7 @@
     
     <!-- Modal Body -->
     <div class="p-5 sm:p-6 flex-1 overflow-y-auto custom-scrollbar">
+      <app-draft-restored-bar class="mb-4" [draft]="userDraft" />
       <form class="space-y-4 text-right" autocomplete="off" (submit)="$event.preventDefault()">
         <!-- Fake fields to intercept aggressive browser credential autofill -->
         <input type="text" name="fake_user_remembered" style="display:none" tabindex="-1" autocomplete="off">

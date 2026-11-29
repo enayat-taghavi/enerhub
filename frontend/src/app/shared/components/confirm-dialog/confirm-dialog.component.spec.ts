@@ -2,7 +2,13 @@
 import '@angular/compiler';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { runInInjectionContext, Injector } from '@angular/core';
+import { ComponentFixture, TestBed, getTestBed } from '@angular/core/testing';
+import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { ConfirmDialogComponent, ConfirmDialogService } from './confirm-dialog.component';
+
+try {
+  getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
+} catch {}
 
 describe('ConfirmDialogComponent', () => {
   let component: ConfirmDialogComponent;
@@ -70,5 +76,32 @@ describe('ConfirmDialogComponent', () => {
     component.confirm();
 
     expect(confirmSpy).not.toHaveBeenCalled();
+  });
+
+  it('should render details as read-only body text and not as a third action button', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ConfirmDialogComponent],
+      providers: [{ provide: ConfirmDialogService, useValue: service }]
+    }).compileComponents();
+
+    const fixture: ComponentFixture<ConfirmDialogComponent> = TestBed.createComponent(ConfirmDialogComponent);
+    service.open({
+      title: 'ذخیرهٔ تنظیم',
+      message: 'با این تغییر، ۳ سند منتظر می‌ماند.',
+      details: 'نمونه:\n• درخواست تغییر پرونده – هاشم احمدی',
+      confirmText: 'ذخیره',
+      cancelText: 'انصراف'
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const detailsBox = el.querySelector('[data-testid="confirm-dialog-details"]');
+    expect(detailsBox).toBeTruthy();
+    expect(detailsBox?.textContent).toContain('هاشم احمدی');
+
+    const buttons = Array.from(el.querySelectorAll('button')).map((b) => b.textContent?.trim());
+    expect(buttons).toEqual(['انصراف', 'ذخیره']);
+    TestBed.resetTestingModule();
   });
 });

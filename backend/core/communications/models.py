@@ -198,7 +198,7 @@ class MessageAttachment(SyncModelMixin):
 def chat_file_in_use(name, exclude_attachment_pk=None) -> bool:
     """
     شمارش ارجاع فایل چت (یک جا برای همهٔ مسیرهای حذف): نام فایل هنوز در پیوست پیام دیگری (مثلاً بازارسال) یا
-    پیوست کار چت (چ۶، ChatTaskAttachment) به‌عنوان فایل یا بندانگشتی آمده است؟ تا وقتی آمده، فایل روی دیسک می‌ماند.
+    پیوست‌های کارها (از راه نقطهٔ گسترش chat_file_refs) به‌عنوان فایل یا بندانگشتی آمده است؟ تا وقتی آمده، فایل روی دیسک می‌ماند.
     """
     if not name:
         return False
@@ -207,7 +207,14 @@ def chat_file_in_use(name, exclude_attachment_pk=None) -> bool:
         others = others.exclude(pk=exclude_attachment_pk)
     if others.filter(models.Q(file=name) | models.Q(thumbnail=name)).exists():
         return True
-    return ChatTaskAttachment.objects.filter(models.Q(file=name) | models.Q(thumbnail=name)).exists()
+    from platform_core.registry import contributions
+    for ref_fn in contributions('chat_file_refs'):
+        try:
+            if ref_fn(name):
+                return True
+        except Exception:
+            pass
+    return False
 
 
 def _delete_stored_file(field, name, label, exclude_attachment_pk=None):
@@ -323,130 +330,6 @@ class MessageHidden(models.Model):
 
     def __str__(self):
         return f"{self.user} hid Message #{self.message_id}"
-
-
-class ChatReminder(models.Model):
-    """
-    یادآوری پیام برای خود کاربر (چ۴). عکس متن و نام فرستنده نگه داشته می‌شود تا با حذف پیام، یادآوری
-    بی‌معنی نشود. ارسال فقط یک بار: زمان‌بند ردیف رسیده را با قفل برمی‌دارد و sent_at را در همان تراکنش می‌زند.
-    """
-    MAX_OPEN_PER_USER = 100
-    NOTE_MAX_LENGTH = 500
-    SNAPSHOT_MAX_LENGTH = 1000
-
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name='chat_reminders',
-        verbose_name="کاربر"
-    )
-    message = models.ForeignKey(
-        Message,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='reminders',
-        verbose_name="پیام"
-    )
-    conversation_id = models.BigIntegerField(db_index=True, verbose_name="شناسهٔ گفتگو")
-    message_text = models.TextField(blank=True, default='', verbose_name="عکس متن پیام")
-    sender_name = models.CharField(max_length=150, blank=True, default='', verbose_name="نام فرستنده")
-    remind_at = models.DateTimeField(verbose_name="زمان یادآوری")
-    note = models.CharField(max_length=500, blank=True, default='', verbose_name="یادداشت")
-    sent_at = models.DateTimeField(null=True, blank=True, verbose_name="زمان ارسال")
-    cancelled_at = models.DateTimeField(null=True, blank=True, verbose_name="زمان لغو")
-    created_at = models.DateTimeField(auto_now_add=True, verbose_name="زمان ساخت")
-
-    class Meta:
-        ordering = ['remind_at', 'pk']
-        verbose_name = "یادآوری پیام"
-        verbose_name_plural = "یادآوری‌های پیام"
-        indexes = [
-            models.Index(fields=['remind_at'], name='chat_reminder_due_idx',
-                         condition=models.Q(sent_at__isnull=True, cancelled_at__isnull=True)),
-            models.Index(fields=['user', 'sent_at', 'cancelled_at'], name='chat_reminder_user_open_idx'),
-        ]
-
-    @property
-    def is_open(self):
-        return self.sent_at is None and self.cancelled_at is None
-
-    def __str__(self):
-        return f"Reminder #{self.pk} for {self.user_id} at {self.remind_at}"
-
-
-class ChatTaskPriority(models.TextChoices):
-    NORMAL = 'normal', 'عادی'
-    URGENT = 'urgent', 'فوری'
-
-
-class ChatTask(models.Model):
-    """
-    کار ساخته‌شده از پیام چت (چ۶). خود کار و گیرنده‌ها در موتور گردش (communications.chat_task، فقط ارجاع، هر
-    گیرنده یک شاخه)؛ این ردیف عنوان، اولویت و عکس پیام منبع را نگه می‌دارد تا با حذف پیام، کار نشکند.
-    وضعیت نمایشی از کارهای موتور ساخته می‌شود (ذخیره نمی‌شود).
-    """
-    TITLE_MAX_LENGTH = 200
-    DESCRIPTION_MAX_LENGTH = 4000
-    SNAPSHOT_MAX_LENGTH = 1000
-
-    company = models.ForeignKey('companies.Company', on_delete=models.PROTECT, related_name='chat_tasks',
-                                verbose_name="شرکت")
-    section = models.ForeignKey('companies.ProjectSection', on_delete=models.SET_NULL, null=True, blank=True,
-                                related_name='chat_tasks', verbose_name="بخش")
-    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
-                                   related_name='created_chat_tasks', verbose_name="سازنده")
-    title = models.CharField(max_length=200, verbose_name="عنوان")
-    description = models.TextField(blank=True, default='', verbose_name="توضیح")
-    priority = models.CharField(max_length=10, choices=ChatTaskPriority.choices, default=ChatTaskPriority.NORMAL,
-                                verbose_name="اولویت")
-    source_message = models.ForeignKey(Message, on_delete=models.SET_NULL, null=True, blank=True,
-                                       related_name='chat_tasks', verbose_name="پیام منبع")
-    conversation_id = models.BigIntegerField(db_index=True, verbose_name="شناسهٔ گفتگو")
-    message_text = models.TextField(blank=True, default='', verbose_name="عکس متن پیام")
-    sender_name = models.CharField(max_length=150, blank=True, default='', verbose_name="نام فرستنده")
-    message_sent_at = models.DateTimeField(null=True, blank=True, verbose_name="زمان پیام")
-    created_at = models.DateTimeField(auto_now_add=True, verbose_name="زمان ساخت")
-    updated_at = models.DateTimeField(auto_now=True, verbose_name="آخرین تغییر")
-
-    class Meta:
-        ordering = ['-created_at', '-pk']
-        verbose_name = "کار چت"
-        verbose_name_plural = "کارهای چت"
-        indexes = [
-            models.Index(fields=['created_by', 'created_at'], name='chat_task_creator_idx'),
-        ]
-
-    def __str__(self):
-        return self.title
-
-
-class ChatTaskAttachment(models.Model):
-    """
-    پیوست کار چت (چ۶): همان فایل پیام را ارجاع می‌دهد، بی کپی روی دیسک، و در chat_file_in_use شمرده می‌شود؛
-    پس حذف پیام یا پیوستش فایلی را که کاری هنوز دارد پاک نمی‌کند. حذف این ردیف هم هرگز فایلی پاک نمی‌کند.
-    """
-    chat_task = models.ForeignKey(ChatTask, on_delete=models.CASCADE, related_name='attachments',
-                                  verbose_name="کار چت")
-    source_attachment = models.ForeignKey(MessageAttachment, on_delete=models.SET_NULL, null=True, blank=True,
-                                          related_name='+', verbose_name="پیوست پیام منبع")
-    file = models.FileField(upload_to='chat_attachments/%Y/%m/', verbose_name="فایل")
-    file_name = models.CharField(max_length=255, verbose_name="نام فایل")
-    file_size = models.PositiveIntegerField(default=0, verbose_name="حجم بایت")
-    content_type = models.CharField(max_length=100, default='application/octet-stream', verbose_name="نوع فایل")
-    thumbnail = models.ImageField(upload_to='chat_attachments/thumbs/%Y/%m/', null=True, blank=True,
-                                  verbose_name="بندانگشتی")
-
-    class Meta:
-        ordering = ['pk']
-        verbose_name = "پیوست کار چت"
-        verbose_name_plural = "پیوست‌های کار چت"
-        indexes = [
-            models.Index(fields=['file'], name='chat_task_att_file_idx'),
-        ]
-
-    def __str__(self):
-        return self.file_name
 
 
 class ParticipantRole(models.TextChoices):

@@ -10,28 +10,69 @@ from .serializers import (
 from . import webpush
 
 
+LOCKED_ALERT_MESSAGE = 'این هشدار امنیتی را فقط از دستگاهی می‌توان بست که پیش از آن ورود، وارد حساب شده بود.'
+
+
 class NotificationViewSet(viewsets.ModelViewSet):
+    """
+    اعلان‌های خودِ کاربر. هشدارهای ورود (`accounts.login_alerts`) روی دستگاهِ واردشده پنهان‌اند و
+    فقط دستگاه‌های پیشین می‌توانند آن‌ها را خوانده یا پاک کنند (شناسه از سرآیند X-Device-Id).
+    """
     serializer_class = NotificationSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    def _alert_access(self) -> dict:
+        if not hasattr(self, '_alert_access_cache'):
+            from accounts.login_alerts import notification_access, request_device_id
+            self._alert_access_cache = notification_access(self.request.user, request_device_id(self.request))
+        return self._alert_access_cache
+
+    def _hidden_ids(self):
+        from accounts.login_alerts import HIDDEN
+        return [nid for nid, state in self._alert_access().items() if state == HIDDEN]
+
+    def _locked_response(self, notification):
+        if notification.id in self._alert_access():
+            return Response({'detail': LOCKED_ALERT_MESSAGE, 'error': LOCKED_ALERT_MESSAGE},
+                            status=status.HTTP_403_FORBIDDEN)
+        return None
+
     def get_queryset(self):
-        return Notification.objects.filter(recipient=self.request.user).order_by('-created_at')
+        qs = Notification.objects.filter(recipient=self.request.user).order_by('-created_at')
+        hidden = self._hidden_ids()
+        return qs.exclude(id__in=hidden) if hidden else qs
+
+    def update(self, request, *args, **kwargs):
+        return self._locked_response(self.get_object()) or super().update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        from accounts.login_alerts import is_protected_alert
+        notification = self.get_object()
+        if is_protected_alert(notification):
+            # هشدار ورود هیچ‌وقت پاک نمی‌شود؛ دستگاه مجاز فقط آن را خوانده می‌کند
+            msg = 'هشدار امنیتی ورود پاک نمی‌شود؛ فقط می‌توان آن را خوانده کرد.'
+            return Response({'detail': msg, 'error': msg}, status=status.HTTP_403_FORBIDDEN)
+        return super().destroy(request, *args, **kwargs)
 
     @action(detail=True, methods=['post'], url_path='mark-read')
     def mark_read(self, request, pk=None):
         notification = self.get_object()
+        locked = self._locked_response(notification)
+        if locked:
+            return locked
         notification.is_read = True
         notification.save(update_fields=['is_read'])
         return Response({'status': 'marked_read', 'id': notification.id})
 
     @action(detail=False, methods=['post'], url_path='mark-all-read')
     def mark_all_read(self, request):
-        updated_count = Notification.objects.filter(recipient=request.user, is_read=False).update(is_read=True)
+        updated_count = (Notification.objects.filter(recipient=request.user, is_read=False)
+                         .exclude(id__in=list(self._alert_access())).update(is_read=True))
         return Response({'status': 'all_marked_read', 'updated_count': updated_count})
 
     @action(detail=False, methods=['get'], url_path='unread-count')
     def unread_count(self, request):
-        count = Notification.objects.filter(recipient=request.user, is_read=False).count()
+        count = self.get_queryset().filter(is_read=False).count()
         return Response({'unread_count': count})
 
 

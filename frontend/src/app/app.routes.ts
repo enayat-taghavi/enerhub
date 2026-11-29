@@ -1,4 +1,4 @@
-import { Route, Routes } from '@angular/router';
+import { Route, Router, Routes } from '@angular/router';
 import { inject } from '@angular/core';
 import { AuthStore } from './core/stores/auth.store';
 import { AuthService } from './core/auth/auth.service';
@@ -6,6 +6,10 @@ import { Login } from './modules/common/components/login/login';
 import { Layout } from './modules/common/components/layout/layout';
 import { AppLauncherComponent } from './modules/common/components/app-launcher/app-launcher';
 import { MyTasksComponent } from './modules/common/components/my-tasks/my-tasks';
+import { TaskCreatePageComponent } from './modules/common/components/tasks/task-create-page/task-create-page';
+import { TaskDetailPageComponent } from './modules/common/components/tasks/task-detail-page/task-detail-page';
+import { TaskThreadPageComponent } from './modules/common/components/tasks/task-thread-page/task-thread-page';
+import { ReminderEditPageComponent } from './modules/common/components/tasks/reminder-edit-page/reminder-edit-page';
 import { OutboxPageComponent } from './modules/common/components/outbox/outbox-page';
 import { OutboxErrorPageComponent } from './modules/common/components/outbox/outbox-error-page';
 import { ChatPageComponent } from './modules/common/components/communications/chat-page/chat-page.component';
@@ -24,6 +28,8 @@ import { CompaniesManagementComponent } from './modules/common/components/operat
 import { companiesLeaveGuard } from './modules/common/components/operations/companies/companies-leave.guard';
 import { Audit } from './modules/common/components/audit/audit';
 import { HealthDashboardComponent } from './modules/common/components/health-dashboard/health-dashboard';
+import { IntegrationsListComponent } from './modules/common/components/operations/operations-integrations/integrations-list/integrations-list';
+import { IntegrationDetailComponent } from './modules/common/components/operations/operations-integrations/integration-detail/integration-detail';
 import { ModuleRegistryService, WhFrontendModule } from './core/modules/module-registry.service';
 import { redirectToCompanyDocuments } from './core/modules/documents-archive-route';
 import { ActiveCompanyService } from './core/services/active-company.service';
@@ -72,13 +78,31 @@ export const routes: Routes = [
   { path: 'change-password', component: ChangePassword, canActivate: [AuthGuard] },
   // ─── پورتال لانچر برنامه‌ها (App Launcher) و کارهای من ──────────────
   { path: 'app/launcher', component: AppLauncherComponent, canActivate: [AuthGuard] },
-  // «کارهای من» داخل پوستهٔ برنامه‌ها (همان هدر، منوی برنامهٔ فعال و نوار پایین موبایل)
+  // نشانی قدیمی «کارهای من»: هدایت کامل به مسیر یکپارچهٔ `/app/tasks` با حفظ همهٔ پارامترهای جستجو
   {
     path: 'app/my-tasks',
+    redirectTo: (route) => inject(Router).createUrlTree(['/app/tasks'], { queryParams: route.queryParams }),
+    pathMatch: 'full',
+  },
+  // صفحهٔ یکپارچهٔ «کارهای من / کارها» و یادآوری‌ها
+  {
+    path: 'app/tasks',
     component: Layout,
     canActivate: [AuthGuard],
     data: { shell: 'my-tasks' },
-    children: [{ path: '', component: MyTasksComponent, data: { reuse: false } }]
+    children: [
+      { path: '', component: MyTasksComponent, data: { reuse: false } },
+      { path: 'new', component: TaskCreatePageComponent, data: { reuse: false } },
+      {
+        path: 'reminders',
+        redirectTo: (route) => inject(Router).createUrlTree(['/app/tasks'], { queryParams: { ...route.queryParams, tab: 'reminders' } }),
+        pathMatch: 'full',
+      },
+      { path: 'reminders/new', component: ReminderEditPageComponent, data: { reuse: false } },
+      { path: 'reminders/:id', component: ReminderEditPageComponent, data: { reuse: false } },
+      { path: ':id', component: TaskDetailPageComponent, data: { reuse: false } },
+      { path: ':id/thread/:assignmentId', component: TaskThreadPageComponent, data: { reuse: false } },
+    ]
   },
   // «صندوق خروجی» (صف ارسال آفلاین، خطاها و فرستاده‌شده‌ها): صفحهٔ کامل برای هر کاربر واردشده
   {
@@ -101,6 +125,20 @@ export const routes: Routes = [
       {
         path: '',
         loadComponent: () => import('./modules/common/components/my-devices/my-devices-page').then(m => m.MyDevicesPageComponent),
+        data: { reuse: false },
+      },
+    ]
+  },
+  // «ساخت شبا»: تبدیل حساب ↔ شبا برای هر کاربر واردشده؛ پیوندش را ماژول در منوی کاربر می‌گذارد (userMenu.links)
+  {
+    path: 'app/sheba-tool',
+    component: Layout,
+    canActivate: [AuthGuard],
+    data: { shell: 'my-tasks' },
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./modules/common/components/sheba-tool/sheba-tool-page').then(m => m.ShebaToolPageComponent),
         data: { reuse: false },
       },
     ]
@@ -128,6 +166,8 @@ export const routes: Routes = [
       { path: 'health', component: HealthDashboardComponent, data: { appScope: 'operations', reuse: false } },
       { path: 'audit', component: Audit, data: { appScope: 'security', reuse: true } },
       { path: 'sync-monitor', component: OperationsSyncMonitorComponent, data: { reuse: true } },
+      { path: 'integrations', component: IntegrationsListComponent, data: { reuse: true } },
+      { path: 'integrations/:code', component: IntegrationDetailComponent, data: { reuse: false } },
       { path: '', redirectTo: 'cockpit', pathMatch: 'full' }
     ]
   },

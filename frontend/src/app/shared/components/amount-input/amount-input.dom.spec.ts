@@ -76,9 +76,21 @@ describe('AmountInputComponent DOM Spec', () => {
     const inputEl = fixture.nativeElement.querySelector('input') as HTMLInputElement;
     expect(inputEl.value).toBe('1,250,000');
 
-    const expectedToman = new Intl.NumberFormat('fa-IR').format(125000);
-    expect(fixture.nativeElement.textContent).toContain('تومان');
-    expect(fixture.nativeElement.textContent).toContain(expectedToman);
+    // همان ارقام و جداکنندهٔ خود باکس
+    const toman = fixture.nativeElement.querySelector('[data-toman]') as HTMLElement;
+    expect(toman.textContent?.trim()).toBe('125,000 تومان');
+  });
+
+  it('tomanClass floats the toman text so it takes no height in the row', () => {
+    fixture.componentRef.setInput('tomanClass', 'absolute top-full');
+    component.writeValue(25114454);
+    fixture.detectChanges();
+
+    const toman = fixture.nativeElement.querySelector('[data-toman]') as HTMLElement;
+    expect(toman.textContent?.trim()).toBe('2,511,445 تومان');
+    expect(toman.classList).toContain('absolute');
+    expect(toman.classList).toContain('text-fg-muted');
+    expect(fixture.nativeElement.classList).toContain('relative');
   });
 
   it('leading zeros stripped', () => {

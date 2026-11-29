@@ -1,0 +1,43 @@
+<div class="max-w-3xl mx-auto p-3 sm:p-5 flex flex-col gap-4" dir="rtl" data-testid="sheba-tool-page">
+  <app-command-center>
+    <div cc-tabs class="flex items-center gap-3 min-w-0">
+      <button type="button" appAction="back" label="بازگشت" size="sm" (click)="goBack()" data-testid="sheba-tool-back"></button>
+      <h1 class="text-sm md:text-base font-black text-fg truncate">ساخت شبا</h1>
+    </div>
+  </app-command-center>
+
+  <section class="rounded-2xl border border-line bg-surface p-3 sm:p-4 flex flex-col gap-3" aria-labelledby="sheba-tool-manual-title" data-testid="sheba-tool-manual">
+    <div class="flex items-center gap-2">
+      <h2 id="sheba-tool-manual-title" class="flex-1 text-sm font-black text-fg">ورود دستی</h2>
+      <button type="button" appAction="close" label="پاک کردن" hint="خالی کردن کادرها" size="sm" (click)="clearManual()" data-testid="sheba-tool-clear"></button>
+    </div>
+    <p class="text-xs text-fg-muted leading-relaxed">شبا را بزنید تا بانک و حساب پر شود؛ یا بانک و حساب را بزنید تا شبا ساخته شود.</p>
+    <app-bank-account-fields [model]="manual" [companyId]="activeCompanyId"></app-bank-account-fields>
+  </section>
+
+  <section class="rounded-2xl border border-line bg-surface p-3 sm:p-4 flex flex-col gap-3" aria-labelledby="sheba-tool-excel-title" data-testid="sheba-tool-excel">
+    <div class="flex items-center gap-2">
+      <h2 id="sheba-tool-excel-title" class="flex-1 text-sm font-black text-fg">اکسل</h2>
+      <button type="button" appAction="download" label="دریافت نمونه" size="sm"
+              hint="نمونهٔ اکسل با فهرست بانک‌ها"
+              [busy]="downloadingTemplate" [disabled]="downloadingTemplate"
+              (click)="downloadTemplate()" data-testid="sheba-tool-template"></button>
+    </div>
+    <p class="text-xs text-fg-muted leading-relaxed">
+      در هر ردیف شبا، یا بانک و شماره حساب را بنویسید. فایل را بفرستید تا نتیجه با ستون‌های پرشده دانلود شود.
+    </p>
+    <app-file-upload accept=".xlsx" label="فایل اکسل را انتخاب کنید" [maxSizeMB]="5"
+                     [disabled]="converting" [selectedFile]="selectedFile"
+                     (fileSelected)="onFile($event)" data-testid="sheba-tool-upload"></app-file-upload>
+    @if (converting) {
+      <p class="text-xs font-bold text-indigo-700" role="status" data-testid="sheba-tool-converting">در حال تبدیل…</p>
+    } @else if (summary) {
+      <p class="text-xs font-bold" role="status" data-testid="sheba-tool-summary"
+         [class.text-emerald-700]="!summaryHasErrors" [class.text-amber-800]="summaryHasErrors">{{ summary }}</p>
+    }
+  </section>
+
+  <p class="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900 leading-relaxed" data-testid="sheba-tool-warning">
+    شبایی که از شماره حساب ساخته می‌شود محاسبه‌شده و تأییدنشده است؛ پیش از پرداخت آن را با بانک تطبیق دهید.
+  </p>
+</div>

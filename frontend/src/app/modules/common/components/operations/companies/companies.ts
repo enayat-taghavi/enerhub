@@ -40,6 +40,7 @@ import { isServerUnreachable } from '../../../../../core/services/server-reachab
 import { getStoredCurrentUserId } from '../../../../../core/services/sync-pull.service';
 import { LoadingSkeletonComponent } from '../../../../../shared/components/loading-skeleton/loading-skeleton.component';
 import { OfflinePendingBadgeComponent } from '../../../../../shared/components/offline-pending-badge/offline-pending-badge.component';
+import { FilePickDirective } from '../../../../../shared/directives/file-pick.directive';
 import { SvgIconDirective } from '../../../../../shared/icons/svg-icon.directive';
 import { ActionButtonComponent } from '../../../../../shared/components/action-button/action-button.component';
 import { TabBarComponent, TabDef } from '../../../../../shared/components/tab-bar/tab-bar.component';
@@ -55,11 +56,28 @@ import { CompanySettingsTabComponent } from './company-settings-tab/company-sett
 import { CompanyNumberingTabComponent } from './company-numbering-tab/company-numbering-tab.component';
 import { ExportDialogComponent } from '../../../../../shared/components/export-dialog/export-dialog.component';
 import { ExportColumnDef, ExportRequestPayload } from '../../../../../shared/components/export-dialog/export-dialog.types';
+import { faNumber } from '../../../../../core/utils/fa-number';
+import { FaNumberPipe } from '../../../../../shared/pipes/fa-number.pipe';
+import { DataTableComponent, TableColumnDirective } from '../../../../../shared/components/data-table/data-table.component';
+import { FilterCellDirective, LocalTableView } from '../../../../../shared/components/data-table/local-table-view';
+import { FormDraft } from '../../../../../core/utils/form-draft';
+import { DraftRestoredBarComponent } from '../../../../../shared/components/draft-restored-bar/draft-restored-bar.component';
+
+/** یک ردیف جدول «کاربران این شرکت»: عضویت خودکار (از انتساب‌ها) و دسترسی ثبت‌شده (مجوز حوزه‌ها) یک کاربر با هم */
+export interface CompanyPersonRow {
+  key: string;
+  user: number;
+  full_name: string;
+  username: string;
+  /** منبع‌های عضویت خودکار؛ تهی یعنی فقط از راه دسترسی ثبت‌شده پیوند دارد */
+  sources: string[];
+  access: UserCompanyAccess | null;
+}
 
 @Component({
   selector: 'app-companies-management',
   standalone: true,
-  imports: [CommonModule, NgOptimizedImage, FormsModule, DateInputComponent, SvgIconDirective, ActionButtonComponent, TabBarComponent, ServerUrlPipe, PersianDatePipe, LoadingSkeletonComponent, OfflinePendingBadgeComponent, DocumentPreviewComponent, CommandCenterComponent, AmountInputComponent, SmartDeleteModalComponent, ExcelImportModal, CompanyProjectsTabComponent, CompanyWorkflowTabComponent, CompanyChatScopeCardComponent, CompanySettingsTabComponent, CompanyNumberingTabComponent, ExportDialogComponent],
+  imports: [FilePickDirective, FaNumberPipe, CommonModule, NgOptimizedImage, FormsModule, DateInputComponent, SvgIconDirective, ActionButtonComponent, TabBarComponent, ServerUrlPipe, PersianDatePipe, LoadingSkeletonComponent, OfflinePendingBadgeComponent, DocumentPreviewComponent, CommandCenterComponent, AmountInputComponent, SmartDeleteModalComponent, ExcelImportModal, CompanyProjectsTabComponent, CompanyWorkflowTabComponent, CompanyChatScopeCardComponent, CompanySettingsTabComponent, CompanyNumberingTabComponent, ExportDialogComponent, DataTableComponent, TableColumnDirective, FilterCellDirective, DraftRestoredBarComponent],
   providers: [CompanyStudioContextService],
   templateUrl: './companies.html',
   styleUrls: ['./companies.css']
@@ -161,8 +179,6 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     permissions: PLATFORM_ENTITY_ICONS.permissions,
     projects: PLATFORM_ENTITY_ICONS.projects,
   } as const;
-
-  private static readonly FA_NUMBER = new Intl.NumberFormat('fa-IR');
 
 
   // وضعیت مدال ثبت و ویرایش
@@ -281,7 +297,7 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
   /** پس از کارهای استودیو، فهرست فقط وقتی دیده می‌شود دوباره دریافت شود */
   private reloadListIfVisible(): void {
     if (this.viewMode === 'list') {
-      this.loadCompanies();
+      this.loadCompanies(true);
     }
   }
 
@@ -318,36 +334,149 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     this.studioSnapshot = JSON.stringify(snap);
   }
 
-  private hasPendingSubForms(): boolean {
-    return !!this.studioSelectedUserId;
-  }
-
+  /** فرم اصلی با آخرین دادهٔ سرور فرق دارد یا لوگوی تازه هنوز فرستاده نشده (تب‌های مشارکتی پیش‌نویس خودشان را دارند) */
   hasUnsavedChanges(): boolean {
     if (this.leavingAfterSave || this.viewMode !== 'studio' || !this.companyModal.isOpen || this.studioLoading) return false;
     if (this.studioSnapshot !== null && JSON.stringify(this.companyModal.data) !== this.studioSnapshot) return true;
-    if (this.selectedLogoFile || this.isLogoCleared) return true;
-    // فرم‌های ذخیره‌نشدهٔ تب‌ها و بخش‌های مشارکتی ماژول‌ها
-    return this.hasPendingSubForms() || this.studioContext.isDirty();
+    return !!this.selectedLogoFile || this.isLogoCleared;
   }
 
-  /** پرسش پیش از خروج از استودیو؛ گارد مسیر و دکمه‌های بازگشت از همین استفاده می‌کنند */
-  async confirmLeave(): Promise<boolean> {
-    if (!this.hasUnsavedChanges()) return true;
-    return this.confirmAction({
-      title: 'تغییرات ذخیره نشده',
-      message: 'تغییراتی که در این شرکت داده‌اید هنوز ذخیره نشده است. با خروج، این تغییرات از بین می‌رود.',
-      type: 'warning',
-      confirmText: 'خروج بدون ذخیره',
-      cancelText: 'ماندن در صفحه'
-    });
+  // ═════════════════════════════════════════════════════════════════════
+  // پیش‌نویس روی دستگاه: با خروج از استودیو چیزی پرسیده نمی‌شود، نوشته‌ها با برگشت سر جایشان است
+  // ═════════════════════════════════════════════════════════════════════
+  /** نسخهٔ رکورد سرور (updated_at) برای تشخیص تغییر رکورد پس از پیش‌نویس */
+  private studioVersion: string | null = null;
+  private destroyed = false;
+
+  /** فیلدهای ویرایشی فرم اصلی؛ لوگو، مدارک و شناسه جدا روی سرور ثبت می‌شوند */
+  private editableStudioData(): Partial<typeof this.companyModal.data> {
+    const rest: Partial<typeof this.companyModal.data> = { ...this.companyModal.data };
+    delete rest.id;
+    delete rest.logo;
+    delete rest.articles_of_association;
+    delete rest.latest_gazette;
+    return rest;
   }
 
-  @HostListener('window:beforeunload', ['$event'])
-  onBeforeUnload(event: BeforeUnloadEvent): void {
-    if (this.hasUnsavedChanges()) {
-      event.preventDefault();
-      event.returnValue = '';
+  readonly draft = new FormDraft<{ data: Partial<CompaniesManagementComponent['companyModal']['data']>; logoCleared: boolean }>({
+    form: 'company-studio',
+    recordId: () => this.companyModal.data.id,
+    userId: () => getStoredCurrentUserId(),
+    version: () => this.studioVersion,
+    snapshot: () => ({ data: this.editableStudioData(), logoCleared: this.isLogoCleared }),
+    apply: (v) => {
+      this.companyModal.data = { ...this.companyModal.data, ...(v?.data || {}) };
+      if (v?.logoCleared) {
+        this.selectedLogoFile = null;
+        this.logoPreviewUrl = null;
+        this.isLogoCleared = true;
+        this.companyModal.data.logo = null;
+      }
+      this.cdr.markForCheck();
+    },
+    reset: () => {
+      const base = this.studioSnapshot !== null ? JSON.parse(this.studioSnapshot) : this.getEmptyCompanyData();
+      this.companyModal = { ...this.companyModal, data: base, errors: {} };
+      this.selectedLogoFile = null;
+      this.isLogoCleared = false;
+      this.logoPreviewUrl = this.logoUrlFor(base.logo);
+      this.cdr.markForCheck();
+      // پاک شدن لوگوی پیش‌نویس پیش از آغاز دوباره تمام شود تا لوگوی کهنه برنگردد
+      void this.draft.flush().then(() => this.draft.start());
+    },
+    attachments: {
+      snapshot: () => this.selectedLogoFile
+        ? [{ id: 'logo', name: this.selectedLogoFile.name, type: this.selectedLogoFile.type, blob: this.selectedLogoFile }]
+        : [],
+      apply: (items) => {
+        const logo = items.find(i => i.id === 'logo');
+        if (!logo || this.selectedLogoFile) return;
+        this.onLogoFileSelected(new File([logo.blob], logo.name, { type: logo.type }));
+      },
+    },
+  });
+
+  /** فرم «تخصیص دسترسی» تب دسترسی (کاربر انتخاب‌شده و قالب مجوز هنوز ثبت‌نشده) */
+  readonly accessDraft = new FormDraft<{ userId: number | null; query: string; role: string; template: string; isDefault: boolean }>({
+    form: 'company-studio-access',
+    recordId: () => this.companyModal.data.id,
+    userId: () => getStoredCurrentUserId(),
+    snapshot: () => ({
+      userId: this.studioSelectedUserId,
+      query: this.userSearchQuery,
+      role: this.studioRoleInCompany,
+      template: this.studioTemplate,
+      isDefault: this.studioIsDefaultAccess,
+    }),
+    apply: (v) => {
+      this.studioSelectedUserId = v?.userId ?? null;
+      this.userSearchQuery = v?.query || '';
+      this.studioRoleInCompany = v?.role || '';
+      this.studioTemplate = v?.template || '';
+      this.studioIsDefaultAccess = !!v?.isDefault;
+      this.cdr.markForCheck();
+    },
+    reset: () => {
+      this.resetAccessForm();
+      this.accessDraft.start();
+    },
+  });
+
+  private resetAccessForm(): void {
+    this.studioSelectedUserId = null;
+    this.userSearchQuery = '';
+    this.studioRoleInCompany = '';
+    this.studioTemplate = '';
+    this.studioIsDefaultAccess = false;
+    this.cdr.markForCheck();
+  }
+
+  @HostListener('input')
+  @HostListener('change')
+  @HostListener('click')
+  onDraftActivity(): void {
+    if (this.viewMode !== 'studio' || !this.companyModal.isOpen || this.studioLoading) return;
+    this.draft.touch();
+    if (this.companyModal.data.id) this.accessDraft.touch();
+  }
+
+  /**
+   * پس از ذخیرهٔ موفق (یا رفتن به صف آفلاین): پیش‌نویس پاک و دوباره از دادهٔ سرور آغاز می‌شود.
+   * نوشته‌های هم‌زمان با ذخیره و لوگوی هنوز نرسیده در پیش‌نویس تازه می‌مانند.
+   */
+  private async restartDraft(): Promise<void> {
+    const id = this.companyModal.data.id;
+    this.draft.finish();
+    // پاک شدن فایل‌های پیش‌نویس قبلی پیش از start تازه تمام شود تا لوگوی کهنه برنگردد
+    await this.draft.flush();
+    if (this.destroyed || this.viewMode !== 'studio' || this.companyModal.data.id !== id) return;
+    const typed = this.hasUnsavedChanges() ? { data: this.companyModal.data, cleared: this.isLogoCleared } : null;
+    if (typed && this.studioSnapshot !== null) {
+      // نقطهٔ شروع = دادهٔ سرور، تا تفاوت نوشته‌های کاربر در پیش‌نویس ذخیره شود
+      this.companyModal.data = JSON.parse(this.studioSnapshot);
+      this.isLogoCleared = false;
     }
+    this.draft.start();
+    if (typed) {
+      this.companyModal.data = typed.data;
+      this.isLogoCleared = typed.cleared;
+      this.draft.touch();
+    }
+  }
+
+  /**
+   * گارد مسیر: پیش‌نویس همین حالا نوشته می‌شود؛ فقط اگر لوگوی انتخاب‌شده روی دستگاه جا نشد پرسیده می‌شود.
+   */
+  async confirmLeave(): Promise<boolean> {
+    this.accessDraft.saveNow();
+    if (await this.draft.flush()) return true;
+    return this.confirmAction({
+      title: 'فایل‌ها جا نشدند',
+      message: 'فایل‌های پیوست روی این دستگاه جا نشدند و با خروج از بین می‌روند. خارج می‌شوید؟',
+      type: 'warning',
+      confirmText: 'خروج',
+      cancelText: 'ماندن'
+    });
   }
 
   private setupRealtimeAndOfflineListeners(): void {
@@ -376,6 +505,9 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
       });
     }
 
+    // اتصال دوباره یا برگشت به برنامه: رویدادهای از دست‌رفته با بازخوانی بی‌صدای فهرست جبران می‌شود
+    this.ws?.liveRefresh$?.().pipe(takeUntil(this.destroy$)).subscribe(() => this.reloadListIfVisible());
+
     // ۲. شنود تغییرات زنده کش و صف آفلاین SWR جهت دریافت نتایج پس‌زمینه
     this.offlineSync.liveDataUpdates$.pipe(takeUntil(this.destroy$)).subscribe(({ url, data }) => {
       if (!url) return;
@@ -402,6 +534,9 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    this.draft.destroy();
+    this.accessDraft.destroy();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -437,8 +572,8 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     this.applyFilter();
   }
 
-  loadCompanies(): void {
-    this.isLoading = true;
+  loadCompanies(silent = false): void {
+    if (!silent) this.isLoading = true;
     this.listLoadError = false;
     // حالت محدود: فقط شرکت‌هایی که دست‌کم یک بخش آن‌ها خواندنی است، همراه سطح هر بخش
     const source$: Observable<Company[] | { results: Company[]; count: number }> = this.isRestricted
@@ -459,6 +594,11 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.isLoading = false;
+        // بازخوانی بی‌صدا فهرست نشان‌داده‌شده را با خطا پاک نمی‌کند
+        if (silent && this.companies.length) {
+          this.cdr.markForCheck();
+          return;
+        }
         this.listLoadError = true;
         // قطعی سرور (از جمله ۵۲۰ تا ۵۳۰ تونل) با حالت خطای صفحه نشان داده می‌شود، نه toast
         if (this.network.isOnline && !isServerUnreachable(err?.status ?? 0)) {
@@ -488,8 +628,7 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  onLogoFileSelected(event: any): void {
-    const file = event.target?.files?.[0];
+  onLogoFileSelected(file: File): void {
     if (file) {
       this.selectedLogoFile = file;
       this.isLogoCleared = false;
@@ -499,6 +638,7 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       };
       reader.readAsDataURL(file);
+      this.draft.touch();
     }
   }
 
@@ -509,6 +649,7 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     if (this.companyModal.data) {
       this.companyModal.data.logo = null;
     }
+    this.draft.touch();
     this.cdr.markForCheck();
   }
 
@@ -1035,7 +1176,9 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     this.tabLoadError = {};
     this.studioContext.setCompany(null);
     this.takeStudioSnapshot();
+    this.studioVersion = null;
     this.viewMode = 'studio';
+    this.draft.start();
     this.cdr.markForCheck();
   }
 
@@ -1120,9 +1263,14 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     };
     this.studioContext.setCompany(company);
     this.takeStudioSnapshot();
+    this.studioVersion = company.updated_at || null;
+    this.viewMode = 'studio';
+    // پیش‌نویس ثبت‌نشدهٔ همین شرکت (اگر هست) روی فرم می‌نشیند
+    this.draft.start();
+    this.accessDraft.start();
     if (this.pendingLogoFromNavigation) {
-      // لوگوی ثبت‌نشده تغییر ذخیره‌نشده حساب می‌شود تا بی‌صدا از دست نرود
-      this.onLogoFileSelected({ target: { files: [this.pendingLogoFromNavigation] } });
+      // لوگوی ثبت‌نشده تغییر ذخیره‌نشده حساب می‌شود و در پیش‌نویس می‌ماند تا بی‌صدا از دست نرود
+      this.onLogoFileSelected(this.pendingLogoFromNavigation);
       this.pendingLogoFromNavigation = null;
     }
 
@@ -1160,7 +1308,7 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** بازگشت به فهرست؛ گارد مسیر پیش از خروج دربارهٔ تغییرات ذخیره‌نشده می‌پرسد */
+  /** بازگشت به فهرست؛ نوشته‌های ثبت‌نشده در پیش‌نویس می‌مانند */
   closeCompanyModal(): void {
     if (this.router) {
       this.router.navigate([this.listUrl]).then((ok) => {
@@ -1206,11 +1354,7 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     return nationalIdChecksumValid(id);
   }
 
-  onCoreDocSelected(event: any, docType: 'articles_of_association' | 'latest_gazette'): void {
-    const input = event.target as HTMLInputElement | null;
-    const file = input?.files?.[0];
-    // پاک کردن input تا انتخاب دوبارهٔ همان فایل هم رویداد بدهد
-    if (input) input.value = '';
+  onCoreDocSelected(file: File, docType: 'articles_of_association' | 'latest_gazette'): void {
     if (!file || !this.companyModal.data.id || this.uploadingCoreDoc[docType]) return;
     if (file.size > CompaniesManagementComponent.CORE_DOC_MAX_BYTES) {
       this.toast.error('حجم فایل نباید بیش از ۲۰ مگابایت باشد.');
@@ -1390,6 +1534,7 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
             // پاسخ خوش‌بینانهٔ صف آفلاین شناسهٔ موقت دارد؛ داده‌های فرم همان چیزی است که در صف رفت
             this.isQueuedSave = true;
             this.takeStudioSnapshot();
+            void this.restartDraft();
             this.toast.info(`ویرایش «${d.name || 'شرکت'}» در صف ارسال است و پس از اتصال ثبت می‌شود.`);
             if (this.selectedLogoFile || this.isLogoCleared) {
               this.toast.warning('تغییر لوگو فقط در حالت برخط ذخیره می‌شود؛ پس از اتصال دوباره ذخیره کنید.');
@@ -1402,6 +1547,7 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
           this.applySavedCompany(updated, sentDataJson);
           this.activeCompanyService.loadAvailableCompanies().subscribe();
           this.finishLogoChange(companyId).then((changed) => {
+            void this.restartDraft();
             if (!changed) return;
             this.api.getById(companyId).subscribe({
               next: (fresh) => {
@@ -1426,6 +1572,8 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
             // شناسهٔ موقت منفی است؛ رفتن به /companies/-N به getById ناموفق می‌رسد (E1)
             this.isQueuedCreate = true;
             this.takeStudioSnapshot();
+            // ثبت در صف آفلاین پذیرفته شد: پیش‌نویس «شرکت تازه» دیگر لازم نیست
+            this.draft.finish();
             this.toast.info(`شرکت «${payload.name}» در صف ارسال است و پس از اتصال ثبت می‌شود.`);
             if (this.selectedLogoFile) {
               this.toast.warning('لوگو پس از ثبت شرکت در سرور باید از استودیوی همان شرکت بارگذاری شود.');
@@ -1435,6 +1583,7 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
           }
           // شرکت ثبت شد؛ تا رفتن به نشانی شرکت تازه دکمهٔ ثبت قفل می‌ماند تا POST تکراری نرود
           this.companyModal.isSubmitting = true;
+          this.draft.finish();
           this.toast.success(`شرکت «${created.name}» با موفقیت ثبت شد.`);
           this.activeCompanyService.loadAvailableCompanies().subscribe();
           const logoFile = this.selectedLogoFile;
@@ -1636,9 +1785,6 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
   }
 
   /** شمارنده و ردیف با رقم فارسی (ت۷) */
-  fa(n: number | null | undefined): string {
-    return CompaniesManagementComponent.FA_NUMBER.format(n ?? 0);
-  }
 
   get studioTitle(): string {
     if (!this.companyModal.isEdit) return 'ثبت شرکت جدید';
@@ -1681,6 +1827,7 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     this.studioSelectedUserId = null;
     this.userActiveIndex = -1;
     this.openUserList();
+    this.accessDraft.touch();
   }
 
   onUserComboKeydown(event: KeyboardEvent): void {
@@ -1717,12 +1864,14 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     this.userSearchQuery = this.userDisplayName(u);
     this.isUserListOpen = false;
     this.userActiveIndex = -1;
+    this.accessDraft.touch();
   }
 
   clearSelectedUser(): void {
     this.studioSelectedUserId = null;
     this.userSearchQuery = '';
     this.userActiveIndex = -1;
+    this.accessDraft.touch();
   }
 
   /** فهرست کاربران سامانه فقط وقتی تب «دسترسی» باز می‌شود، یک بار دریافت می‌شود */
@@ -1778,11 +1927,9 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     }).subscribe({
       next: (created) => {
         this.toast.success('دسترسی کاربر با موفقیت ثبت شد.');
-        this.studioSelectedUserId = null;
-        this.userSearchQuery = '';
-        this.studioRoleInCompany = '';
-        this.studioTemplate = '';
-        this.studioIsDefaultAccess = false;
+        this.resetAccessForm();
+        this.accessDraft.finish();
+        this.accessDraft.start();
         const userObj = this.systemUsers.find(u => u.id === (created.user || targetUserId));
         const fullAccess: UserCompanyAccess = {
           ...created,
@@ -1944,7 +2091,7 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     const levels = acc.section_levels || {};
     const granted = this.permissionSections.filter(s => (levels[s.key] || 'none') !== 'none');
     if (granted.length === 0) return 'فقط پیوند (بدون مجوز حوزه)';
-    return `${this.fa(granted.length)} حوزه از ${this.fa(this.permissionSections.length)}`;
+    return `${faNumber(granted.length)} حوزه از ${faNumber(this.permissionSections.length)}`;
   }
 
   /** بخش حساس فقط با مدیر کل (ت۹) */
@@ -1958,9 +2105,93 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     this.editingLevels = { ...(acc.section_levels || {}) };
     this.cdr.markForCheck();
     // ویرایشگر هم در جدول دسکتاپ و هم در کارت موبایل هست؛ فوکوس به نمونهٔ دیدنی
-    setTimeout(() => ['tpl_d', 'tpl_m']
-      .map(p => document.getElementById(p + acc.id) as HTMLElement | null)
-      .find(el => !!el?.offsetParent)?.focus());
+    setTimeout(() => Array.from(document.querySelectorAll<HTMLElement>(`[data-tpl-access="${acc.id}"]`))
+      .find(el => !!el.offsetParent)?.focus());
+  }
+
+  // ─── جدول یگانهٔ «کاربران این شرکت» (اعضای خودکار + مجوز حوزه‌ها) ───
+  private peopleCache: { members: CompanyMember[]; accesses: UserCompanyAccess[]; spec: CompanyPermissionSpec | null; rows: CompanyPersonRow[] } | null = null;
+
+  /** هر کاربر یک ردیف: نخست دارندگان دسترسی ثبت‌شده (به ترتیب فهرست)، سپس اعضای خودکار بی‌دسترسی */
+  get companyPeople(): CompanyPersonRow[] {
+    const c = this.peopleCache;
+    if (c && c.members === this.companyMembers && c.accesses === this.studioAccesses && c.spec === this.permissionSpec) return c.rows;
+    const members = new Map(this.companyMembers.map(m => [m.user_id, m]));
+    const rows: CompanyPersonRow[] = this.studioAccesses.map(acc => {
+      const m = members.get(acc.user);
+      return {
+        key: `u${acc.user}`, user: acc.user,
+        full_name: acc.user_full_name || m?.user_full_name || acc.username || 'کاربر سیستم',
+        username: acc.username || m?.username || '',
+        sources: m?.sources || [], access: acc,
+      };
+    });
+    const withAccess = new Set(this.studioAccesses.map(a => a.user));
+    for (const m of this.companyMembers) {
+      if (withAccess.has(m.user_id)) continue;
+      rows.push({ key: `u${m.user_id}`, user: m.user_id, full_name: m.user_full_name || m.username, username: m.username, sources: m.sources || [], access: null });
+    }
+    this.peopleCache = { members: this.companyMembers, accesses: this.studioAccesses, spec: this.permissionSpec, rows };
+    return rows;
+  }
+
+  /** «۶ انتساب» یا «بدون انتساب» (عضو خودکار نیست) */
+  membershipLabel(row: CompanyPersonRow): string {
+    return row.sources.length ? `${faNumber(row.sources.length)} انتساب` : 'بدون انتساب';
+  }
+
+  personAccessSummary(row: CompanyPersonRow): string {
+    return row.access ? this.accessSummary(row.access) : 'بدون مجوز حوزه';
+  }
+
+  /** حوزه‌های دارای مجوز یک ردیف برای نمای جزئیات: «بانک: فقط خواندن» */
+  grantedSectionLabels(acc: UserCompanyAccess): string[] {
+    const levels = acc.section_levels || {};
+    return this.permissionSections
+      .filter(s => (levels[s.key] || 'none') !== 'none')
+      .map(s => `${s.label_fa}: ${this.levelLabel(s, levels[s.key])}`);
+  }
+
+  readonly peopleView = new LocalTableView<CompanyPersonRow>(() => this.companyPeople, {
+    full_name: { value: r => r.full_name, filter: 'text' },
+    username: { value: r => r.username, filter: 'text' },
+    membership: { value: r => this.membershipLabel(r), filter: 'list' },
+    permissions: { value: r => this.personAccessSummary(r), filter: 'list' },
+    role: { value: r => r.access?.role_in_company || '', filter: 'list' },
+    is_default: { value: r => (r.access?.is_default ? 'پیش‌فرض' : ''), filter: 'list' },
+    created_at: { value: r => r.access?.created_at || '' },
+  });
+
+  /** «ویرایش مجوزها»: ردیف باز می‌شود و ویرایشگر در جزئیات همان ردیف می‌آید */
+  editPersonAccess(row: CompanyPersonRow, table: DataTableComponent): void {
+    if (!row.access || !this.canEditAccessRow(row.access)) return;
+    if (!table.isRowExpanded(row)) table.toggleRowExpand(row);
+    this.startEditLevels(row.access);
+  }
+
+  /** بستن ردیفی که ویرایشش باز است، ویرایش را بی‌ذخیره رها می‌کند */
+  onPeopleRowExpanded(ev: { row: CompanyPersonRow; expanded: boolean }): void {
+    if (!ev.expanded && ev.row.access?.id != null && ev.row.access.id === this.editingAccessId) {
+      this.editingAccessId = null;
+      this.editingLevels = {};
+      this.cdr.markForCheck();
+    }
+  }
+
+  /** عضو بی‌دسترسی: فرم «تخصیص دسترسی» با همین کاربر پر و فوکوس به قالب مجوزها */
+  grantAccessTo(row: CompanyPersonRow): void {
+    if (row.access || !this.canWriteAccess) return;
+    this.studioSelectedUserId = row.user;
+    this.userSearchQuery = row.full_name;
+    this.isUserListOpen = false;
+    this.userActiveIndex = -1;
+    this.accessDraft.touch();
+    this.cdr.markForCheck();
+    setTimeout(() => {
+      const el = document.getElementById('studio_acc_template');
+      el?.scrollIntoView({ block: 'center' });
+      el?.focus();
+    });
   }
 
   cancelEditLevels(): void {

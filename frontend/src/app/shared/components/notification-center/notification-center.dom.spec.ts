@@ -50,7 +50,7 @@ describe('NotificationCenterComponent DOM & Browser Unit Test (Type 1 Vitest + J
   let mockHttp: { get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> };
   let mockRouter: { navigate: ReturnType<typeof vi.fn>; navigateByUrl: ReturnType<typeof vi.fn> };
   let mockAuth: { user: ReturnType<typeof vi.fn> };
-  let mockWs: { notifications$: Subject<any> };
+  let mockWs: { notifications$: Subject<any>; resume$: Subject<void>; liveRefresh$: () => Subject<void> };
   let mockRegistry: { getExtensions: ReturnType<typeof vi.fn> };
   let mockCommService: { isChatDrawerOpen: { set: ReturnType<typeof vi.fn> } };
 
@@ -98,8 +98,11 @@ describe('NotificationCenterComponent DOM & Browser Unit Test (Type 1 Vitest + J
       user: vi.fn().mockReturnValue({ permissions: [], is_superuser: false })
     };
 
+    const resume$ = new Subject<void>();
     mockWs = {
-      notifications$: new Subject<any>()
+      notifications$: new Subject<any>(),
+      resume$,
+      liveRefresh$: () => resume$
     };
 
     mockCommService = {
@@ -403,6 +406,32 @@ describe('NotificationCenterComponent DOM & Browser Unit Test (Type 1 Vitest + J
     expect(markBtnAfter).toBeNull();
   });
 
+  it('g2) A login alert this device may not close (403) goes back to unread', () => {
+    const alert: NotificationItem = {
+      id: 702, title: 'ورود از دستگاه تازه', message: 'm', notification_type: 'new_device_login',
+      target_model: 'UserLoginLog', target_id: '9', is_read: false, created_at: '2026-11-18T10:00:00Z'
+    };
+    currentUnreadCount = 1;
+    currentNotifications = [alert];
+    mockHttp.post.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 403 })));
+    fixture.detectChanges();
+    openPanel();
+
+    component.markAsRead(alert);
+
+    expect(alert.is_read).toBe(false);
+    expect(component.unreadCount()).toBe(1);
+  });
+
+  it('g3) Mark-all-read reloads the list and the count from the server', () => {
+    fixture.detectChanges();
+    mockHttp.get.mockClear();
+    component.markAllAsRead();
+    const urls = mockHttp.get.mock.calls.map((c: unknown[]) => String(c[0]));
+    expect(urls.some((u: string) => u.endsWith('/notifications/'))).toBe(true);
+    expect(urls.some((u: string) => u.includes('/notifications/unread-count/'))).toBe(true);
+  });
+
   it('h) Clicking a chat notification (target_model === Conversation or notification_type === chat_message) opens the chat drawer', () => {
     const chatItem: NotificationItem = {
       id: 801,
@@ -547,6 +576,49 @@ describe('NotificationCenterComponent DOM & Browser Unit Test (Type 1 Vitest + J
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('k2) Back to the app or socket reconnect: count and open list reload without a websocket message', () => {
+    vi.useFakeTimers();
+    try {
+      currentUnreadCount = 1;
+      fixture.detectChanges();
+      openPanel();
+
+      currentUnreadCount = 3;
+      currentNotifications = [{
+        id: 992, title: 'اعلان زمان پس‌زمینه', message: 'رسیده هنگام قطع سوکت', notification_type: 'info',
+        target_model: null, target_id: null, is_read: false, created_at: '2026-11-19T10:00:00Z'
+      }];
+      mockWs.resume$.next();
+      vi.advanceTimersByTime(500);
+      fixture.detectChanges();
+
+      expect(component.unreadCount()).toBe(3);
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('اعلان زمان پس‌زمینه');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('k3) The refresh button reloads count and list and keeps the panel open', () => {
+    currentUnreadCount = 0;
+    fixture.detectChanges();
+    openPanel();
+
+    currentUnreadCount = 2;
+    currentNotifications = [{
+      id: 993, title: 'اعلان با نوسازی', message: 'متن', notification_type: 'info',
+      target_model: null, target_id: null, is_read: false, created_at: '2026-11-19T10:00:00Z'
+    }];
+    const btn = fixture.nativeElement.querySelector('button[aria-label="نوسازی اعلان‌ها"]') as HTMLButtonElement;
+    expect(btn).toBeTruthy();
+    btn.click();
+    fixture.detectChanges();
+
+    expect(component.unreadCount()).toBe(2);
+    expect(component.isOpen()).toBe(true);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('اعلان با نوسازی');
   });
 
   it('l) Offline: when the server is unreachable the count and list stay and nothing throws', () => {

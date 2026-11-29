@@ -142,7 +142,7 @@ describe('MobileBottomNavComponent (DOM specs)', () => {
     expect(overlayOpened).toBe(true);
   });
 
-  it('5. with the chat drawer open on the list, tapping my work closes the drawer first and navigates to /app/my-tasks', () => {
+  it('5. with the chat drawer open on the list, tapping my work closes the drawer first and navigates to /app/tasks', () => {
     const nav = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     mockComm.isChatAvailable.set(true);
     mockComm.isChatDrawerOpen.set(true);
@@ -152,7 +152,7 @@ describe('MobileBottomNavComponent (DOM specs)', () => {
     (fixture.nativeElement.querySelector('[data-testid="bottom-nav-work"]') as HTMLButtonElement).click();
 
     expect(mockComm.toggleChatDrawer).toHaveBeenCalledTimes(1);
-    expect(nav).toHaveBeenCalledWith('/app/my-tasks');
+    expect(nav).toHaveBeenCalledWith('/app/tasks');
   });
 
   it('6. clicking an item tab emits itemSelect with the item id; clicking more opens the more sheet', () => {
@@ -484,29 +484,43 @@ describe('MobileBottomNavComponent (DOM specs)', () => {
       expect(work.textContent).toContain('+99');
     });
 
-    it('(2) in a shell, clicking it navigates to /app/my-tasks and it is not active', () => {
+    it('(2) in a shell, clicking it navigates to /app/tasks and it is not active', () => {
       const nav = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
       fixture.componentRef.setInput('items', sampleItems);
       fixture.detectChanges();
       const work = fixture.nativeElement.querySelector('[data-testid="bottom-nav-work"]') as HTMLButtonElement;
       expect(work.getAttribute('aria-current')).toBeNull();
       work.click();
-      expect(nav).toHaveBeenCalledWith('/app/my-tasks');
+      expect(nav).toHaveBeenCalledWith('/app/tasks');
     });
 
-    it('(3) work tab is active when the router url is /app/my-tasks (after navigation) and not otherwise', () => {
+    it('(3) work tab is active on /app/tasks, /app/tasks/42, and legacy /app/my-tasks; tapping on /app/tasks/42 goes back to /app/tasks', () => {
       const router = TestBed.inject(Router);
+      const nav = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
       fixture.componentRef.setInput('items', sampleItems);
       fixture.detectChanges();
       const work = () => fixture.nativeElement.querySelector('[data-testid="bottom-nav-work"]') as HTMLButtonElement;
       expect(work().getAttribute('aria-current')).toBeNull();
 
-      (router.events as any).next(new NavigationEnd(1, '/app/my-tasks', '/app/my-tasks'));
+      (router.events as any).next(new NavigationEnd(1, '/app/tasks', '/app/tasks'));
       fixture.detectChanges();
       expect(work().getAttribute('aria-current')).toBe('page');
       expect(fixture.nativeElement.querySelector('[data-testid="bottom-nav-more-dot"]')).toBeNull();
 
-      (router.events as any).next(new NavigationEnd(2, '/app/wh/items', '/app/wh/items'));
+      (router.events as any).next(new NavigationEnd(2, '/app/tasks/42', '/app/tasks/42'));
+      fixture.detectChanges();
+      expect(work().getAttribute('aria-current')).toBe('page');
+
+      // شبیه‌سازی قرار داشتن روی زیرمسیر /app/tasks/42 هنگام زدن «کار من»
+      Object.defineProperty(router, 'url', { configurable: true, get: () => '/app/tasks/42' });
+      work().click();
+      expect(nav).toHaveBeenCalledWith('/app/tasks');
+
+      (router.events as any).next(new NavigationEnd(3, '/app/my-tasks', '/app/my-tasks'));
+      fixture.detectChanges();
+      expect(work().getAttribute('aria-current')).toBe('page');
+
+      (router.events as any).next(new NavigationEnd(4, '/app/wh/items', '/app/wh/items'));
       fixture.detectChanges();
       expect(work().getAttribute('aria-current')).toBeNull();
     });

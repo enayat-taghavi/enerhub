@@ -9,6 +9,7 @@ import { catchError, switchMap, throwError, BehaviorSubject, filter, take } from
 import { AuthService } from './auth.service';
 import { SessionTabService, DEFAULT_ACTIVE_APP_MODULE } from '../services/session-tab.service';
 import { environment } from '../../../environments/environment';
+import { getDeviceId } from '../utils/device-id';
 
 /**
  * وضعیت رفرش — برای مدیریت درخواست‌های همزمان
@@ -110,6 +111,8 @@ function addToken(req: HttpRequest<unknown>, token: string, sessionTab?: Session
     'X-Active-Role': activeRole,
     'X-Active-App': activeApp,
     'X-Client-Tab-Id': clientTabId,
+    // هشدارهای ورود روی دستگاهِ واردشده پنهان‌اند و فقط دستگاه‌های پیشین می‌بندندشان (login_alerts.py)
+    'X-Device-Id': getDeviceId(),
   };
 
   const activeCompanyId = typeof window !== 'undefined'

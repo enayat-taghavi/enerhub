@@ -9,7 +9,7 @@
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 
-from .models import ProjectSection, SectionAssignment
+from .models import Project, ProjectSection, SectionAssignment
 
 
 def assignments_in_companies_q(company_ids, prefix=''):
@@ -52,6 +52,41 @@ def assignments_covering_section(section):
     section: نمونهٔ ProjectSection یا شناسهٔ آن.
     """
     return SectionAssignment.objects.filter(covering_section_q(section), is_active=True)
+
+
+def _project_chain(project):
+    """(project_id, company_id) برای نمونهٔ پروژه یا شناسهٔ آن؛ بی‌کوئری اگر نمونهٔ Project باشد."""
+    if isinstance(project, Project):
+        return project.pk, project.company_id
+    row = Project.objects.filter(pk=project).values_list('id', 'company_id').first()
+    return row or (None, None)
+
+
+def covering_project_q(project):
+    """
+    شرط انتساب‌هایی (فعال یا غیرفعال) که برای کل پروژه معتبرند: مستقیم پروژه یا شرکت آن.
+    پروژهٔ ناموجود شرطی می‌دهد که هیچ ردیفی را نمی‌گیرد.
+    """
+    project_id, company_id = _project_chain(project)
+    if project_id is None:
+        return Q(pk__in=[])
+    return Q(project_id=project_id) | Q(company_id=company_id)
+
+
+def assignments_covering_project(project):
+    """
+    انتساب‌های فعالی که برای سند سطح پروژه معتبرند: انتساب مستقیم پروژه و انتساب شرکت آن.
+    project: نمونهٔ Project یا شناسهٔ آن.
+    """
+    return SectionAssignment.objects.filter(covering_project_q(project), is_active=True)
+
+
+def project_level_key(project_id):
+    """
+    کلید «سند سطح پروژه» در section_chains به‌جای شناسهٔ بخش، با مقدار (project_id, company_id):
+    انتساب‌های سطح همان پروژه و شرکت آن را می‌پوشاند (CoveringIndex.covering(None, project_id, company_id)).
+    """
+    return ('project', project_id)
 
 
 def company_level_key(company_id):

@@ -15,6 +15,7 @@ import { ModuleRegistryService } from '../../../../../../core/modules/module-reg
 import { ToastService } from '../../../../../../shared/components/toast/toast.component';
 import { ToggleSwitchComponent } from '../../../../../../shared/components/toggle-switch/toggle-switch.component';
 import { SvgIconDirective } from '../../../../../../shared/icons/svg-icon.directive';
+import { normalizeDigits } from '../../../../../../core/utils/date-utils';
 
 export type CompanySettingType = 'bool' | 'int' | 'float' | 'str';
 
@@ -125,7 +126,7 @@ export class CompanySettingsTabComponent implements OnInit, OnChanges {
     let value: unknown = row.draft;
     row.error = '';
     if (row.type === 'int' || row.type === 'float') {
-      const text = String(row.draft ?? '').trim().replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+      const text = normalizeDigits(String(row.draft ?? ''));
       const num = Number(text);
       if (text === '' || !Number.isFinite(num) || (row.type === 'int' && !Number.isInteger(num))) {
         row.error = row.type === 'int' ? 'یک عدد صحیح وارد کنید' : 'یک عدد معتبر وارد کنید';

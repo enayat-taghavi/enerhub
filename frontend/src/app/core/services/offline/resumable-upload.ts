@@ -30,8 +30,26 @@ export interface StagedUploadUrlPattern {
   fields: string[];
 }
 
-/** پیوست عمومی هسته (POST /api/attachments/ با فیلد file) */
-const CORE_STAGED_UPLOAD_PATTERNS: StagedUploadUrlPattern[] = [{ urlRegex: '/attachments/$', fields: ['file'] }];
+const TASK_UPLOAD_FIELDS = [
+  'voice',
+  'file_0',
+  'file_1',
+  'file_2',
+  'file_3',
+  'file_4',
+  'file_5',
+  'file_6',
+  'file_7',
+  'file_8',
+  'file_9',
+];
+
+/** پیوست عمومی هسته (POST /api/attachments/ با فیلد file) و پیوست‌های کارها (ساخت و اقدام) */
+const CORE_STAGED_UPLOAD_PATTERNS: StagedUploadUrlPattern[] = [
+  { urlRegex: '/attachments/$', fields: ['file'] },
+  { urlRegex: '/api/tasks/$', fields: TASK_UPLOAD_FIELDS },
+  { urlRegex: '/api/tasks/[0-9]+/assignments/[0-9]+/action/$', fields: TASK_UPLOAD_FIELDS },
+];
 
 const WRITE_METHODS = ['POST', 'PUT', 'PATCH'];
 

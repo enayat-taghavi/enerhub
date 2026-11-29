@@ -76,5 +76,5 @@
       </button>
     }
   }
-  <input #fileInput type="file" class="hidden" tabindex="-1" aria-hidden="true" [attr.accept]="accept || null" (change)="onFileChosen($event)" />
+  <input #fileInput type="file" class="hidden" tabindex="-1" aria-hidden="true" [attr.accept]="accept || null" [attr.multiple]="allowMultiple ? '' : null" (change)="onFileChosen($event)" />
 </div>

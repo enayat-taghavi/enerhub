@@ -913,7 +913,7 @@ describe('file-output', () => {
   });
 
   describe('saveBlob offer hook', () => {
-    it('32. saveBlob on web calls the offer notifier when supported, not when offerShare is false, and not on native', async () => {
+    it('32. saveBlob never calls the offer notifier, on web (even with sharing supported) or native', async () => {
       const offerNotifier = vi.fn();
       setFileShareOfferNotifier(offerNotifier);
 
@@ -940,18 +940,11 @@ describe('file-output', () => {
 
       const blob = new Blob(['test']);
 
-      // 1. Web, supported: calls offer notifier
+      // 1. Web, sharing supported: plain download, no offer
       await saveBlob(blob, 'report.xlsx');
-      expect(offerNotifier).toHaveBeenCalledTimes(1);
-      expect(offerNotifier).toHaveBeenCalledWith({ blob, filename: 'report.xlsx' });
-
-      // 2. Web, offerShare: false: does not call offer notifier
-      offerNotifier.mockClear();
-      await saveBlob(blob, 'report.xlsx', { offerShare: false });
       expect(offerNotifier).not.toHaveBeenCalled();
 
-      // 3. Native: does not call offer notifier
-      offerNotifier.mockClear();
+      // 2. Native: does not call offer notifier
       (globalThis as any).Capacitor = {
         isNativePlatform: () => true,
         getPlatform: () => 'android',
@@ -1029,7 +1022,7 @@ describe('file-output', () => {
   });
 
   describe('FileOutputService share delegations', () => {
-    it('34. FileOutputService delegates canShareFiles, shareBlob, shareUrl, and passes options to saveBlob', async () => {
+    it('34. FileOutputService delegates canShareFiles, shareBlob, shareUrl, and saveBlob', async () => {
       const service = new FileOutputService();
 
       // canShareFiles delegation
@@ -1063,7 +1056,7 @@ describe('file-output', () => {
       const urlRes = await service.shareUrl('/media/file.pdf', 'file.pdf');
       expect(urlRes).toBe('shared');
 
-      // saveBlob options passthrough
+      // saveBlob delegation: plain download, no offer
       delete (globalThis as any).Capacitor;
       const offerNotifier = vi.fn();
       setFileShareOfferNotifier(offerNotifier);
@@ -1088,20 +1081,19 @@ describe('file-output', () => {
         return el;
       });
 
-      await service.saveBlob(blob, 'test.pdf', { offerShare: false });
+      await service.saveBlob(blob, 'test.pdf');
       expect(offerNotifier).not.toHaveBeenCalled();
-
-      await service.saveBlob(blob, 'test.pdf', { offerShare: true });
-      expect(offerNotifier).toHaveBeenCalledWith({ blob, filename: 'test.pdf' });
     });
 
-    it('35. FileOutputService registers the offer notifier and a following web saveBlob with sharing supported calls it', async () => {
+    it('35. FileOutputService registers the offer notifier; it is used only when the browser blocks share (NotAllowedError)', async () => {
       const service = new FileOutputService();
       const offerNotifier = vi.fn();
       service.setShareOfferNotifier(offerNotifier);
 
+      const notAllowedError = new Error('gesture expired');
+      notAllowedError.name = 'NotAllowedError';
       Object.defineProperty(globalThis.navigator, 'share', {
-        value: vi.fn(),
+        value: vi.fn().mockRejectedValue(notAllowedError),
         configurable: true,
         writable: true,
       });
@@ -1123,12 +1115,15 @@ describe('file-output', () => {
 
       const blob = new Blob(['offer test']);
       await saveBlob(blob, 'offer-service.pdf');
+      expect(offerNotifier).not.toHaveBeenCalled();
+
+      expect(await service.shareBlob(blob, 'offer-service.pdf')).toBe('offered');
       expect(offerNotifier).toHaveBeenCalledTimes(1);
       expect(offerNotifier).toHaveBeenCalledWith({ blob, filename: 'offer-service.pdf' });
 
       service.setShareOfferNotifier(null);
       offerNotifier.mockClear();
-      await saveBlob(blob, 'offer-service-cleared.pdf');
+      await service.shareBlob(blob, 'offer-service-cleared.pdf');
       expect(offerNotifier).not.toHaveBeenCalled();
     });
   });

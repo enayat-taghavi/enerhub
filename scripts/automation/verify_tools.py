@@ -72,6 +72,8 @@ def cmd_clean_tree(args) -> int:
             continue
         path = line[3:].split(" -> ", 1)[-1].strip().strip('"')
         if line.startswith("??"):
+            if path in allowed:
+                continue  # فایل untracked که صریحاً با --allow مجاز شده (مثلاً کار نیمه‌تمام کاربر)
             # فایل untracked پایتون یا هر فایل untracked زیر scripts/ می‌تواند ابزار بررسی را
             # سایه بزند (مثل argparse.py ساختگی نشست ۷ فاز ۳، ۱۶ اکتبر ۲۰۲۶)؛ پس تمیز نیست.
             if path.endswith(".py") or path.startswith("scripts/"):
@@ -295,7 +297,7 @@ def cmd_release_mark(args) -> int:
 
 
 DAPHNE_TAB = ('wt.exe', '-w', '0', 'new-tab', '-d', str(REPO_ROOT / 'backend'), '--title', 'Backend Daphne',
-              'cmd', '/k', r'.\venv\Scripts\python.exe -m daphne -b 0.0.0.0 -p 8000 config.asgi:application')
+              'cmd', '/k', r'set WH_MODULES=warehouse,accounting,letters&& .\venv\Scripts\python.exe -m daphne -b 0.0.0.0 -p 8000 config.asgi:application')
 
 
 def cmd_restart_backend(args) -> int:
@@ -1196,8 +1198,8 @@ def main(argv=None) -> int:
 
     p = sub.add_parser("ng-test-compare", help="ng test on HEAD has no new failure compared with BASE")
     p.add_argument("--base", required=True)
-    p.add_argument("--include", action="append", required=True)
-    p.add_argument("--exclude", action="append")
+    p.add_argument("--include", action="extend", nargs="+", required=True)
+    p.add_argument("--exclude", action="extend", nargs="+")
     p.add_argument("--no-skip", action="store_true",
                    help="do not skip specs that failed to compile on base; any type error on HEAD fails")
     p.add_argument("--max-failed", type=int, help="fail if HEAD has more failing tests than this")

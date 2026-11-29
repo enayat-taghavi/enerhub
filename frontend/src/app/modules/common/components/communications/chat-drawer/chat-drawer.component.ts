@@ -1,14 +1,14 @@
 import { Component, OnInit, OnDestroy, inject, input, signal, computed, effect, ViewChild, ElementRef, AfterViewChecked, HostListener, Injector, afterNextRender, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule, ReactiveFormsModule, FormControl } from '@angular/forms';
-import { DateInputComponent } from '../../../../../shared/components/date-input/date-input.component';
+import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute, NavigationEnd } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { Subscription, firstValueFrom } from 'rxjs';
-import { reminderPresets, ReminderPreset, pickedDateTime } from './chat-reminder-presets';
-import { ChatTaskFormComponent } from '../chat-task-form/chat-task-form.component';
-import { ChatTask, ChatTasksService, chatTaskLabel } from '../../../../../core/services/chat-tasks.service';
-import { ChatReminder, CommunicationService, Conversation, ChatMessage, UserShort, ConversationMember, ReadStatus, MessageAttachment, MessageReactionSummary, ReactorItem, chatOnlineOnlyText } from '../../../../../core/services/communication.service';
+import { reminderPresets, ReminderPreset } from './chat-reminder-presets';
+import { TaskListItem, TaskReminder } from '../../../../../core/models/tasks.model';
+import { TasksService } from '../../../../../core/services/tasks.service';
+import { TaskRemindersService } from '../../../../../core/services/task-reminders.service';
+import { CommunicationService, Conversation, ChatMessage, UserShort, ConversationMember, ReadStatus, MessageAttachment, MessageReactionSummary, ReactorItem, chatOnlineOnlyText } from '../../../../../core/services/communication.service';
 import { DocumentPreviewComponent, DocumentPreviewSource } from '../../../../../shared/components/document-preview/document-preview.component';
 import { StateService } from '../../../../../core/services/state.service';
 import { AuthService } from '../../../../../core/auth/auth.service';
@@ -33,6 +33,16 @@ import { NetworkStatusService } from '../../../../../core/services/network-statu
 import { isServerUnreachable } from '../../../../../core/services/server-reachability';
 import { isNativePlatform } from '../../../../../core/platform/platform';
 import { formatFileSizeFa } from '../../../../../core/utils/file-size';
+import { CHAT_PHOTO, ImageCompressorService } from '../../../../../core/services/image-compressor.service';
+import { faNumber } from '../../../../../core/utils/fa-number';
+import { FaNumberPipe } from '../../../../../shared/pipes/fa-number.pipe';
+import { VoicePlayerComponent } from '../../../../../shared/components/voice-player/voice-player.component';
+import {
+  VoiceRecorderController,
+  formatVoiceDurationFa,
+  parseVoiceNameSeconds,
+} from '../../../../../shared/voice/voice-recorder.controller';
+import { VoiceAudioController, classifyVoicePlayError } from '../../../../../shared/voice/voice-audio.controller';
 
 /** بخشی از متن پیام: متن ساده یا نشانی http/https */
 export interface TextSegment { url: boolean; text: string }
@@ -59,6 +69,10 @@ export interface MediaEntry { msg: ChatMessage; att: MessageAttachment }
 
 /** پسوندهای مجاز؛ باید با accept ورودی فایل و ALLOWED_EXTENSIONS در backend/core/communications/previews.py یکی بماند */
 export const CHAT_ALLOWED_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.pdf', '.xlsx', '.xls', '.doc', '.docx', '.txt', '.csv', '.webm', '.ogg', '.m4a'];
+/** عکس‌هایی که دکمهٔ «عکس» کم‌حجم می‌کند (GIF متحرک دست نمی‌خورد) */
+export const SHRINKABLE_CHAT_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+/** عکس کوچک‌تر از این همان‌طور می‌رود (کم‌حجم‌تر نمی‌شود) */
+export const CHAT_SHRINK_MIN_BYTES = 100 * 1024;
 /** بیشترین تعداد فایل در یک پیام */
 export const CHAT_MAX_FILES = 10;
 /** سقف پیش‌فرض حجم هر فایل (مگابایت)؛ تا رسیدن تنظیم سرور (chat_max_upload_mb) یا در حالت آفلاین */
@@ -126,7 +140,7 @@ export function formatLastSeen(isOnline: boolean, lastSeenIso?: string | null, n
 @Component({
   selector: 'app-chat-drawer',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, DateInputComponent, SvgIconDirective, ActionButtonComponent, DocumentPreviewComponent, ChatEmojiPickerComponent, ChatMessageMenuComponent, ChatForwardModalComponent, ChatPinnedBarComponent, ChatTaskFormComponent],
+  imports: [FaNumberPipe, CommonModule, FormsModule, SvgIconDirective, ActionButtonComponent, DocumentPreviewComponent, ChatEmojiPickerComponent, ChatMessageMenuComponent, ChatForwardModalComponent, ChatPinnedBarComponent, VoicePlayerComponent],
   templateUrl: './chat-drawer.component.html',
   styleUrls: ['./chat-drawer.component.css']
 })
@@ -168,6 +182,10 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
   private route = inject(ActivatedRoute);
   private http = inject(HttpClient);
   private injector = inject(Injector);
+  private readonly imageCompressor = inject(ImageCompressorService);
+  /** کوچک‌کردن عکس‌های انتخاب‌شده که هنوز تمام نشده‌اند؛ فرستادن منتظرشان می‌ماند */
+  private readonly pendingShrinks = new Set<Promise<void>>();
+  private waitingShrinks = false;
   public pendingRouteConvId: string | null = null;
   /** سقف مؤثر حجم هر فایل به مگابایت (تنظیم سرور، پیش‌فرض ۱۰۰) */
   public maxUploadMb = signal<number>(CHAT_DEFAULT_MAX_FILE_MB);
@@ -588,7 +606,8 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
       clearInterval(this.lastSeenTimer);
       this.lastSeenTimer = null;
     }
-    if (this.audioEl) { this.audioEl.pause(); this.audioEl.removeAttribute('src'); this.audioEl = null; }
+    this.recorderCtrl.release();
+    this.audioCtrl.release();
   }
 
   private scrollToBottom(instant = false): void {
@@ -852,6 +871,9 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
         this.closeEmojiPicker();
       }
     }
+    if (this.attachMenuOpen() && !t?.closest('[data-attach-root]')) {
+      this.attachMenuOpen.set(false);
+    }
   }
 
   public isMenuOpen(msg: ChatMessage): boolean {
@@ -916,6 +938,12 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
       this.menuFor.set(null);
       const sel = `[data-msg-menu-root="${open.replace(/"/g, '')}"] [data-testid="msg-menu-btn"]`;
       (this.host.nativeElement.querySelector(sel) as HTMLElement | null)?.focus();
+      return;
+    }
+    if (this.attachMenuOpen()) {
+      ev?.preventDefault();
+      this.attachMenuOpen.set(false);
+      this.host.nativeElement.querySelector<HTMLElement>('[data-testid="attach-btn"]')?.focus();
       return;
     }
     if (this.emojiPickerOpen()) {
@@ -1040,7 +1068,7 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(lines);
-        this.toast.success(`${ordered.length.toLocaleString('fa-IR')} پیام کپی شد`);
+        this.toast.success(`${faNumber(ordered.length)} پیام کپی شد`);
       } else {
         this.toast.error('کپی در این دستگاه پشتیبانی نمی‌شود');
       }
@@ -1087,11 +1115,31 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
   // ─── شکلک‌ها (Emoji Picker) ───
   public toggleEmojiPicker(ev?: Event): void {
     ev?.stopPropagation();
+    this.attachMenuOpen.set(false);
     this.emojiPickerOpen.update(v => !v);
   }
 
   public closeEmojiPicker(): void {
     this.emojiPickerOpen.set(false);
+  }
+
+  /** منوی سنجاق (دوربین، گالری، فایل) مثل تلگرام */
+  public readonly attachMenuOpen = signal(false);
+
+  public toggleAttachMenu(ev?: Event): void {
+    ev?.stopPropagation();
+    this.closeEmojiPicker();
+    const open = !this.attachMenuOpen();
+    this.attachMenuOpen.set(open);
+    if (open) {
+      setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('[data-testid="attach-camera"]')?.focus(), 0);
+    }
+  }
+
+  /** انتخابگر همان گزینه در همان لمس کاربر باز می‌شود و منو بسته می‌شود (ورودی‌ها بیرون منو هستند) */
+  public pickAttach(input: HTMLInputElement): void {
+    this.attachMenuOpen.set(false);
+    input.click();
   }
 
   public onEmojiSelected(emoji: string): void {
@@ -1602,6 +1650,17 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   public async sendMessage(): Promise<void> {
+    // عکسی که هنوز کوچک می‌شود، کم‌حجم فرستاده شود نه اصلش؛ کلیک دوباره در این فاصله نادیده گرفته می‌شود
+    if (this.pendingShrinks.size) {
+      if (this.waitingShrinks) return;
+      this.waitingShrinks = true;
+      try {
+        // سقف انتظار: مرورگری که هرگز خبر نمی‌دهد، پیام را گیر نیندازد (آن عکس اصل فرستاده می‌شود)
+        await Promise.race([Promise.all([...this.pendingShrinks]), new Promise(r => setTimeout(r, 8000))]);
+      } finally {
+        this.waitingShrinks = false;
+      }
+    }
     const text = this.messageInputText.trim();
     const files = this.pickedFiles().map(p => p.file);
     let conv = this.activeConv();
@@ -1701,16 +1760,20 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.commService.discardOutgoing(tempId);
   }
 
-  public onFileSelected(event: any): void {
+  /** `original`: دکمهٔ «فایل»، عکس با کیفیت اصلی می‌رود؛ دکمهٔ «عکس» آن را کم‌حجم می‌کند */
+  public onFileSelected(event: any, original = false): void {
     const input = event?.target as HTMLInputElement | null;
     const files: File[] = Array.from((input?.files ?? []) as ArrayLike<File>);
-    this.addFiles(files);
+    this.addFiles(files, original);
     // تا انتخاب دوبارهٔ همان فایل هم رویداد change بدهد
     if (input) input.value = '';
   }
 
-  /** افزودن فایل‌ها به نوار پیش از ارسال؛ فایل نامجاز یا بزرگ با پیام فارسی کنار گذاشته می‌شود */
-  public addFiles(files: File[]): void {
+  /**
+   * افزودن فایل‌ها به نوار پیش از ارسال؛ فایل نامجاز یا بزرگ با پیام فارسی کنار گذاشته می‌شود.
+   * عکس (جز `original`) همان لحظه در نوار می‌نشیند و نسخهٔ کم‌حجمش وقتی آماده شد جایش را می‌گیرد.
+   */
+  public addFiles(files: File[], original = false): void {
     const accepted: File[] = [];
     for (const file of files) {
       if (!file) continue;
@@ -1721,14 +1784,14 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
         continue;
       }
       if (file.size > this.maxUploadMb() * 1024 * 1024) {
-        this.toast.show('error', `حجم فایل «${name}» نباید بیش از ${this.maxUploadMb().toLocaleString('fa-IR')} مگابایت باشد.`);
+        this.toast.show('error', `حجم فایل «${name}» نباید بیش از ${faNumber(this.maxUploadMb())} مگابایت باشد.`);
         continue;
       }
       accepted.push(file);
     }
     const room = CHAT_MAX_FILES - this.pickedFiles().length;
     if (accepted.length > room) {
-      this.toast.show('warning', `در هر پیام حداکثر ${CHAT_MAX_FILES.toLocaleString('fa-IR')} فایل می‌شود فرستاد.`);
+      this.toast.show('warning', `در هر پیام حداکثر ${faNumber(CHAT_MAX_FILES)} فایل می‌شود فرستاد.`);
     }
     const take = accepted.slice(0, Math.max(0, room));
     if (take.length === 0) return;
@@ -1739,8 +1802,37 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.pickedFiles.set([...this.pickedFiles(), ...added]);
     for (const p of added) {
       if (p.kind === 'pdf') void this.renderPdfThumb(p);
+      if (!original && SHRINKABLE_CHAT_PHOTO_TYPES.includes(p.file.type) && p.file.size > CHAT_SHRINK_MIN_BYTES) {
+        this.shrinkPicked(p);
+      }
     }
     this.persistPicked();
+  }
+
+  /**
+   * نسخهٔ کم‌حجم عکس جای اصل را در نوار می‌گیرد، فقط اگر همان فایل هنوز آنجاست و کوچک‌تر شده است.
+   * شکست ⇒ اصل می‌ماند و همان فرستاده می‌شود (عکس کاربر هرگز گم نمی‌شود).
+   */
+  private shrinkPicked(p: PickedFile): void {
+    const job: Promise<void> = this.imageCompressor
+      .compressImage(p.file, CHAT_PHOTO)
+      .then(res => {
+        const list = this.pickedFiles();
+        const i = list.findIndex(x => x.key === p.key && x.file === p.file);
+        if (i < 0 || !(res.file.size > 0 && res.file.size < p.file.size)) {
+          URL.revokeObjectURL(res.previewUrl);
+          return;
+        }
+        const old = list[i];
+        if (old.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(old.previewUrl);
+        const next = [...list];
+        next[i] = { ...old, file: res.file, previewUrl: res.previewUrl };
+        this.pickedFiles.set(next);
+        this.persistPicked();
+      })
+      .catch(() => undefined)
+      .finally(() => this.pendingShrinks.delete(job));
+    this.pendingShrinks.add(job);
   }
 
   public trackPick(_: number, p: PickedFile): string {
@@ -1774,7 +1866,7 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
   /** پیش‌نویس گفتگوی فعلی (فایل‌های نوار و متن) در سرویس می‌ماند تا با بستن کشو یا عوض کردن گفتگو گم نشود یا به گفتگوی دیگری نرود */
   private stashDraft(): void {
     // ضبطِ در حال اجرا فرستاده نمی‌شود و گم هم نمی‌شود: به پیش‌نویس همان گفتگو می‌رود
-    const voice = this.recording() ? this.takeRecordingNow() : null;
+    const voice = this.recording() ? this.recorderCtrl.takeNow() : null;
     if (this.lastConvId) {
       const files = this.pickedFiles().map(p => p.file);
       if (voice) files.push(voice);
@@ -1787,264 +1879,150 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   // ─── پیام صوتی (U9) ───
+  private readonly recorderCtrl = new VoiceRecorderController({
+    maxBytes: () => this.maxUploadMb() * 1024 * 1024,
+    onStart: () => {
+      // فوکوس به دکمهٔ فرستادن نوار ضبط (کادر نوشتن تا پایان ضبط برداشته می‌شود)
+      setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('[data-testid="record-send"]')?.focus(), 0);
+    },
+    onFinish: (file, mode) => {
+      this.addFiles([file]);
+      if (mode === 'send' && this.pickedFiles().some(p => p.file === file)) {
+        void this.sendMessage();
+      }
+    },
+    onTooShort: (msg) => this.toast.show('warning', msg),
+    onSizeLimit: (msg) => this.toast.show('warning', msg),
+    onError: (msg) => this.toast.error(msg),
+  });
   /** در حال ضبط پیام صوتی */
-  public recording = signal<boolean>(false);
+  public readonly recording = this.recorderCtrl.recording;
   /** مدت ضبط تا این لحظه (ثانیه) */
-  public recordSeconds = signal<number>(0);
-  private recorder: MediaRecorder | null = null;
-  private recordStream: MediaStream | null = null;
-  private recordChunks: Blob[] = [];
-  private recordBytes = 0;
-  private recordMime = '';
-  private recordStartedAt = 0;
-  private recordEndedAt = 0;
-  private recordTimer: ReturnType<typeof setInterval> | null = null;
-  /** پس از stop: فرستادن، رفتن به نوار پیش از ارسال برای گوش دادن، یا دور ریختن */
-  private recordOnStop: 'send' | 'review' | 'discard' = 'discard';
+  public readonly recordSeconds = this.recorderCtrl.seconds;
 
   /** مرورگر ضبط صدا را پشتیبانی می‌کند (در jsdom و مرورگرهای قدیمی دکمه نشان داده نمی‌شود) */
   public canRecord(): boolean {
-    return typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
-  }
-
-  private pickRecordMime(): string {
-    const options = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'];
-    for (const m of options) {
-      try { if (MediaRecorder.isTypeSupported(m)) return m; } catch { /* ادامه */ }
-    }
-    return '';
+    return this.recorderCtrl.canRecord();
   }
 
   public async startRecording(): Promise<void> {
-    if (this.recording() || this.editing() || !this.canRecord()) return;
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (err: any) {
-      const name = err?.name;
-      if (name === 'NotAllowedError' || name === 'SecurityError') {
-        if (isNativePlatform()) {
-          this.toast.error('اجازهٔ میکروفون داده نشده. از تنظیمات گوشی › برنامه‌ها › کومنیج › مجوزها، میکروفون را روشن کنید.');
-        } else {
-          this.toast.error('اجازهٔ میکروفون داده نشده. آن را از تنظیمات سایت در مرورگر روشن کنید.');
-        }
-      } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
-        this.toast.error('میکروفونی روی این دستگاه پیدا نشد.');
-      } else if (name === 'NotReadableError' || name === 'AbortError') {
-        this.toast.error('میکروفون در دست برنامهٔ دیگری است. آن را ببندید و دوباره تلاش کنید.');
-      } else {
-        this.toast.error('دسترسی به میکروفون داده نشد. اجازهٔ میکروفون را در تنظیمات مرورگر یا برنامه روشن کنید.');
-      }
-      return;
-    }
-    const mime = this.pickRecordMime();
-    let rec: MediaRecorder;
-    try {
-      rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 });
-    } catch {
-      stream.getTracks().forEach(t => t.stop());
-      this.toast.error('ضبط صدا در این دستگاه پشتیبانی نمی‌شود');
-      return;
-    }
-    this.recorder = rec;
-    this.recordStream = stream;
-    this.recordChunks = [];
-    this.recordBytes = 0;
-    this.recordMime = (rec.mimeType || mime || 'audio/webm').split(';')[0];
-    this.recordOnStop = 'discard';
-    this.recordStartedAt = Date.now();
-    this.recordEndedAt = 0;
-    this.recordSeconds.set(0);
-    // سقف مدت نداریم (کاربر)؛ فقط سقف حجم فایل چت که پیش از رسیدن به آن ضبط خودکار فرستاده می‌شود
-    const limit = this.maxUploadMb() * 1024 * 1024 * 0.95;
-    rec.ondataavailable = (ev: BlobEvent) => {
-      if (!ev.data || ev.data.size === 0) return;
-      this.recordChunks.push(ev.data);
-      this.recordBytes += ev.data.size;
-      if (this.recordBytes >= limit && this.recording()) {
-        this.toast.show('warning', 'پیام صوتی به سقف حجم فایل رسید و فرستاده شد.');
-        this.stopRecording(true);
-      }
-    };
-    rec.onstop = () => this.onRecorderStopped();
-    rec.start(1000);
-    this.recording.set(true);
-    // فوکوس به دکمهٔ فرستادن نوار ضبط (کادر نوشتن تا پایان ضبط برداشته می‌شود)
-    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('[data-testid="record-send"]')?.focus(), 0);
-    this.recordTimer = setInterval(() => this.recordSeconds.set(Math.floor((Date.now() - this.recordStartedAt) / 1000)), 500);
+    if (this.editing()) return;
+    await this.recorderCtrl.start();
   }
 
   /** پایان ضبط؛ true یعنی فرستادن، false یعنی لغو، 'review' یعنی رفتن به نوار پیش از ارسال تا کاربر پیش از فرستادن گوش دهد */
   public stopRecording(send: boolean | 'review'): void {
-    if (!this.recorder || !this.recording()) return;
-    this.recordOnStop = send === 'review' ? 'review' : send ? 'send' : 'discard';
-    this.recordEndedAt = Date.now();
-    this.recording.set(false);
-    if (this.recordTimer) { clearInterval(this.recordTimer); this.recordTimer = null; }
+    if (!this.recording()) return;
     setTimeout(() => this.composer?.nativeElement?.focus(), 0);
-    try { this.recorder.stop(); } catch { this.onRecorderStopped(); }
-  }
-
-  private onRecorderStopped(): void {
-    const action = this.recordOnStop;
-    const file = action !== 'discard' ? this.buildVoiceFile() : null;
-    this.releaseRecorder();
-    if (!file) return;
-    if (file.size === 0 || this.voiceSeconds() < 1) {
-      this.toast.show('warning', 'پیام صوتی خیلی کوتاه بود و فرستاده نشد.');
-      return;
-    }
-    this.addFiles([file]);
-    if (action === 'send' && this.pickedFiles().some(p => p.file === file)) void this.sendMessage();
-  }
-
-  private voiceSeconds(): number {
-    return Math.max(0, Math.round(((this.recordEndedAt || Date.now()) - this.recordStartedAt) / 1000));
-  }
-
-  private buildVoiceFile(): File | null {
-    if (this.recordChunks.length === 0) return null;
-    const ext = this.recordMime.includes('ogg') ? 'ogg' : this.recordMime.includes('mp4') ? 'm4a' : 'webm';
-    const d = new Date();
-    const p = (n: number) => String(n).padStart(2, '0');
-    const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-    // نام قراردادی: سرور مدت را از آن می‌خواند (backend/core/communications/previews.py VOICE_NAME_RE)
-    const name = `voice_${stamp}_${Math.max(1, this.voiceSeconds())}s.${ext}`;
-    return new File(this.recordChunks, name, { type: ext === 'm4a' ? 'audio/mp4' : `audio/${ext}` });
-  }
-
-  /** ضبط را همین حالا (هم‌زمان) به فایل تبدیل می‌کند؛ برای عوض شدن گفتگو یا بسته شدن کشو */
-  private takeRecordingNow(): File | null {
-    this.recordEndedAt = Date.now();
-    const file = this.buildVoiceFile();
-    this.recordOnStop = 'discard';
-    this.recording.set(false);
-    if (this.recordTimer) { clearInterval(this.recordTimer); this.recordTimer = null; }
-    try { this.recorder?.stop(); } catch { /* آزادسازی در releaseRecorder */ }
-    this.releaseRecorder();
-    return file;
-  }
-
-  private releaseRecorder(): void {
-    this.recordStream?.getTracks().forEach(t => t.stop());
-    if (this.recorder) { this.recorder.ondataavailable = null; this.recorder.onstop = null; }
-    this.recorder = null;
-    this.recordStream = null;
-    this.recordChunks = [];
-    this.recordBytes = 0;
+    this.recorderCtrl.stop(send === 'review' ? 'review' : send ? 'send' : 'discard');
   }
 
   /** ۷۵ ثانیه → «۱:۱۵» با رقم فارسی */
   public durationFa(seconds?: number | null): string {
-    const s = Math.max(0, Math.floor(Number(seconds) || 0));
-    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
-    const two = (n: number) => n.toLocaleString('fa-IR', { minimumIntegerDigits: 2, useGrouping: false });
-    return h > 0 ? `${h.toLocaleString('fa-IR')}:${two(m)}:${two(r)}` : `${m.toLocaleString('fa-IR')}:${two(r)}`;
+    return formatVoiceDurationFa(seconds);
   }
 
-  // پخش: یک پخش‌کنندهٔ مشترک؛ فایل با توکن گرفته می‌شود (مثل لایت‌باکس)
-  private audioEl: HTMLAudioElement | null = null;
-  public playingAudioId = signal<string | null>(null);
-  public audioLoadingId = signal<string | null>(null);
-  public audioPos = signal<number>(0);
-  public audioDur = signal<number>(0);
-  private audioPaused = signal<boolean>(true);
+  // پخش: کنترلر مشترک برای نوار پیش‌نمایش و برگهٔ رسانه‌ها؛ حباب‌های گفتگو از app-voice-player بهره می‌برند
+  private readonly audioCtrl = new VoiceAudioController();
+  public readonly playingAudioId = this.audioCtrl.playingId;
+  public readonly audioPos = this.audioCtrl.currentTime;
+  public readonly audioDur = this.audioCtrl.duration;
+  private readonly audioLoaders = new Map<string, () => Promise<Blob>>();
+  private pickAudioUrls = new Map<string, string>();
 
-  public isPlaying(att: MessageAttachment): boolean {
-    return this.playingAudioId() === String(att.id) && !this.audioPaused();
+  public audioBlobLoader(att: MessageAttachment): () => Promise<Blob> {
+    const key = `${att.id ?? ''}:${att.download_url ?? ''}`;
+    let loader = this.audioLoaders.get(key);
+    if (!loader) {
+      loader = () => this.downloadAudioBlob(att);
+      this.audioLoaders.set(key, loader);
+    }
+    return loader;
+  }
+
+  private async downloadAudioBlob(att: MessageAttachment): Promise<Blob> {
+    if (!att.download_url) throw new Error('NO_DOWNLOAD_URL');
+    const network = NetworkStatusService.getInstance();
+    if (!network.isOnline) {
+      throw new Error('OFFLINE_AUDIO_NOT_CACHED');
+    }
+    const context = new HttpContext().set(SKIP_OFFLINE, true);
+    try {
+      return await firstValueFrom(this.api.download(this.apiPath(att.download_url), undefined, { context }));
+    } catch (err: any) {
+      if (typeof err?.status === 'number' && isServerUnreachable(err.status)) {
+        throw new Error('OFFLINE_AUDIO_NOT_CACHED');
+      }
+      throw err;
+    }
   }
 
   public async toggleAudio(att: MessageAttachment): Promise<void> {
     const id = String(att.id);
-    if (this.playingAudioId() === id && this.audioEl) {
-      if (this.audioEl.paused) { void this.audioEl.play().catch(() => undefined); } else { this.audioEl.pause(); }
+    if (this.audioCtrl.isActive(id)) {
+      try {
+        await this.audioCtrl.togglePause();
+      } catch {
+        /* ادامه */
+      }
       return;
     }
     if (!att.download_url) { this.toast.error('فایل هنوز آماده نیست؛ گفتگو را دوباره باز کنید'); return; }
-    this.audioLoadingId.set(id);
+    this.audioCtrl.setLoading(id);
     try {
       const url = await this.fullAttachmentUrl(att);
-      await this.playUrl(id, url, att.duration || 0);
+      await this.audioCtrl.playUrl(id, url, att.duration || 0);
     } catch (err: any) {
-      if (err?.name === 'NotAllowedError') {
-        this.audioEl?.pause();
-        this.toast.show('info', 'برای پخش، دوباره بزنید');
-      } else {
-        this.playingAudioId.set(null);
-        if (err?.message === 'OFFLINE_AUDIO_NOT_CACHED') {
-          this.toast.show('warning', 'این پیام صوتی هنوز روی دستگاه ذخیره نشده است. پس از برقراری اتصال دوباره تلاش کنید.');
-        } else {
-          this.toast.error('پخش پیام صوتی انجام نشد');
-        }
-      }
+      this.handleAudioPlayError(err);
     } finally {
-      this.audioLoadingId.set(null);
+      this.audioCtrl.setLoading(null);
     }
   }
 
   /** پیام صوتیِ نوار پیش از ارسال: پخش و توقف از خودِ فایل محلی (بی شبکه) */
   public isPickPlaying(p: PickedFile): boolean {
-    return this.playingAudioId() === `pick:${p.key}` && !this.audioPaused();
+    return this.audioCtrl.isPlaying(`pick:${p.key}`);
   }
 
   public async togglePickedAudio(p: PickedFile): Promise<void> {
     const id = `pick:${p.key}`;
-    if (this.playingAudioId() === id && this.audioEl) {
-      if (this.audioEl.paused) { void this.audioEl.play().catch(() => undefined); } else { this.audioEl.pause(); }
+    if (this.audioCtrl.isActive(id)) {
+      try {
+        await this.audioCtrl.togglePause();
+      } catch {
+        /* ادامه */
+      }
       return;
     }
     let url = this.pickAudioUrls.get(p.key);
     if (!url) { url = URL.createObjectURL(p.file); this.pickAudioUrls.set(p.key, url); }
     try {
-      await this.playUrl(id, url, this.voiceNameSeconds(p.file.name));
+      await this.audioCtrl.playUrl(id, url, this.voiceNameSeconds(p.file.name));
     } catch (err: any) {
-      if (err?.name === 'NotAllowedError') {
-        this.audioEl?.pause();
-        this.toast.show('info', 'برای پخش، دوباره بزنید');
-      } else {
-        this.playingAudioId.set(null);
-        this.toast.error('پخش پیام صوتی انجام نشد');
-      }
+      this.handleAudioPlayError(err);
     }
   }
 
   /** مدت از نام قراردادی voice_<زمان>_<ثانیه>s.<پسوند> */
   public voiceNameSeconds(name?: string): number {
-    const m = /_(\d+)s\.[a-z0-9]+$/i.exec(name || '');
-    return m ? Number(m[1]) : 0;
+    return parseVoiceNameSeconds(name);
   }
 
-  private pickAudioUrls = new Map<string, string>();
-
-  private ensureAudioEl(): HTMLAudioElement {
-    if (!this.audioEl) {
-      this.audioEl = new Audio();
-      this.audioEl.ontimeupdate = () => this.audioPos.set(this.audioEl?.currentTime || 0);
-      this.audioEl.onloadedmetadata = () => {
-        const d = this.audioEl?.duration;
-        if (d && Number.isFinite(d)) this.audioDur.set(d);
-      };
-      this.audioEl.onended = () => { this.audioPos.set(0); this.playingAudioId.set(null); this.audioPaused.set(true); };
-      this.audioEl.onpause = () => this.audioPaused.set(true);
-      this.audioEl.onplay = () => this.audioPaused.set(false);
+  private handleAudioPlayError(err: any): void {
+    const info = classifyVoicePlayError(err);
+    if (info.type === 'info') {
+      this.audioCtrl.pause();
+      this.toast.show('info', info.message);
+      return;
     }
-    return this.audioEl;
-  }
-
-  private async playUrl(id: string, url: string, duration: number): Promise<void> {
-    const el = this.ensureAudioEl();
-    el.pause();
-    el.src = url;
-    this.audioPos.set(0);
-    this.audioDur.set(duration || 0);
-    this.playingAudioId.set(id);
-    await el.play();
-  }
-
-  public seekAudio(att: MessageAttachment, value: number): void {
-    if (this.playingAudioId() !== String(att.id) || !this.audioEl || !Number.isFinite(value)) return;
-    this.audioEl.currentTime = value;
-    this.audioPos.set(value);
+    if (info.clearPlaying) {
+      this.audioCtrl.clearActive();
+    }
+    if (info.type === 'warning') {
+      this.toast.show('warning', info.message);
+    } else {
+      this.toast.error(info.message);
+    }
   }
 
   private restoreDraft(convId: string): void {
@@ -2100,7 +2078,7 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
     if (p.previewUrl && p.previewUrl.startsWith('blob:')) URL.revokeObjectURL(p.previewUrl);
     const audioUrl = this.pickAudioUrls.get(p.key);
     if (audioUrl) {
-      if (this.playingAudioId() === `pick:${p.key}` && this.audioEl) { this.audioEl.pause(); this.playingAudioId.set(null); }
+      this.audioCtrl.stopIfId(`pick:${p.key}`);
       URL.revokeObjectURL(audioUrl);
       this.pickAudioUrls.delete(p.key);
     }
@@ -2485,7 +2463,7 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
   /** خط توضیح کارت فایل، مثل «۳ صفحه · ۱٫۲ مگابایت» */
   public fileMetaFa(att: { page_count?: number | null; file_size?: number }): string {
     const parts: string[] = [];
-    if (att?.page_count) parts.push(`${att.page_count.toLocaleString('fa-IR')} صفحه`);
+    if (att?.page_count) parts.push(`${faNumber(att.page_count)} صفحه`);
     const size = this.fileSizeFa(att?.file_size);
     if (size) parts.push(size);
     return parts.join(' · ');
@@ -2864,7 +2842,20 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
     });
   }
 
-  // ─── یادآوری پیام (چ۵؛ فقط آنلاین، بدون صف آفلاین) ───
+  // ─── یادآوری پیام و کارهای متصل به پیام (سرویس مستقل کارها) ───
+  private readonly tasksService = inject(TasksService);
+  private readonly taskReminders = inject(TaskRemindersService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
+
+  private readonly openReminders = signal<TaskReminder[]>([]);
+  private readonly remindedMessageIds = computed(() => {
+    const ids = new Set<string>();
+    for (const r of this.openReminders()) {
+      if (r.message_id !== null && r.message_id !== undefined) ids.add(String(r.message_id));
+    }
+    return ids;
+  });
+
   /** پیام شناسهٔ عددی سرور دارد (پیام «در انتظار»/«ناموفق» محلی یادآوری نمی‌گیرد) */
   public canRemindMessage(msg: ChatMessage): boolean {
     return /^\d+$/.test(String(msg.id)) && !msg.is_pending && msg.delivery_status !== 'failed';
@@ -2872,63 +2863,66 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   /** پیام یادآوری باز دارد (نشان ساعت) */
   public hasReminder(msg: ChatMessage): boolean {
-    return this.commService.remindedMessageIds?.().has(String(msg.id)) ?? false;
+    return this.remindedMessageIds().has(String(msg.id));
   }
 
-  /** یادآوری‌های بازِ گفتگوی فعال برای نشان ساعت؛ در آفلاین یا خطا بی‌صدا رد می‌شود */
+  /** یادآوری‌های بازِ کاربر برای نشان ساعت؛ در آفلاین یا خطا بی‌صدا رد می‌شود */
   private readonly loadConvReminders = effect(() => {
     const conv = this.activeConv();
     if (!conv) return;
     untracked(() => {
       if (!this.isOnline()) return;
-      this.commService.listReminders?.(conv.id)?.catch(() => { /* نشان ساعت اختیاری است */ });
+      this.taskReminders.list?.('open')
+        ?.then(list => this.openReminders.set(Array.isArray(list) ? list : []))
+        ?.catch(() => { /* نشان ساعت اختیاری است */ });
     });
   });
 
-  // ─── ساخت کار از پیام (چ۷؛ فقط آنلاین، بدون صف آفلاین) ───
-  private readonly chatTasks = inject(ChatTasksService);
-  private readonly confirmDialog = inject(ConfirmDialogService);
-  public taskFormTarget = signal<ChatMessage | null>(null);
+  private readonly convTasks = signal<Record<string, TaskListItem[]>>({});
+  private readonly tasksByMessage = computed(() => {
+    const map = new Map<string, TaskListItem[]>();
+    for (const list of Object.values(this.convTasks())) {
+      for (const t of list) {
+        if (t.message_id === null || t.message_id === undefined) continue;
+        const key = String(t.message_id);
+        map.set(key, [...(map.get(key) || []), t]);
+      }
+    }
+    return map;
+  });
 
-  /** مدیر کل کار چت نمی‌سازد (قاعدهٔ موتور)؛ پیام باید شناسهٔ سرور داشته باشد */
+  /** مدیر کل کار نمی‌سازد (قاعدهٔ موتور)؛ پیام باید شناسهٔ سرور داشته باشد */
   public canTaskMessage(msg: ChatMessage): boolean {
     return this.canRemindMessage(msg) && !this.auth.user()?.is_superuser;
-  }
-
-  public taskFormMe(): { id: number; name: string } | null {
-    const id = this.currentUserId();
-    return id ? { id, name: 'خودم' } : null;
   }
 
   public openTaskForm(msg: ChatMessage): void {
     this.menuFor.set(null);
     if (!this.requireOnline('ساخت کار')) return;
-    this.taskFormTarget.set(msg);
-  }
-
-  public closeTaskForm(): void {
-    this.taskFormTarget.set(null);
-  }
-
-  public onTaskCreated(): void {
-    this.taskFormTarget.set(null);
-  }
-
-  /** کارهای ساخته‌شده از این پیام که کاربر می‌بیند (سرور فقط کارهای دیدنی را می‌دهد) */
-  public tasksOf(msg: ChatMessage): ChatTask[] {
-    return this.chatTasks.tasksByMessage().get(String(msg.id)) || [];
-  }
-
-  public taskLabel(t: ChatTask): string {
-    return chatTaskLabel(t);
-  }
-
-  /** باز کردن کار در «کارهای من»؛ کار سازنده در زیرتب «سپرده‌ام» */
-  public openTask(t: ChatTask): void {
     this.commService.isChatDrawerOpen.set(false);
-    void this.router.navigate(['/app/my-tasks'], {
-      queryParams: { tab: t.is_creator ? 'created' : null, chatTask: t.id },
+    void this.router.navigate(['/app/tasks/new'], {
+      queryParams: { fromMessage: String(msg.id) },
     });
+  }
+
+  /** کارهای ساخته‌شده از این پیام که کاربر می‌بیند */
+  public tasksOf(msg: ChatMessage): TaskListItem[] {
+    return this.tasksByMessage().get(String(msg.id)) || [];
+  }
+
+  public taskLabel(t: TaskListItem): string {
+    const parts: string[] = ['کار'];
+    if (t.title) parts.push(t.title);
+    if (t.due_at_shamsi) parts.push(`مهلت ${t.due_at_shamsi}`);
+    const stateFa = t.my_assignment?.state_fa || (t.is_closed ? 'بسته‌شده' : '');
+    if (stateFa) parts.push(stateFa);
+    return parts.join(' · ');
+  }
+
+  /** باز کردن صفحهٔ کار مستقل */
+  public openTask(t: TaskListItem): void {
+    this.commService.isChatDrawerOpen.set(false);
+    void this.router.navigate(['/app/tasks', t.id]);
   }
 
   /** کارهای گفتگوی فعال برای برچسب زیر پیام؛ در آفلاین یا خطا بی‌صدا رد می‌شود */
@@ -2937,138 +2931,79 @@ export class ChatDrawerComponent implements OnInit, OnDestroy, AfterViewChecked 
     if (!conv) return;
     untracked(() => {
       if (!this.isOnline() || this.auth.user()?.is_superuser) return;
-      this.chatTasks.list({ conversationId: conv.id }).catch(() => { /* برچسب کار اختیاری است */ });
+      const cid = String(conv.id);
+      this.tasksService.listForConversation?.(conv.id)
+        ?.then(list => this.convTasks.update(cur => ({ ...cur, [cid]: Array.isArray(list) ? list : [] })))
+        ?.catch(() => { /* برچسب کار اختیاری است */ });
     });
   });
 
   public reminderTarget = signal<ChatMessage | null>(null);
-  public reminderSnoozeTarget = signal<ChatReminder | null>(null);
   public reminderPresetList = signal<ReminderPreset[]>([]);
-  public reminderCustom = signal<boolean>(false);
   public reminderBusy = signal<boolean>(false);
   public reminderNote = signal<string>('');
-  public reminderTime = signal<string>('09:00');
-  public reminderDateCtrl = new FormControl('');
-
-  public remindersOpen = signal<boolean>(false);
-  public remindersLoading = signal<boolean>(false);
 
   public openReminderPicker(msg: ChatMessage): void {
     this.menuFor.set(null);
     if (!this.requireOnline('یادآوری')) return;
-    this.resetReminderDialog();
+    this.reminderPresetList.set(reminderPresets(new Date()));
+    this.reminderNote.set('');
     this.reminderTarget.set(msg);
     this.focusFirstIn('reminder-dialog');
   }
 
-  public openSnoozePicker(r: ChatReminder): void {
-    if (!this.requireOnline('یادآوری')) return;
-    this.resetReminderDialog();
-    this.reminderSnoozeTarget.set(r);
-    this.focusFirstIn('reminder-dialog');
-  }
-
-  private resetReminderDialog(): void {
-    this.reminderPresetList.set(reminderPresets(new Date()));
-    this.reminderCustom.set(false);
-    this.reminderNote.set('');
-    this.reminderTime.set('09:00');
-    this.reminderDateCtrl.setValue('');
-  }
-
   public closeReminderDialog(): void {
     this.reminderTarget.set(null);
-    this.reminderSnoozeTarget.set(null);
   }
 
-  /** تاریخ میلادی انتخاب‌شده در تقویم + ساعت وارد‌شده؛ نامعتبر ⇒ null */
-  private customReminderDate(): Date | null {
-    return pickedDateTime(this.reminderDateCtrl.value, this.reminderTime());
-  }
-
-  public confirmCustomReminder(): void {
-    const at = this.customReminderDate();
-    if (!at) {
-      this.toast.error('تاریخ و ساعت را وارد کنید');
-      return;
-    }
-    if (at.getTime() <= Date.now()) {
-      this.toast.error('زمان یادآوری باید در آینده باشد');
-      return;
-    }
-    void this.chooseReminder(at);
+  public openCustomReminder(): void {
+    const msg = this.reminderTarget();
+    this.closeReminderDialog();
+    if (!msg) return;
+    this.commService.isChatDrawerOpen.set(false);
+    void this.router.navigate(['/app/tasks/reminders/new'], {
+      queryParams: { fromMessage: String(msg.id) },
+    });
   }
 
   public async chooseReminder(at: Date): Promise<void> {
     if (this.reminderBusy()) return;
     if (!this.requireOnline('یادآوری')) return;
-    const snooze = this.reminderSnoozeTarget();
     const msg = this.reminderTarget();
-    if (!snooze && !msg) return;
+    if (!msg) return;
     this.reminderBusy.set(true);
     try {
-      if (snooze) {
-        await this.commService.snoozeReminder(snooze.id, at);
+      const outcome = await this.taskReminders.create({
+        message_id: msg.id,
+        remind_at: at,
+        note: this.reminderNote(),
+      });
+      if (outcome.status === 'done') {
+        this.openReminders.update(list => [...list.filter(r => r.id !== outcome.data.id), outcome.data]);
+        this.toast.success('یادآوری ثبت شد');
+        this.closeReminderDialog();
+      } else if (outcome.status === 'queued') {
+        this.toast.info('یادآوری در صف ارسال ماند و با برگشت اتصال ثبت می‌شود.');
+        this.closeReminderDialog();
       } else {
-        await this.commService.createReminder(msg!.id, at, this.reminderNote());
+        this.toast.error(outcome.message || 'ثبت یادآوری ناموفق بود');
       }
-      this.toast.success(snooze ? 'یادآوری به تعویق افتاد' : 'یادآوری ثبت شد');
-      this.closeReminderDialog();
     } catch (e: any) {
-      const fallback = snooze ? 'تعویق یادآوری ناموفق بود' : 'ثبت یادآوری ناموفق بود';
-      this.toast.error(e?.error?.error || this.onlineActionError(e, 'یادآوری', fallback));
+      this.toast.error(e?.error?.error || this.onlineActionError(e, 'یادآوری', 'ثبت یادآوری ناموفق بود'));
     } finally {
       this.reminderBusy.set(false);
     }
   }
 
-  public async openRemindersList(): Promise<void> {
-    if (!this.requireOnline('یادآوری')) return;
-    this.remindersOpen.set(true);
-    this.focusFirstIn('reminders-panel');
-    this.remindersLoading.set(true);
-    try {
-      await this.commService.listReminders();
-    } catch (e: any) {
-      this.toast.error(this.onlineActionError(e, 'یادآوری', 'بارگذاری یادآوری‌ها ناموفق بود'));
-    } finally {
-      this.remindersLoading.set(false);
-    }
-  }
-
-  public closeRemindersList(): void {
-    this.remindersOpen.set(false);
+  public openRemindersList(): void {
+    this.commService.isChatDrawerOpen.set(false);
+    void this.router.navigate(['/app/tasks/reminders']);
   }
 
   /** فوکوس روی اولین دکمهٔ فعال پنجره‌ای که تازه باز شده (data-testid پنجره) */
   private focusFirstIn(testId: string): void {
     setTimeout(() => this.host.nativeElement
       .querySelector<HTMLElement>(`[data-testid="${testId}"] button:not([disabled])`)?.focus(), 0);
-  }
-
-  public async cancelReminderRow(r: ChatReminder): Promise<void> {
-    if (!this.requireOnline('یادآوری')) return;
-    const ok = await this.confirmDialog.open({
-      title: 'لغو یادآوری',
-      message: 'یادآوری لغو شود؟',
-      confirmText: 'لغو یادآوری',
-      type: 'danger',
-    });
-    if (ok !== true) return;
-    try {
-      await this.commService.cancelReminder(r.id);
-    } catch (e: any) {
-      this.toast.error(e?.error?.error || this.onlineActionError(e, 'یادآوری', 'لغو یادآوری ناموفق بود'));
-    }
-  }
-
-  public openReminderConversation(r: ChatReminder): void {
-    this.remindersOpen.set(false);
-    void this.commService.openConversationFromNotification(r.conversation_id, r.message_id);
-  }
-
-  public reminderWhen(iso: string): string {
-    return this.shamsiDateTime(iso);
   }
 
   /** پرش به پیام پس از باز شدن گفتگو از اعلان یا فهرست یادآوری‌ها (یک بار؛ اگر پیام در صفحهٔ بارگذاری‌شده نباشد رها می‌شود) */

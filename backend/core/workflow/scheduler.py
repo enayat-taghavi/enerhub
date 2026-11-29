@@ -102,8 +102,8 @@ def escalation_targets(tasks, ranks=None) -> dict:
     ranks = section_role_ranks() if ranks is None else ranks
     chains = {}
     for task in tasks:
-        sid, pid, cid = scope_triplet(task.instance.section, task.instance.company_id)
-        ckey = scope_chain_key(sid, cid)
+        sid, pid, cid = scope_triplet(task.instance.section, task.instance.company_id, project=task.instance.project)
+        ckey = scope_chain_key(sid, cid, pid)
         if ckey is not None:
             chains[ckey] = (pid, cid)
     index = CoveringIndex(covering_assignment_rows(chains)) if chains else CoveringIndex([])
@@ -113,7 +113,7 @@ def escalation_targets(tasks, ranks=None) -> dict:
             # ر۱۰ طرح ۲.۳-و: خبر به بالاتر کار ارجاع فقط به ارجاع‌دهنده (نه دارندگان نقش بخش)
             out[task.pk] = {task.referred_by_id}
             continue
-        sid, pid, cid = scope_triplet(task.instance.section, task.instance.company_id)
+        sid, pid, cid = scope_triplet(task.instance.section, task.instance.company_id, project=task.instance.project)
         step_rank = ranks.get(task.role) or 0
         higher = [(uid, ranks.get(role) or 0) for uid, role, *_ in index.covering(sid, pid, cid)]
         higher = [(uid, r) for uid, r in higher if r > step_rank]
@@ -127,7 +127,7 @@ def send_escalations(now, today) -> tuple:
     with transaction.atomic():
         tasks = _claim_due(now, 'escalated_at', 'escalation_hours',
                            WorkflowCompanySettings.DEFAULT_ESCALATION_HOURS, Q(due_at__lte=now),
-                           'instance__section__project')
+                           'instance__section__project', 'instance__project')
         if not tasks:
             return 0, 0
         targets = escalation_targets(tasks)

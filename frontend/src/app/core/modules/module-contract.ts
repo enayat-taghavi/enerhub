@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Router, Routes } from '@angular/router';
 import { IconName } from '../../shared/icons/icon-registry';
 import { WorkflowTaskCard } from '../models/workflow.model';
+import type { StatusSetsExtension } from './status-sets';
 
 /** کد اپ (کد ماژول، نام مستعار آن یا operations) */
 export type AppModuleType = string;
@@ -174,6 +175,10 @@ export interface ModuleNavItem {
    * می‌شوند منو را واکنشی نگه می‌دارند.
    */
   visibleWhen?: (injector: Injector) => boolean;
+  /**
+   * شمارندهٔ اختیاری کنار آیتم منو؛ وقتی بیشتر از صفر باشد به‌صورت نشان کوچک نمایش داده می‌شود.
+   */
+  badgeCount?: (injector: Injector) => number;
 }
 
 /**
@@ -288,6 +293,18 @@ export type ModuleAccent = 'indigo' | 'emerald';
  * بخش یک ماژول در دیالوگ بروزرسانی عمیق؛ همهٔ متن‌ها فارسی و از خود ماژول است.
  * loadItems و بقیهٔ تابع‌ها سرویس‌ها را از injector می‌گیرند تا کد ماژول از shared ایمپورت نکند.
  */
+/** یک پیوند ابزار در منوی کاربر (userMenu.links) */
+export interface UserMenuLink {
+  id: string;
+  /** عنوان کوتاه فارسی */
+  labelFa: string;
+  /** توضیح کامل در title */
+  titleFa?: string;
+  icon: IconName;
+  route: string;
+  order?: number;
+}
+
 export interface DeepSyncSectionSpec {
   /** قلمرو آفلاین همین بخش؛ همان مقداری که به performDeepUpdate می‌رود */
   scope: string;
@@ -329,6 +346,12 @@ export interface DeepSyncSectionSpec {
  */
 export interface ExtensionMap {
   /**
+   * ۰. دامنه‌های وضعیت ماژول (برچسب کوتاه + رنگ هر وضعیت) — مصرف در app-status-badge،
+   * pipe statusLabel و توابع statusLabel/statusDef در core/modules/status-sets.ts
+   */
+  statusSets?: StatusSetsExtension;
+
+  /**
    * ۱. کاشی لانچر برنامه‌ها (App Launcher Tile) — مصرف در app-launcher.ts
    */
   launcherTile?: {
@@ -369,6 +392,8 @@ export interface ExtensionMap {
     deepSyncScope?: string;
     /** بخش این ماژول در دیالوگ بروزرسانی عمیق: عنوان‌ها، رنگ و بارگذار فهرست هدف‌ها */
     deepSync?: DeepSyncSectionSpec;
+    /** ابزارهای ماژول برای همهٔ کاربران در بخش «تنظیمات و ابزارها» منوی کاربر (مثلاً «ساخت شبا») */
+    links?: UserMenuLink[];
   };
 
   /**

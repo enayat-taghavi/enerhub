@@ -272,4 +272,15 @@ describe('resumable upload of queued files (step 5b)', () => {
     expect(stagedUploadFieldsFor('DELETE', '/api/personnel/petty-cash-transactions/12/')).toEqual([]);
     expect(stagedUploadFieldsFor('POST', '/api/attachments/')).toEqual(['file']);
   });
+
+  it('core task staged patterns match create and assignment action URLs and never workflow tasks', () => {
+    const expected = ['voice', 'file_0', 'file_1', 'file_2', 'file_3', 'file_4', 'file_5', 'file_6', 'file_7', 'file_8', 'file_9'];
+    expect(stagedUploadFieldsFor('POST', '/api/tasks/')).toEqual(expected);
+    expect(stagedUploadFieldsFor('POST', '/api/tasks/12/assignments/34/action/')).toEqual(expected);
+    expect(stagedUploadFieldsFor('POST', '/api/tasks/12/assignments/34/action/?foo=1')).toEqual(expected);
+    expect(stagedUploadFieldsFor('POST', '/api/workflow/tasks/')).toEqual([]);
+    expect(stagedUploadFieldsFor('POST', '/api/workflow/tasks/12/action/')).toEqual([]);
+    expect(stagedUploadFieldsFor('POST', '/api/tasks/12/action/')).toEqual([]);
+    expect(stagedUploadFieldsFor('GET', '/api/tasks/')).toEqual([]);
+  });
 });

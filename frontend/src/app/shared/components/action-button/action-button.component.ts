@@ -95,6 +95,8 @@ const SIZE_CLASSES: Record<ActionSize, { iconOnly: string; withLabel: string; au
     '[attr.aria-label]': 'resolvedLabel()',
     '[attr.title]': 'hint() || resolvedLabel()',
     '[attr.type]': 'type()',
+    // کلید کار برای چیدمان دکمه‌های ردیف جدول (app-row-actions)
+    '[attr.data-action-key]': 'appAction()',
     '[class]': 'hostClasses()',
     '(click)': 'onHostClick($event)',
   },
@@ -141,6 +143,12 @@ export class ActionButtonComponent {
 
   /** نوع بومی دکمه در HTML (پیش‌فرض button) */
   readonly type = input<string>('button');
+
+  /**
+   * طرح تغییر زنده: نشانهٔ «این صفحه زنده تازه می‌شود» برای نگهبان ۶۳. دکمه همیشه دیده می‌شود
+   * (کاربر، ۲۳ نوامبر ۲۰۲۶: دکمهٔ تازه‌سازی تحت هر شرایطی باید باشد).
+   */
+  readonly live = input<boolean, unknown>(false, { transform: booleanAttribute });
 
   /** توکن اختیاری برای تشخیص حضور داخل پاپ‌اوور app-overflow-menu */
   private readonly overflowContext = inject(OVERFLOW_MENU_CONTEXT, { optional: true });

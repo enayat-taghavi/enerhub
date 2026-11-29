@@ -6,11 +6,12 @@ import { NetworkStatusService } from '../../../../../core/services/network-statu
 import { isServerUnreachable } from '../../../../../core/services/server-reachability';
 import { SvgIconDirective } from '../../../../../shared/icons/svg-icon.directive';
 import { ToastService } from '../../../../../shared/components/toast/toast.component';
+import { FaNumberPipe } from '../../../../../shared/pipes/fa-number.pipe';
 
 @Component({
   selector: 'app-chat-forward-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, SvgIconDirective],
+  imports: [FaNumberPipe, CommonModule, FormsModule, SvgIconDirective],
   template: `
     <div *ngIf="isOpen()"
          data-back-closes
@@ -36,7 +37,7 @@ import { ToastService } from '../../../../../shared/components/toast/toast.compo
                 بازارسال پیام
               </h2>
               <p class="text-[11px] text-fg-muted font-bold">
-                {{ messages().length.toLocaleString('fa-IR') }} پیام انتخاب‌شده
+                {{ messages().length | faNumber }} پیام انتخاب‌شده
               </p>
             </div>
           </div>
@@ -121,7 +122,7 @@ import { ToastService } from '../../../../../shared/components/toast/toast.compo
                   [class.text-indigo-700]="selectedCount() > 0"
                   [class.bg-surface-muted]="selectedCount() === 0"
                   [class.text-fg-muted]="selectedCount() === 0">
-              {{ selectedCount().toLocaleString('fa-IR') }} / ۵
+              {{ selectedCount() | faNumber }} / ۵
             </span>
           </div>
 

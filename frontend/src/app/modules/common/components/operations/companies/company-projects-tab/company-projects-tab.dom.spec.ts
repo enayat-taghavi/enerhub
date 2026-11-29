@@ -35,6 +35,21 @@ const ROLES: SectionRoleSpec[] = [
   { key: 'employee', labelFa: 'کارمندان', shortLabelFa: 'کارمندان', icon: 'user', tone: 'slate', order: 20 }
 ];
 
+/** حافظهٔ ساختگی localStorage برای پیش‌نویس فرم (مثل core/utils/form-draft.spec.ts) */
+function useMemoryLocalStorage(): void {
+  let store: Record<string, string> = {};
+  const mem = {
+    getItem: (k: string) => store[k] ?? null,
+    setItem: (k: string, v: string) => { store[k] = String(v); },
+    removeItem: (k: string) => { delete store[k]; },
+    clear: () => { store = {}; },
+    get length() { return Object.keys(store).length; },
+    key: (i: number) => Object.keys(store)[i] ?? null,
+  } as Storage;
+  Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true, writable: true });
+  Object.defineProperty(window, 'localStorage', { value: mem, configurable: true, writable: true });
+}
+
 describe('CompanyProjectsTabComponent (تب «پروژه‌ها و بخش‌ها»ی استودیوی شرکت)', () => {
   let fixture: ComponentFixture<CompanyProjectsTabComponent>;
   let component: CompanyProjectsTabComponent;
@@ -192,6 +207,35 @@ describe('CompanyProjectsTabComponent (تب «پروژه‌ها و بخش‌ها
     fixture.detectChanges();
     expect(component.isProjectFormOpen).toBe(true);
     expect(fixture.nativeElement.querySelector('#co-projects-panel-projects form')).not.toBeNull();
+  });
+
+  it('پیش‌نویس: فرم پروژه و بخش نیمه‌کاره پس از خروج در نمونهٔ تازه برمی‌گردد', async () => {
+    useMemoryLocalStorage();
+    sessionStorage.setItem('wh_user_profile', JSON.stringify({ id: 3 }));
+    try {
+      const f1 = await create();
+      f1.componentInstance.editProject(projects[0]);
+      f1.componentInstance.newProject.name = 'پروژهٔ پیش‌نویس';
+      f1.componentInstance.openNewSection();
+      f1.componentInstance.newSection.code = 'SEC-9';
+      f1.componentInstance.onDraftActivity();
+      f1.destroy();
+
+      const f2 = await create();
+      const c2 = f2.componentInstance;
+      expect(c2.isProjectFormOpen).toBe(true);
+      expect(c2.editingProject?.id).toBe(1);
+      expect(c2.newProject.name).toBe('پروژهٔ پیش‌نویس');
+      expect(c2.projectDraft.restored()).toBe(true);
+      expect(c2.isSectionFormOpen).toBe(true);
+      expect(c2.newSection.code).toBe('SEC-9');
+      c2.saveProject();
+      expect(c2.projectDraft.restored()).toBe(false);
+      c2.sectionDraft.finish();
+      f2.destroy();
+    } finally {
+      sessionStorage.removeItem('wh_user_profile');
+    }
   });
 
   it('فرم پروژه پس از cancelEditProject() بسته می‌شود', () => {

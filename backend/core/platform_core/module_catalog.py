@@ -60,7 +60,7 @@ def _normalize_permissions(module_code: str, raw, categories: tuple[dict, ...]) 
             spec = {'code': str(item[0]), 'label_fa': str(item[1]), 'category': None, 'scope': 'system',
                     'defaults': ()}
         elif isinstance(item, dict):
-            unknown = set(item) - {'code', 'label_fa', 'category', 'scope', 'defaults'}
+            unknown = set(item) - {'code', 'label_fa', 'category', 'scope', 'defaults', 'implies'}
             if unknown:
                 raise ValueError(f"ماژول «{module_code}»: کلید ناشناخته {sorted(unknown)} در مجوز {item.get('code')!r}")
             if not item.get('code') or not item.get('label_fa'):
@@ -75,11 +75,15 @@ def _normalize_permissions(module_code: str, raw, categories: tuple[dict, ...]) 
             if defaults and scope != 'section':
                 raise ValueError(
                     f"ماژول «{module_code}»: مجوز سامانه‌ای «{item['code']}» در بستهٔ نقش انتساب نمی‌آید (defaults).")
+            implies = item.get('implies') or ()
+            if isinstance(implies, str):
+                raise ValueError(f"ماژول «{module_code}»: implies مجوز «{item['code']}» باید تاپل کد مجوز باشد.")
+            implies = tuple(dict.fromkeys(str(c) for c in implies if c))
             category = item.get('category')
             if category is not None and category not in category_keys:
                 raise ValueError(f"ماژول «{module_code}»: دستهٔ ناشناختهٔ «{category}» برای مجوز «{item['code']}».")
             spec = {'code': str(item['code']), 'label_fa': str(item['label_fa']), 'category': category,
-                    'scope': scope, 'defaults': defaults}
+                    'scope': scope, 'defaults': defaults, 'implies': implies}
         else:
             raise ValueError(f"ماژول «{module_code}»: قالب مجوز ناشناخته: {item!r}")
         if spec['code'] in seen:
@@ -102,12 +106,17 @@ def merge_permission_specs(specs_by_module: dict[str, tuple[dict, ...]], module_
         for spec in specs:
             prev = merged.get(spec['code'])
             if prev is None:
-                merged[spec['code']] = {**spec, 'defaults': tuple(spec['defaults'])}
+                merged[spec['code']] = {
+                    **spec,
+                    'defaults': tuple(spec['defaults']),
+                    'implies': tuple(spec.get('implies') or ()),
+                }
                 continue
             if prev['scope'] != spec['scope'] or prev['label_fa'] != spec['label_fa']:
                 raise ValueError(
                     f"مجوز «{spec['code']}» را ماژول‌های «{prev['module']}» و «{module_code}» ناهمخوان اعلام کرده‌اند.")
             prev['defaults'] = tuple(dict.fromkeys((*prev['defaults'], *spec['defaults'])))
+            prev['implies'] = tuple(dict.fromkeys((*prev['implies'], *(spec.get('implies') or ()))))
     return merged
 
 

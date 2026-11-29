@@ -102,7 +102,17 @@ def task_origin(task, spec):
     return origin
 
 
-def task_card(task, now=None) -> dict:
+def _can_delete_document(spec, task, user) -> bool:
+    """قلاب حذف سند ماژول برای کارت «کارهای من»؛ فقط کار مرحله و فقط با کاربر درخواست (خطای قلاب = False)."""
+    if user is None or spec is None or spec.can_delete_document is None or task.track != task.TRACK_STEP:
+        return False
+    try:
+        return bool(spec.can_delete_document(user, task.instance.entity_id))
+    except Exception:
+        return False
+
+
+def task_card(task, now=None, user=None) -> dict:
     """کارت یک کار باز از کار، نمونه، شرکت، بخش و my_rows پیش‌بارشده."""
     now = now or timezone.now()
     inst = task.instance
@@ -114,7 +124,10 @@ def task_card(task, now=None) -> dict:
         behalf_row = rows[0]
     referral = task.track == task.TRACK_REFERRAL
     if referral:
-        actions = [WorkflowStep.DONE if task.step_kind == REFER else WorkflowStep.SEEN]
+        from workflow.engine import referral_owned_by_module
+        actions = [] if referral_owned_by_module(task) else [
+            WorkflowStep.DONE if task.step_kind == REFER else WorkflowStep.SEEN
+        ]
         step_title_fa = REFERRAL_KIND_TITLES.get(task.step_kind, task.step_kind)
     else:
         actions = list(step.actions) if step is not None else []
@@ -168,6 +181,7 @@ def task_card(task, now=None) -> dict:
         'route': ((step.route if step is not None and step.route else spec.route).replace('{id}', str(inst.entity_id))
                   if spec is not None else None),
         'company': _ref(inst.company),
+        'project': _ref(inst.project),
         'section': _ref(inst.section),
         'amount': str(inst.amount) if inst.amount is not None else None,
         'opened_at': _dt(task.opened_at),
@@ -180,6 +194,7 @@ def task_card(task, now=None) -> dict:
         'valid_from_shamsi': format_to_shamsi_str(behalf_row.valid_from) if behalf_row else '',
         'valid_to_shamsi': format_to_shamsi_str(behalf_row.valid_to) if behalf_row else '',
         'can_cancel': False,
+        'can_delete_document': _can_delete_document(spec, task, user),
         'act_in_document': act_in_document,
         'send_back_to_fa': send_back_to_fa,
         'send_back_label_fa': send_back_label(spec, step) if 'send_back' in actions else '',
@@ -258,6 +273,7 @@ def history_instance(inst, user) -> dict:
         'revision': inst.revision,
         'created_by': person(inst.created_by) if inst.created_by_id else None,
         'company': _ref(inst.company),
+        'project': _ref(inst.project),
         'section': _ref(inst.section),
         'amount': str(inst.amount) if inst.amount is not None else None,
         'submitted_at': _dt(inst.submitted_at),

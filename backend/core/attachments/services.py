@@ -50,9 +50,14 @@ def _enqueue_drive_copy(obj):
     )
 
 
-def _read_upload(upload):
+def _read_upload(upload, *, allowed_exts=None, max_size_bytes=None):
     """اعتبارسنجی حجم و پسوند و محاسبهٔ sha256 (فایل برای ذخیره به ابتدا برمی‌گردد)."""
-    validate_uploaded_document(upload)
+    kwargs = {}
+    if allowed_exts is not None:
+        kwargs['allowed_exts'] = allowed_exts
+    if max_size_bytes is not None:
+        kwargs['max_size_bytes'] = max_size_bytes
+    validate_uploaded_document(upload, **kwargs)
     digest = hashlib.sha256()
     for chunk in upload.chunks():
         digest.update(chunk)
@@ -75,14 +80,15 @@ def _int_or_zero(value):
         return 0
 
 
-def create_attachment(user, kind, entity_id, upload, *, label='', description='', order=0, meta=None):
+def create_attachment(user, kind, entity_id, upload, *, label='', description='', order=0, meta=None,
+                      allowed_exts=None, max_size_bytes=None):
     """
     یک پیوست تازه روی سند (kind, entity_id). اجازه را صدازننده می‌سنجد؛ این تابع فقط می‌سازد.
     meta: خروجی از پیش گرفتهٔ `_read_upload(upload)` (اگر صدازننده فایل را پیش از هر نوشتن سنجیده باشد).
     باید درون تراکنش صدازننده صدا زده شود تا با شکست اقدام، ردیف پیوست هم برگردد.
     """
     if meta is None:
-        meta = _read_upload(upload)
+        meta = _read_upload(upload, allowed_exts=allowed_exts, max_size_bytes=max_size_bytes)
     label = str(label or '').strip()[:30]
     entity_id = str(entity_id)
     company_id = company_of(kind, entity_id)

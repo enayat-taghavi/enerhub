@@ -1,0 +1,296 @@
+<section class="bg-surface rounded-2xl border border-line p-3.5 sm:p-5 shadow-sm flex flex-col gap-4 min-w-0" dir="rtl" data-testid="task-thread">
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line min-w-0">
+    <div class="flex flex-wrap items-center gap-2 min-w-0">
+      <h2 class="text-sm font-black text-fg truncate" data-testid="task-thread-assignee">
+        {{ assignment().assignee.name }}
+      </h2>
+      <span
+        class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border whitespace-nowrap"
+        [ngClass]="stateClass()"
+        data-testid="task-thread-state"
+      >
+        {{ stateText() }}
+      </span>
+      <span class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-surface-muted text-fg-muted border border-line whitespace-nowrap" data-testid="task-thread-round">
+        دور {{ formatCount(assignment().round) }}
+      </span>
+    </div>
+    @if (assignment().due_at_shamsi) {
+      <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-fg-muted tabular-nums" data-testid="task-thread-due">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="clock" aria-hidden="true"></svg>
+        <bdi dir="ltr">{{ assignment().due_at_shamsi }}</bdi>
+      </span>
+    }
+  </div>
+
+  <!-- خط زمان رویدادها -->
+  <div class="flex flex-col gap-3 min-w-0" data-testid="task-thread-timeline">
+    @if (timelineEvents().length === 0 && pendingActions().length === 0) {
+      <p class="text-xs text-fg-muted text-center py-4" data-testid="task-thread-empty">هنوز رویدادی ثبت نشده است.</p>
+    }
+
+    @for (vm of timelineEvents(); track vm.event.id) {
+      @if (vm.showRoundSeparator) {
+        <div class="flex items-center gap-2 py-1" data-testid="task-round-separator">
+          <div class="flex-1 h-px bg-line"></div>
+          <span class="text-[11px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-2.5 py-0.5 rounded-full whitespace-nowrap">
+            {{ vm.roundLabel }}
+          </span>
+          <div class="flex-1 h-px bg-line"></div>
+        </div>
+      }
+
+      <article class="rounded-2xl border border-line bg-surface-muted/60 p-3 sm:p-3.5 flex flex-col gap-2 min-w-0" data-testid="task-thread-event">
+        <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0 text-xs">
+            <span class="font-black text-fg" data-testid="task-event-actor">{{ vm.event.actor?.name || 'سامانه' }}</span>
+            @if (vm.event.on_behalf_of?.name) {
+              <span class="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded-lg" data-testid="task-event-substitute">
+                به جانشینی از {{ vm.event.on_behalf_of?.name }}
+              </span>
+            }
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-surface border border-line text-indigo-700" data-testid="task-event-kind">
+              {{ vm.kindLabel }}
+            </span>
+          </div>
+          @if (vm.event.created_at_shamsi) {
+            <span class="text-[11px] text-fg-muted tabular-nums shrink-0" data-testid="task-event-time">
+              <bdi dir="ltr">{{ vm.event.created_at_shamsi }}</bdi>
+            </span>
+          }
+        </div>
+
+        @if (vm.event.text) {
+          <p class="text-xs sm:text-sm text-fg whitespace-pre-wrap break-words leading-relaxed" data-testid="task-event-text">{{ vm.event.text }}</p>
+        }
+
+        @if (vm.voiceFiles.length > 0) {
+          <div class="flex flex-col gap-2 min-w-0" data-testid="task-event-voices">
+            @for (vf of vm.voiceFiles; track vf.id) {
+              <div class="rounded-xl border border-line bg-surface p-2 min-w-0">
+                <app-voice-player
+                  [load]="voiceLoader(vf)"
+                  [duration]="vf.duration_seconds"
+                  [cacheKey]="'task-file-' + vf.id"
+                  [label]="vf.name || 'پیام صوتی'"
+                ></app-voice-player>
+              </div>
+            }
+          </div>
+        }
+
+        @if (vm.otherFiles.length > 0) {
+          <div class="flex flex-wrap gap-2 min-w-0" data-testid="task-event-files">
+            @for (file of vm.otherFiles; track file.id) {
+              <button
+                type="button"
+                (click)="downloadFile(file)"
+                [disabled]="downloadingFileId() === file.id"
+                [title]="'دانلود ' + file.name"
+                [attr.aria-label]="'دانلود ' + file.name"
+                data-testid="task-event-file-download"
+                class="min-h-[40px] px-3 py-1.5 rounded-xl border border-line bg-surface hover:bg-surface-muted text-xs font-bold text-fg inline-flex items-center gap-2 max-w-full cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="file" class="shrink-0 text-indigo-600" aria-hidden="true"></svg>
+                <span class="truncate">{{ file.name }}</span>
+                @if (file.size > 0) {
+                  <span class="text-[11px] font-normal text-fg-muted shrink-0">{{ formatFileSize(file.size) }}</span>
+                }
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="download" class="shrink-0 text-fg-muted" aria-hidden="true"></svg>
+              </button>
+            }
+          </div>
+        }
+      </article>
+    }
+
+    <!-- اقدام‌های در صف ارسال -->
+    @for (pending of pendingActions(); track pending.entitySyncId) {
+      <article
+        class="rounded-2xl border border-dashed border-amber-300 bg-amber-50/60 p-3 sm:p-3.5 flex flex-col gap-2 min-w-0"
+        data-testid="task-thread-pending-action"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <span class="text-xs font-black text-fg">{{ actionLabel(pending.action) }}</span>
+          <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap" data-testid="task-thread-pending-badge">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="cloud-upload" aria-hidden="true"></svg>
+            <span>در صف ارسال</span>
+          </span>
+        </div>
+        @if (pending.text) {
+          <p class="text-xs text-fg whitespace-pre-wrap break-words">{{ pending.text }}</p>
+        }
+        @if (pending.dueAt) {
+          <p class="text-[11px] font-bold text-fg-muted">مهلت تازه: <bdi dir="ltr">{{ formatPendingDue(pending.dueAt) }}</bdi></p>
+        }
+        @if (pending.fileCount > 0) {
+          <p class="text-[11px] font-semibold text-fg-muted">{{ formatCount(pending.fileCount) }} پیوست</p>
+        }
+      </article>
+    }
+  </div>
+
+  @if (conflictMessage()) {
+    <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 flex items-center gap-2 text-xs font-bold text-rose-700" data-testid="task-thread-conflict">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" class="shrink-0" aria-hidden="true"></svg>
+      <span>{{ conflictMessage() }}</span>
+    </div>
+  }
+
+  <!-- بخش ثبت نظر و اقدام‌ها -->
+  @if (showComposer()) {
+    <div class="border-t border-line pt-4 flex flex-col gap-3 min-w-0" data-testid="task-thread-composer">
+      @if (hasPendingStateAction()) {
+        <div role="status" class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800" data-testid="task-thread-pending-lock">
+          یک اقدام وضعیت در صف ارسال است؛ تا ارسال آن فقط ثبت یادداشت فعال است.
+        </div>
+      }
+
+      <div class="flex flex-col gap-1.5 min-w-0">
+        <label for="task-thread-text-{{ assignment().id }}" class="text-xs font-bold text-fg">پیام یا توضیح</label>
+        <textarea
+          [id]="'task-thread-text-' + assignment().id"
+          rows="3"
+          maxlength="4000"
+          [formControl]="textCtrl"
+          placeholder="یادداشت، توضیح تحویل، پرسش، پاسخ یا دلیل..."
+          aria-label="پیام یا توضیح"
+          data-testid="task-thread-textarea"
+          class="w-full px-3 py-2 rounded-xl border border-line bg-surface-muted text-xs sm:text-sm text-fg placeholder:text-fg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        ></textarea>
+      </div>
+
+      <div class="flex flex-col gap-2 min-w-0">
+        <app-voice-recorder
+          [disabled]="submitting()"
+          (recorded)="onVoiceRecorded($event)"
+          (cleared)="onVoiceCleared()"
+          data-testid="task-thread-voice-recorder"
+        ></app-voice-recorder>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <app-file-upload
+            mode="button"
+            [multiple]="true"
+            buttonLabel="پیوست فایل"
+            label="افزودن پیوست"
+            [disabled]="submitting() || attachedFiles().length >= maxFiles"
+            (filesSelected)="onFilesSelected($event)"
+            data-testid="task-thread-file-upload"
+          ></app-file-upload>
+          @if (attachedFiles().length > 0) {
+            <span class="text-[11px] font-bold text-fg-muted tabular-nums">
+              {{ formatCount(attachedFiles().length) }} از {{ formatCount(maxFiles) }}
+            </span>
+          }
+        </div>
+
+        @if (fileLimitHint()) {
+          <p role="status" class="text-[11px] font-bold text-amber-700">{{ fileLimitHint() }}</p>
+        }
+
+        @if (attachedFiles().length > 0) {
+          <ul class="flex flex-col gap-1.5" data-testid="task-thread-attached-files">
+            @for (file of attachedFiles(); track file.name + '_' + $index) {
+              <li class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-line bg-surface-muted text-xs min-w-0">
+                <div class="flex items-center gap-2 min-w-0">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="file" class="shrink-0 text-indigo-600" aria-hidden="true"></svg>
+                  <span class="font-bold text-fg truncate">{{ file.name }}</span>
+                  <span class="text-[11px] text-fg-muted shrink-0">{{ formatFileSize(file.size) }}</span>
+                </div>
+                <button
+                  type="button"
+                  appAction="close"
+                  size="sm"
+                  display="icon"
+                  tone="rose"
+                  label="حذف فایل"
+                  [disabled]="submitting()"
+                  (click)="removeAttachedFile($index)"
+                ></button>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+
+      @if (dueEditing()) {
+        <div class="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3 flex flex-col gap-2.5 min-w-0" data-testid="task-thread-due-editor">
+          <span class="text-xs font-bold text-fg">مهلت تازه</span>
+          <div class="grid grid-cols-1 sm:grid-cols-[1fr_8.5rem] gap-2 min-w-0">
+            <app-date-input
+              [formControl]="dueDateCtrl"
+              valueType="gregorian"
+              [clearable]="true"
+              label="مهلت تازه"
+              ariaLabel="تاریخ مهلت تازه"
+              data-testid="task-thread-due-date"
+            ></app-date-input>
+            <input
+              type="time"
+              [formControl]="dueTimeCtrl"
+              aria-label="ساعت مهلت تازه"
+              title="ساعت مهلت تازه"
+              data-testid="task-thread-due-time"
+              dir="ltr"
+              class="w-full min-h-[40px] px-2.5 rounded-xl border border-line bg-surface text-xs font-bold text-fg tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            />
+          </div>
+          @if (dueError()) {
+            <p role="alert" class="text-xs font-bold text-rose-600" data-testid="task-thread-due-error">{{ dueError() }}</p>
+          }
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              appAction="close"
+              label="انصراف"
+              display="label"
+              size="sm"
+              [disabled]="submitting()"
+              (click)="cancelDueEdit()"
+              data-testid="task-thread-due-cancel"
+            ></button>
+            <button
+              type="button"
+              appAction="save"
+              label="ذخیره مهلت"
+              display="label"
+              size="sm"
+              [busy]="submitting()"
+              [disabled]="isActionDisabled('set_due')"
+              (click)="saveDueEdit()"
+              data-testid="task-thread-due-save"
+            ></button>
+          </div>
+        </div>
+      }
+
+      @if (actionError()) {
+        <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 flex items-center gap-2 text-xs font-bold text-rose-700" data-testid="task-thread-error">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" class="shrink-0" aria-hidden="true"></svg>
+          <span>{{ actionError() }}</span>
+        </div>
+      }
+
+      <div class="flex flex-wrap items-center gap-2 pt-1" data-testid="task-thread-actions">
+        @for (act of assignment().actions; track act) {
+          @let style = actionStyle(act);
+          <button
+            type="button"
+            [appAction]="style.appAction"
+            [icon]="style.icon"
+            [tone]="style.tone"
+            [label]="actionLabel(act)"
+            [hint]="actionHint(act)"
+            display="label"
+            size="md"
+            [disabled]="isActionDisabled(act)"
+            [busy]="submitting()"
+            (click)="onActionClick(act)"
+            [attr.data-testid]="'task-action-' + act"
+          ></button>
+        }
+      </div>
+    </div>
+  }
+</section>

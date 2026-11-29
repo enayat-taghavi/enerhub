@@ -168,6 +168,7 @@ import { FirstBootWizardComponent } from '../operations/first-boot-wizard/first-
 import { ChatDrawerComponent } from '../communications/chat-drawer/chat-drawer.component';
 import { SvgIconDirective } from '../../../../shared/icons/svg-icon.directive';
 import { BRANDING } from '../../../../core/branding';
+import { faNumber } from '../../../../core/utils/fa-number';
 
 @Component({
   selector: 'app-launcher',
@@ -209,7 +210,7 @@ export class AppLauncherComponent implements OnInit {
     !this.persona.hasOperationsAccess() && this.activeCompany.manageableCompanies().length > 0);
 
   public manageableCompaniesCount = computed<string>(() =>
-    new Intl.NumberFormat('fa-IR').format(this.activeCompany.manageableCompanies().length));
+    faNumber(this.activeCompany.manageableCompanies().length));
 
   enterCompanies(): void {
     this.router.navigate(['/app/companies']);
@@ -377,6 +378,6 @@ export class AppLauncherComponent implements OnInit {
   }
 
   logout(): void {
-    this.auth.logout();
+    void this.auth.requestLogout();
   }
 }

@@ -14,10 +14,13 @@ import {
   AfterContentInit,
   OnDestroy,
   HostListener,
+  ViewChild,
   ViewChildren,
   ElementRef,
   AfterViewInit,
   ChangeDetectorRef,
+  Injector,
+  inject,
   signal
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -31,6 +34,19 @@ import { gregorianToJalali, toGregorianDay } from '../../../core/utils/date-util
 import { OfflinePendingBadgeComponent } from '../offline-pending-badge/offline-pending-badge.component';
 import { SvgIconDirective } from '../../icons/svg-icon.directive';
 import { ActionButtonComponent } from '../action-button/action-button.component';
+import { RowActionsComponent, RowActionsLayout } from '../row-actions/row-actions.component';
+import { DraftRestoredBarComponent } from '../draft-restored-bar/draft-restored-bar.component';
+import { FormDraft } from '../../../core/utils/form-draft';
+import { AuthService } from '../../../core/auth/auth.service';
+import {
+  liveTableViewCount,
+  readTableViewState,
+  registerLiveTableView,
+  removeTableViewState,
+  tableViewStateKey,
+  writeTableViewState,
+  TableViewState as RememberedViewState,
+} from '../../../core/utils/table-view-memory';
 
 // ══════════════════════════════════════════════════
 //  Column Definition Directive
@@ -147,8 +163,10 @@ export interface ActiveFilterChip {
 @Component({
   selector: 'app-data-table',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, DateInputComponent, OfflinePendingBadgeComponent, SvgIconDirective, ActionButtonComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, DateInputComponent, OfflinePendingBadgeComponent, SvgIconDirective, ActionButtonComponent, RowActionsComponent, DraftRestoredBarComponent],
   templateUrl: './data-table.component.html',
+  // ستون‌های دکمه‌های ردیف در همهٔ ردیف‌های همین جدول هم‌عرض‌اند (app-row-actions)
+  viewProviders: [RowActionsLayout],
 })
 export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, OnDestroy, AfterViewInit {
   @Input() data: any[] = [];
@@ -161,6 +179,8 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
   @Input() showRowNumber = false;
   @Input() indexOffset: number | null = null;
   @Input() showHeader = true;
+  @Input() alwaysShowHeader = false;
+  @Input() showRecordCount = true;
   @Input() showFilters = true;
   @Input() showPagination = true;
   @Input() showClearFilters = true;
@@ -219,7 +239,47 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
   @ContentChild('rowExtra') rowExtraTpl?: TemplateRef<any>;
   @ContentChild('mobileCard') mobileCardTpl?: TemplateRef<any>;
   @ContentChild('rowDetail') rowDetailTpl?: TemplateRef<any>;
+  /** «بیشتر» کارت موبایل: بخش‌های غیرحیاتی ردیف؛ هر ردیف دکمهٔ خودش و فهرست «باز کردن/بستن همه» دارد */
+  @ContentChild('mobileMore') mobileMoreTpl?: TemplateRef<any>;
   @ContentChild('groupHeader') groupHeaderTpl?: TemplateRef<any>;
+
+  /** حالت سراسری «بیشتر» (با storageKey ماندگار) و ردیف‌هایی که دستی خلاف آن زده شده‌اند */
+  mobileMoreAll = false;
+  private mobileMoreFlipped = new Set<any>();
+
+  private get mobileMoreStorageKey(): string {
+    return `dt:${this.storageKey}:mobileMore`;
+  }
+
+  isMobileMoreOpen(row: any): boolean {
+    return this.mobileMoreAll !== this.mobileMoreFlipped.has(this.getRowKey(row));
+  }
+
+  toggleMobileMore(row: any, event?: Event): void {
+    event?.stopPropagation();
+    const key = this.getRowKey(row);
+    if (this.mobileMoreFlipped.has(key)) this.mobileMoreFlipped.delete(key);
+    else this.mobileMoreFlipped.add(key);
+    this.cdr.markForCheck();
+  }
+
+  toggleMobileMoreAll(): void {
+    this.mobileMoreAll = !this.mobileMoreAll;
+    this.mobileMoreFlipped.clear();
+    if (this.storageKey) {
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem(this.mobileMoreStorageKey, this.mobileMoreAll ? '1' : '0');
+      } catch {}
+    }
+    this.cdr.markForCheck();
+  }
+
+  private initMobileMore(): void {
+    if (!this.storageKey) return;
+    try {
+      if (typeof localStorage !== 'undefined') this.mobileMoreAll = localStorage.getItem(this.mobileMoreStorageKey) === '1';
+    } catch {}
+  }
 
   expandedKeys = new Set<any>();
   private expandedRowsMap = new Map<any, any>();
@@ -264,6 +324,8 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
   @Input() sort: SortState = { key: null, direction: 'asc' };
   isColumnToggleOpen = false;
   activeFilterDropdown: string | null = null;
+  filterDropdownTop: number | null = null;
+  filterDropdownRight: number | null = null;
   showCustomDateRange: boolean = false;
   customDateStart: string = '';
   customDateEnd: string = '';
@@ -333,7 +395,7 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
       } else if (this.isColumnToggleOpen) {
         this.isColumnToggleOpen = false;
       } else if (this.activeFilterDropdown) {
-        this.activeFilterDropdown = null;
+        this.closeFilterDropdown();
       }
     }
   }
@@ -351,11 +413,122 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
     this.cdr.detectChanges();
   }
 
-  @HostListener('window:beforeunload', ['$event'])
-  unloadNotification($event: any) {
-    if (this.pendingChanges.size > 0) {
-      $event.returnValue = true;
+  // ── پیش‌نویس ویرایش درجا ──
+  /**
+   * ویرایش‌های درجای ثبت‌نشده روی همین دستگاه می‌مانند (فقط جدولِ دارای tableName و ستون ویرایشی).
+   * برای همین بستن صفحه یا رفتن به صفحهٔ دیگر چیزی نمی‌پرسد؛ با برگشت، روی ردیف‌ها می‌نشیند.
+   * جدول بدون ویرایش درجا پیش‌نویسی نمی‌سازد (null).
+   */
+  editDraft: FormDraft<Record<string, Record<string, any>>> | null = null;
+  /** ویرایش‌های پیش‌نویس که ردیفشان هنوز در داده نیامده (صفحه یا فیلتر دیگر) — کلید ردیف ← فیلد ← مقدار */
+  private draftCarry = new Map<string, Record<string, any>>();
+  /**
+   * ویرایش‌هایی که با bulkUpdate به صفحه سپرده شده و پاسخ سرورشان هنوز نیامده؛ تا bulkUpdateSaved() در پیش‌نویس می‌مانند.
+   * میزبانی که این دو را صدا نزند هم چیزی گم نمی‌کند: با برگشت، مقدار برابر با سرور روی ردیف کاری نمی‌کند.
+   */
+  private awaitingSave: Record<string, Record<string, any>> | null = null;
+  private readonly injector = inject(Injector);
+
+  private initEditDraft(): void {
+    if (this.editDraft || !this.tableName || !this.columnDefs?.some(c => c.editable)) return;
+    let auth: AuthService | null = null;
+    try {
+      auth = this.injector.get(AuthService, null);
+    } catch {
+      auth = null;
     }
+    if (!auth) return;
+    const user = auth.user;
+    this.editDraft = new FormDraft<Record<string, Record<string, any>>>({
+      form: 'data-table-inline-edit',
+      recordId: () => this.tableName,
+      userId: () => user()?.id,
+      snapshot: () => this.inlineEditSnapshot(),
+      apply: v => {
+        this.draftCarry = new Map(Object.entries(v || {}).map(([k, f]) => [k, { ...(f || {}) }]));
+        this.applyDraftCarry();
+      },
+      reset: () => {
+        this.revertAll();
+        this.draftCarry.clear();
+        this.editDraft?.start();
+        this.cdr.markForCheck();
+      },
+    });
+    this.editDraft.start();
+  }
+
+  private draftRowKey(row: any): string | null {
+    const key = this.getRowKey(row);
+    return typeof key === 'string' || typeof key === 'number' ? String(key) : null;
+  }
+
+  /** ویرایش‌های خالص فعلی + ویرایش‌های هنوز ننشسته (پیش‌نویس دستگاه) */
+  private inlineEditSnapshot(): Record<string, Record<string, any>> {
+    const out = this.pendingEditsSnapshot();
+    this.draftCarry.forEach((fields, key) => { out[key] = { ...(out[key] || {}), ...fields }; });
+    return out;
+  }
+
+  /** ویرایش‌های فرستاده‌شدهٔ بی‌پاسخ + ویرایش‌های خالص فعلی (مقدار تازه‌ای که با مقدار اول فرق دارد) */
+  private pendingEditsSnapshot(): Record<string, Record<string, any>> {
+    const out: Record<string, Record<string, any>> = {};
+    if (this.awaitingSave) Object.entries(this.awaitingSave).forEach(([k, f]) => { out[k] = { ...f }; });
+    const original = new Map<any, Map<string, any>>();
+    for (let i = 0; i <= this.historyIndex && i < this.editHistory.length; i++) {
+      const e = this.editHistory[i];
+      let m = original.get(e.row);
+      if (!m) { m = new Map(); original.set(e.row, m); }
+      if (!m.has(e.field)) m.set(e.field, e.oldVal);
+    }
+    original.forEach((fields, row) => {
+      if (!this.pendingChanges.has(row)) return;
+      const key = this.draftRowKey(row);
+      if (key === null) return;
+      fields.forEach((oldVal, field) => {
+        if (row[field] == oldVal) return;
+        (out[key] ||= {})[field] = row[field];
+      });
+    });
+    return out;
+  }
+
+  /** صفحهٔ میزبان: سرور ذخیرهٔ bulkUpdate را پذیرفت (2xx)؛ فقط آن‌وقت پیش‌نویس ویرایش‌ها پاک می‌شود */
+  bulkUpdateSaved(): void {
+    this.awaitingSave = null;
+    if (!this.editDraft) return;
+    if (!this.draftCarry.size && !this.pendingChanges.size) {
+      this.editDraft.finish();
+      this.editDraft.start();
+    } else {
+      this.editDraft.touch();
+    }
+  }
+
+  /** صفحهٔ میزبان: ذخیره نشد؛ ویرایش‌ها در پیش‌نویس می‌مانند و ردیف‌هایشان دوباره «ذخیره‌نشده» می‌شوند */
+  bulkUpdateFailed(): void {
+    const sent = this.awaitingSave;
+    if (!sent) return;
+    for (const row of this.data || []) {
+      const key = this.draftRowKey(row);
+      if (key !== null && sent[key]) this.pendingChanges.add(row);
+    }
+    this.editDraft?.touch();
+    this.cdr.markForCheck();
+  }
+
+  /** ویرایش‌های پیش‌نویس روی ردیف‌های آمده می‌نشیند (با تاریخچهٔ برگشت، مثل ویرایش دستی) */
+  private applyDraftCarry(): void {
+    if (!this.draftCarry.size || !this.data?.length) return;
+    for (const row of this.data) {
+      const key = this.draftRowKey(row);
+      if (key === null) continue;
+      const fields = this.draftCarry.get(key);
+      if (!fields) continue;
+      this.draftCarry.delete(key);
+      Object.entries(fields).forEach(([field, value]) => this.onCellChange(row, field, value));
+    }
+    this.cdr.markForCheck();
   }
 
   // View Manager State
@@ -401,10 +574,100 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
     this.captureInitialVisibleColumns();
     if (this.storageKey) {
       this.initLocalZoom();
+      this.initMobileMore();
     }
     if (this.tableName) {
       this.loadSavedViews();
     }
+    this.viewStateSubs.push(
+      this.filterChanged.subscribe(f => this.rememberViewState({ filters: f })),
+      this.sortChanged.subscribe(s => this.rememberViewState({ sort: s })),
+      this.searchChanged.subscribe(q => this.rememberViewState({ search: q })),
+      this.filtersCleared.subscribe(() => {
+        this.markViewStateReady();
+        if (this.canUseViewState()) removeTableViewState(this.viewStateKey);
+      }),
+    );
+    this.initViewState();
+  }
+
+  // ── حافظهٔ فیلتر/مرتب‌سازی/جستجو برای بازگشت به صفحه یا بارگذاری دوباره ──
+  private viewStateKey = '';
+  private viewStateReady = false;
+  private viewStateWaitForLoad = false;
+  private unregisterLiveView: (() => void) | null = null;
+  private viewStateSubs: Subscription[] = [];
+
+  private initViewState(): void {
+    this.unregisterLiveView?.();
+    this.unregisterLiveView = null;
+    this.viewStateKey = '';
+    this.viewStateReady = false;
+    this.viewStateWaitForLoad = false;
+    if (!this.storageKey || typeof window === 'undefined') return;
+    this.viewStateKey = tableViewStateKey(this.storageKey, window.location?.pathname || '');
+    this.unregisterLiveView = registerLiveTableView(this.viewStateKey);
+    // اگر صفحه در حال بارگذاری اول است، بعد از رسیدن آن برمی‌گردانیم تا پاسخ بی‌فیلتر روی پاسخ فیلتردار ننشیند
+    if (this.isLoading) this.viewStateWaitForLoad = true;
+    else queueMicrotask(() => this.restoreViewState());
+  }
+
+  private canUseViewState(): boolean {
+    return !!this.viewStateKey && liveTableViewCount(this.viewStateKey) === 1;
+  }
+
+  private markViewStateReady(): void {
+    this.viewStateReady = true;
+    this.viewStateWaitForLoad = false;
+  }
+
+  private rememberViewState(patch: RememberedViewState): void {
+    this.markViewStateReady();
+    if (this.canUseViewState()) writeTableViewState(this.viewStateKey, patch);
+  }
+
+  private allowedFilterKeys(): Set<string> {
+    const keys = new Set<string>();
+    for (const col of this.allColumns) {
+      const k = col.key;
+      [k, `${k}_min`, `${k}_max`, `${k}_after`, `${k}_before`, col.filterMinKey?.trim(), col.filterMaxKey?.trim()]
+        .forEach(x => { if (x) keys.add(x); });
+    }
+    return keys;
+  }
+
+  private restoreViewState(): void {
+    if (this.viewStateReady || !this.viewStateKey) return;
+    this.markViewStateReady();
+    if (!this.canUseViewState()) return;
+    const saved = readTableViewState(this.viewStateKey);
+    if (!saved) return;
+    const allowed = this.allowedFilterKeys();
+    const hasCurrentFilters = Object.values(this.filters ?? {}).some(v => this.filterText(v) !== '');
+    const filters: Record<string, string> = {};
+    for (const [k, v] of Object.entries(saved.filters ?? {})) {
+      if (allowed.has(k)) filters[k] = v;
+    }
+    let changed = false;
+    if (!hasCurrentFilters && Object.keys(filters).length) {
+      this.filters = filters;
+      this.syncDraftInputsFromFilters();
+      this.filterChanged.emit({ ...this.filters });
+      changed = true;
+    }
+    const s = saved.sort;
+    if (s?.key && this.allColumns.some(c => c.key === s.key)
+        && (s.key !== this.sort?.key || s.direction !== this.sort?.direction)) {
+      this.sort = { key: s.key, direction: s.direction };
+      this.sortChanged.emit({ ...this.sort });
+      changed = true;
+    }
+    if (saved.search && !this.globalSearch) {
+      this.globalSearch = saved.search;
+      this.searchChanged.emit(saved.search);
+      changed = true;
+    }
+    if (changed) this.cdr.markForCheck();
   }
 
   ngOnChanges(changes: SimpleChanges) {
@@ -424,13 +687,20 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
     if (changes['storageKey'] && !changes['storageKey'].firstChange) {
       this.localColumnsInitialized = false;
       this.zoomScale = 1.0;
+      this.mobileMoreAll = false;
+      this.mobileMoreFlipped.clear();
       this.visibleColumns = this.initialVisibleColumnsInput ? [...this.initialVisibleColumnsInput] : null;
       if (this.storageKey) {
         this.initLocalZoom();
+        this.initMobileMore();
         if (this.allColumns.length > 0) {
           this.initLocalColumns();
         }
       }
+    }
+
+    if (changes['data'] && this.draftCarry.size) {
+      this.applyDraftCarry();
     }
 
     if (changes['data'] && !changes['data'].firstChange) {
@@ -457,10 +727,28 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
         this.cdr.markForCheck();
       }
     }
+
+    if (changes['storageKey'] && !changes['storageKey'].firstChange) {
+      this.initViewState();
+    } else {
+      if (this.viewStateWaitForLoad && changes['isLoading'] && !this.isLoading) {
+        this.viewStateWaitForLoad = false;
+        queueMicrotask(() => this.restoreViewState());
+      }
+      // تغییری که خود صفحه (نه جدول) در فیلتر/مرتب‌سازی می‌دهد هم به‌روز نگه داشته شود
+      if (this.viewStateReady && this.canUseViewState()) {
+        const patch: RememberedViewState = {};
+        if (changes['filters'] && !changes['filters'].firstChange) patch.filters = { ...this.filters };
+        if (changes['sort'] && !changes['sort'].firstChange) patch.sort = this.sort ? { ...this.sort } : undefined;
+        if (changes['globalSearch'] && !changes['globalSearch'].firstChange) patch.search = this.globalSearch ?? '';
+        if (Object.keys(patch).length) writeTableViewState(this.viewStateKey, patch);
+      }
+    }
   }
 
   ngAfterContentInit() {
     this.captureInitialVisibleColumns();
+    this.initEditDraft();
     if (this.storageKey && this.allColumns.length > 0) {
       this.initLocalColumns();
     }
@@ -468,6 +756,7 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
       this.syncDraftInputsFromFilters();
     }
     this.columnDefsSub = this.columnDefs?.changes.subscribe(() => {
+      this.initEditDraft();
       if (this.storageKey && !this.localColumnsInitialized && this.allColumns.length > 0) {
         this.initLocalColumns();
       }
@@ -568,6 +857,10 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
   }
 
   ngAfterViewInit() {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('scroll', this.closeFilterOnViewportChange, { capture: true, passive: true });
+      window.addEventListener('resize', this.closeFilterOnViewportChange, { passive: true });
+    }
     this.editInputs.changes.subscribe((inputs: QueryList<ElementRef>) => {
       if (inputs.length > 0) {
         setTimeout(() => {
@@ -587,6 +880,11 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
   }
 
   ngOnDestroy() {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('scroll', this.closeFilterOnViewportChange, { capture: true });
+      window.removeEventListener('resize', this.closeFilterOnViewportChange);
+    }
+    this.scrollWrapObserver?.disconnect();
     if (this.filterTimeout) {
       clearTimeout(this.filterTimeout);
     }
@@ -594,9 +892,13 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
       clearTimeout(this.searchTimeout);
     }
     this.dateControlSubs.forEach(s => s.unsubscribe());
+    this.viewStateSubs.forEach(s => s.unsubscribe());
+    this.unregisterLiveView?.();
+    this.unregisterLiveView = null;
     this.dateControlSubs = [];
     this.columnDefsSub?.unsubscribe();
     this.savedViewsSub?.unsubscribe();
+    this.editDraft?.destroy();
   }
 
   onRowClicked(row: any, event: MouseEvent) {
@@ -1181,7 +1483,7 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
         this.filterChanged.emit({ ...this.filters });
       }
     }
-    this.activeFilterDropdown = null;
+    this.closeFilterDropdown();
     this.cdr.detectChanges();
   }
 
@@ -1199,7 +1501,7 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
     delete newFilters[maxKey];
     this.filters = newFilters;
     this.filterChanged.emit({ ...this.filters });
-    this.activeFilterDropdown = null;
+    this.closeFilterDropdown();
     this.cdr.detectChanges();
   }
 
@@ -1216,7 +1518,7 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
     this.filters = newFilters;
     this.customRangeStart = null;
     this.customRangeEnd = null;
-    this.activeFilterDropdown = null;
+    this.closeFilterDropdown();
     this.filterChanged.emit({ ...this.filters });
     this.cdr.detectChanges();
   }
@@ -1232,10 +1534,16 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
     { label: 'انتخاب بازه', value: 'custom' }
   ];
 
-  toggleFilterDropdown(key: string) {
+  closeFilterDropdown(): void {
+    this.activeFilterDropdown = null;
+    this.showCustomDateRange = false;
+    this.filterDropdownTop = null;
+    this.filterDropdownRight = null;
+  }
+
+  toggleFilterDropdown(key: string, ev?: MouseEvent) {
     if (this.activeFilterDropdown === key) {
-      this.activeFilterDropdown = null;
-      this.showCustomDateRange = false;
+      this.closeFilterDropdown();
     } else {
       this.activeFilterDropdown = key;
       this.showCustomDateRange = false;
@@ -1244,6 +1552,24 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
         this.syncRangeDraftsForColumn(col);
       } else if (col?.filterType === 'date' || col?.filterType === 'date_range') {
         this.syncDateDraftsForColumn(col);
+      }
+      const target = (ev?.currentTarget || ev?.target) as HTMLElement | null;
+      const rect = target?.getBoundingClientRect?.();
+      if (rect && rect.width > 0 && rect.height > 0 && typeof window !== 'undefined') {
+        // پنل داخل جدولِ zoom‌شده است: مختصات viewport بر ضریب zoom تقسیم می‌شود
+        // تا پس از ضرب شدن در zoom دقیقاً زیر دکمه بنشیند.
+        const zoom = this.zoomScale > 0 ? this.zoomScale : 1;
+        const panelWidth = ((col?.filterType === 'date' || col?.filterType === 'date_range') ? 256 : 192) * zoom;
+        const maxTop = Math.max(8, window.innerHeight - 280 * zoom);
+        const top = Math.min(rect.bottom + 4, maxTop);
+        const rawRight = window.innerWidth - rect.right;
+        const maxRight = Math.max(8, window.innerWidth - panelWidth - 8);
+        const right = Math.min(Math.max(8, rawRight), maxRight);
+        this.filterDropdownTop = Math.round((top / zoom) * 100) / 100;
+        this.filterDropdownRight = Math.round((right / zoom) * 100) / 100;
+      } else {
+        this.filterDropdownTop = null;
+        this.filterDropdownRight = null;
       }
     }
     this.cdr.detectChanges();
@@ -1340,8 +1666,7 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
         this.resetDateDrafts();
       }
     }
-    this.activeFilterDropdown = null;
-    this.showCustomDateRange = false;
+    this.closeFilterDropdown();
     this.cdr.detectChanges();
   }
 
@@ -1402,8 +1727,7 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
       }
       this.filters = next;
     }
-    this.activeFilterDropdown = null;
-    this.showCustomDateRange = false;
+    this.closeFilterDropdown();
     this.filterChanged.emit({ ...this.filters });
   }
 
@@ -1532,6 +1856,18 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
     return Object.values(this.filters).some((v) => this.filterText(v).length > 0);
   }
 
+  get hasMobileHeaderContent(): boolean {
+    return (
+      this.alwaysShowHeader ||
+      this.showGlobalSearch ||
+      this.selectionMode === 'all' ||
+      this.selectionMode === 'page' ||
+      this.selectedCount > 0 ||
+      this.editHistory.length > 0 ||
+      (this.showClearFilters && this.hasActiveFilters)
+    );
+  }
+
   get totalPages(): number {
     return Math.ceil(this.totalCount / this.pageSize) || 1;
   }
@@ -1607,9 +1943,42 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
   readonly groupRowClass = DATA_TABLE_GROUP_ROW_CLASS;
   readonly groupHeaderClass = DATA_TABLE_GROUP_HEADER_CLASS;
 
-  get groupHeaderWidth(): string {
-    return `calc(100cqw / ${this.zoomScale || 1} - 1.5rem)`;
+  /** عرض قاب اسکرول جدول (با ResizeObserver)؛ جای `100cqw`، چون container-type پنل‌های fixed فیلتر را می‌بُرید. */
+  scrollWrapWidth = 0;
+  private scrollWrapObserver?: ResizeObserver;
+
+  @ViewChild('scrollWrap')
+  set scrollWrapRef(ref: ElementRef<HTMLElement> | undefined) {
+    this.scrollWrapObserver?.disconnect();
+    this.scrollWrapObserver = undefined;
+    const el = ref?.nativeElement;
+    if (!el) return;
+    this.scrollWrapWidth = el.clientWidth || 0;
+    if (typeof ResizeObserver === 'undefined') return;
+    this.scrollWrapObserver = new ResizeObserver(() => {
+      const w = el.clientWidth || 0;
+      if (w !== this.scrollWrapWidth) {
+        this.scrollWrapWidth = w;
+        // ResizeObserver در zone.js وصله نشده؛ بدون detectChanges عرض سرگروه به‌روز نمی‌شود.
+        if (this.groupBy) this.cdr.detectChanges();
+      }
+    });
+    this.scrollWrapObserver.observe(el);
   }
+
+  get groupHeaderWidth(): string {
+    const w = this.scrollWrapWidth;
+    return w > 0 ? `calc(${w}px / ${this.zoomScale || 1} - 1.5rem)` : 'calc(100% - 1.5rem)';
+  }
+
+  /** پنل fixed فیلتر با اسکرول یا تغییر اندازهٔ پنجره از دکمه جدا می‌شود؛ پس بسته می‌شود. */
+  private readonly closeFilterOnViewportChange = (ev: Event): void => {
+    if (!this.activeFilterDropdown || this.filterDropdownTop === null) return;
+    const t = ev.target as Element | null;
+    if (t && typeof t.closest === 'function' && t.closest('[data-filter-panel]')) return;
+    this.closeFilterDropdown();
+    this.cdr.detectChanges();
+  };
 
   /** گروه‌های باز (با `groupCollapsible`)؛ کلید گروه پس از بارگذاری دوباره هم پایدار است */
   private openGroupKeys = new Set<string | number | null>();
@@ -1883,6 +2252,7 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
   private applyEdit(row: any, field: string, value: any) {
     row[field] = value;
     this.pendingChanges.add(row);
+    this.editDraft?.touch();
   }
 
   undo() {
@@ -1923,6 +2293,9 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
     this.pendingChanges.clear();
     this.isConfirming = false;
     this.isRevertConfirming = false;
+    // «لغو تغییرات» = دور ریختن همه، ویرایش‌های هنوز ننشستهٔ پیش‌نویس هم
+    this.draftCarry.clear();
+    this.editDraft?.touch();
   }
 
   showRevertConfirm() {
@@ -1939,10 +2312,16 @@ export class DataTableComponent implements OnInit, OnChanges, AfterContentInit, 
 
   confirmUpdate() {
     const changedRows = Array.from(this.pendingChanges);
+    // تا پاسخ سرور (bulkUpdateSaved / bulkUpdateFailed) ویرایش‌های فرستاده‌شده در پیش‌نویس دستگاه می‌مانند
+    if (this.editDraft) this.awaitingSave = this.pendingEditsSnapshot();
     this.bulkUpdate.emit(changedRows);
     this.isConfirming = false;
     this.pendingChanges.clear();
     this.editHistory = [];
     this.historyIndex = -1;
+    if (this.editDraft) {
+      this.editDraft.touch();
+      this.editDraft.saveNow();
+    }
   }
 }

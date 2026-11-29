@@ -5,10 +5,13 @@ import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { BehaviorSubject, of, Subject } from 'rxjs';
-import { computed, signal } from '@angular/core';
+import { signal } from '@angular/core';
 
 import { ChatDrawerComponent } from './chat-drawer.component';
-import { ChatReminder, CommunicationService, Conversation, ChatMessage } from '../../../../../core/services/communication.service';
+import { CommunicationService, Conversation, ChatMessage } from '../../../../../core/services/communication.service';
+import { TaskRemindersService } from '../../../../../core/services/task-reminders.service';
+import { TasksService } from '../../../../../core/services/tasks.service';
+import { TaskReminder } from '../../../../../core/models/tasks.model';
 import { StateService } from '../../../../../core/services/state.service';
 import { AuthService } from '../../../../../core/auth/auth.service';
 import { ToastService } from '../../../../../shared/components/toast/toast.component';
@@ -29,16 +32,33 @@ const flush = async (fixture: ComponentFixture<any>) => {
   }
 };
 
-const rem = (id: number, over: Partial<ChatReminder> = {}): ChatReminder => ({
-  id, message_id: 301, conversation_id: 101, message_text: 'سلام دنیا خوب', sender_name: 'علی',
-  remind_at: '2026-11-08T08:00:00+03:30', note: '', sent_at: null, cancelled_at: null,
-  created_at: '2026-11-07T10:00:00+03:30', ...over
+const rem = (id: number, over: Partial<TaskReminder> = {}): TaskReminder => ({
+  id,
+  title: '',
+  note: '',
+  remind_at: '2026-11-08T08:00:00+03:30',
+  remind_at_shamsi: '۱۴۰۵/۰۸/۱۷ ۰۸:۰۰',
+  recurrence: 'none',
+  recurrence_fa: 'بدون تکرار',
+  recurrence_until: null,
+  is_open: true,
+  sent_at: null,
+  task_id: null,
+  task_title: '',
+  message_id: 301,
+  conversation_id: 101,
+  message_text: 'سلام دنیا خوب',
+  sender_name: 'علی',
+  created_at: '2026-11-07T10:00:00+03:30',
+  ...over,
 });
 
-describe('ChatDrawerComponent (message reminders C5)', () => {
+describe('ChatDrawerComponent (message reminders C5 / standalone TaskRemindersService)', () => {
   let fixture: ComponentFixture<ChatDrawerComponent>;
   let comp: ChatDrawerComponent;
   let comm: any;
+  let taskReminders: { list: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
+  let router: { navigate: ReturnType<typeof vi.fn>; navigateByUrl: ReturnType<typeof vi.fn>; url: string; events: any };
   let mockToast: any;
   let mockConfirm: { open: ReturnType<typeof vi.fn> };
   let http: { get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> };
@@ -64,17 +84,22 @@ describe('ChatDrawerComponent (message reminders C5)', () => {
   const qa = (id: string): HTMLElement[] => Array.from(fixture.nativeElement.querySelectorAll(`[data-testid="${id}"]`));
 
   beforeEach(async () => {
-    mockToast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn() };
+    mockToast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
     http = { get: vi.fn(), post: vi.fn() };
     mockConfirm = { open: vi.fn().mockResolvedValue(true) };
-    const openReminders = signal<ChatReminder[]>([]);
+    router = { navigate: vi.fn(), navigateByUrl: vi.fn(), url: '/app/launcher', events: of() };
+    taskReminders = {
+      list: vi.fn().mockResolvedValue([]),
+      create: vi.fn().mockImplementation(async (input: any) => ({
+        status: 'done',
+        data: rem(50, { message_id: Number(input.message_id), note: input.note || '' }),
+      })),
+    };
     comm = {
       isChatDrawerOpen: signal(true),
       chatReturnUrl: signal<string | null>(null),
       hasActiveConversation: signal(true),
       isMuted: signal(false),
-      openReminders,
-      remindedMessageIds: computed(() => new Set(openReminders().map(r => String(r.message_id)))),
       pendingJumpMessageId: signal<string | null>(null),
       conversations$: new BehaviorSubject<Conversation[]>([sampleConv]),
       activeConversation$: new BehaviorSubject<Conversation | null>(sampleConv),
@@ -102,23 +127,15 @@ describe('ChatDrawerComponent (message reminders C5)', () => {
       sendMessage: vi.fn().mockResolvedValue(undefined),
       getMessageReactions: vi.fn().mockReturnValue(of([])),
       sendDeliveryAck: vi.fn(),
-      listReminders: vi.fn().mockImplementation(async () => openReminders()),
-      createReminder: vi.fn().mockImplementation(async (messageId: any, at: Date, note?: string) => {
-        const r = rem(50, { message_id: Number(messageId), note: note || '' });
-        openReminders.update(l => [...l, r]);
-        return r;
-      }),
-      snoozeReminder: vi.fn().mockResolvedValue(undefined),
-      cancelReminder: vi.fn().mockImplementation(async (id: number) => {
-        openReminders.update(l => l.filter(r => r.id !== id));
-      }),
-      openConversationFromNotification: vi.fn().mockResolvedValue(undefined)
+      openConversationFromNotification: vi.fn().mockResolvedValue(undefined),
     };
 
     await TestBed.configureTestingModule({
       imports: [ChatDrawerComponent],
       providers: [
         { provide: CommunicationService, useValue: comm },
+        { provide: TaskRemindersService, useValue: taskReminders },
+        { provide: TasksService, useValue: { listForConversation: vi.fn().mockResolvedValue([]) } },
         { provide: StateService, useValue: { appState: { activeWarehouseId: 'ALL' } } },
         { provide: AuthService, useValue: { user: () => ({ id: 1, username: 'me', first_name: 'من', last_name: '' }) } },
         { provide: ToastService, useValue: mockToast },
@@ -126,10 +143,10 @@ describe('ChatDrawerComponent (message reminders C5)', () => {
         { provide: ApiService, useValue: { download: vi.fn().mockReturnValue(of(new Blob(['x']))) } },
         { provide: ConfigApiService, useValue: { getPublicConfig: () => new Subject<any>() } },
         { provide: FileOutputService, useValue: { canShareFiles: () => false, canShareText: () => false } },
-        { provide: Router, useValue: { navigate: vi.fn(), navigateByUrl: vi.fn(), url: '/app/launcher', events: of() } },
+        { provide: Router, useValue: router },
         { provide: ActivatedRoute, useValue: { paramMap: new BehaviorSubject(convertToParamMap({})) } },
-        { provide: HttpClient, useValue: http }
-      ]
+        { provide: HttpClient, useValue: http },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(ChatDrawerComponent);
@@ -176,28 +193,34 @@ describe('ChatDrawerComponent (message reminders C5)', () => {
     fixture.detectChanges();
     expect(mockToast.show).toHaveBeenCalledWith('warning', 'یادآوری نیاز به اتصال به اینترنت دارد');
     expect(q('reminder-dialog')).toBeNull();
-    expect(comm.createReminder).not.toHaveBeenCalled();
+    expect(taskReminders.create).not.toHaveBeenCalled();
     expect(http.post).not.toHaveBeenCalled();
   });
 
-  it('4. choosing a preset calls createReminder with the message id and the preset time', async () => {
+  it('4. choosing a preset calls TaskRemindersService.create with message_id and the preset time', async () => {
     comp.openReminderPicker(msg1);
     fixture.detectChanges();
     expect(q('reminder-dialog')).toBeTruthy();
     const before = Date.now();
     (q('reminder-preset-plus1h') as HTMLButtonElement).click();
     await flush(fixture);
-    expect(comm.createReminder).toHaveBeenCalledTimes(1);
-    const [id, at, note] = comm.createReminder.mock.calls[0];
-    expect(id).toBe('301');
-    expect(Math.abs((at as Date).getTime() - (before + 3_600_000))).toBeLessThan(5000);
-    expect(note).toBe('');
+    expect(taskReminders.create).toHaveBeenCalledTimes(1);
+    const arg = taskReminders.create.mock.calls[0][0];
+    expect(arg.message_id).toBe('301');
+    expect(Math.abs((arg.remind_at as Date).getTime() - (before + 3_600_000))).toBeLessThan(5000);
+    expect(arg.note).toBe('');
     expect(mockToast.success).toHaveBeenCalledWith('یادآوری ثبت شد');
     expect(q('reminder-dialog')).toBeNull();
+    expect(qa('msg-reminder-badge').length).toBe(1);
   });
 
-  it('5. a server error shows the server text and keeps the dialog open', async () => {
-    comm.createReminder.mockRejectedValueOnce({ status: 400, error: { error: 'زمان یادآوری باید در آینده باشد' } });
+  it('5. a rejected outcome shows the server error text and keeps the dialog open', async () => {
+    taskReminders.create.mockResolvedValueOnce({
+      status: 'rejected',
+      httpStatus: 400,
+      code: 'invalid',
+      message: 'زمان یادآوری باید در آینده باشد',
+    });
     comp.openReminderPicker(msg1);
     fixture.detectChanges();
     (q('reminder-preset-plus20m') as HTMLButtonElement).click();
@@ -206,10 +229,22 @@ describe('ChatDrawerComponent (message reminders C5)', () => {
     expect(q('reminder-dialog')).toBeTruthy();
   });
 
-  it('6. the clock badge shows only on messages with an open reminder', async () => {
-    expect(qa('msg-reminder-badge').length).toBe(0);
-    comm.openReminders.set([rem(1, { message_id: 302 })]);
+  it('6. clicking custom time navigates to /app/tasks/reminders/new with fromMessage', () => {
+    comp.openReminderPicker(msg1);
     fixture.detectChanges();
+    (q('reminder-preset-custom') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(q('reminder-dialog')).toBeNull();
+    expect(comm.isChatDrawerOpen()).toBe(false);
+    expect(router.navigate).toHaveBeenCalledWith(['/app/tasks/reminders/new'], {
+      queryParams: { fromMessage: '301' },
+    });
+  });
+
+  it('7. the clock badge shows on messages with an open reminder loaded from TaskRemindersService', async () => {
+    expect(qa('msg-reminder-badge').length).toBe(0);
+    taskReminders.list.mockResolvedValueOnce([rem(1, { message_id: 302 })]);
+    comp.activeConv.set({ ...sampleConv, id: '102' });
     await flush(fixture);
     const badges = qa('msg-reminder-badge');
     expect(badges.length).toBe(1);
@@ -217,65 +252,22 @@ describe('ChatDrawerComponent (message reminders C5)', () => {
     expect(badges[0].closest('[data-msg-id]')!.getAttribute('data-msg-id')).toBe('302');
   });
 
-  it('7. the reminders list renders rows; cancel removes the row; empty state shows', async () => {
-    comm.openReminders.set([rem(1), rem(2, { message_id: 302, sender_name: 'رضا' })]);
-    await comp.openRemindersList();
+  it('8. clicking the reminders button closes the drawer and navigates to /app/tasks/reminders', () => {
+    comp.activeTab.set('conversations');
     fixture.detectChanges();
-    expect(comm.listReminders).toHaveBeenCalled();
-    expect(qa('reminder-row').length).toBe(2);
-    expect(q('reminders-panel')!.textContent).toContain('رضا');
-    (qa('reminder-cancel-row')[0] as HTMLButtonElement).click();
-    await flush(fixture);
-    expect(mockConfirm.open).toHaveBeenCalled();
-    expect(comm.cancelReminder).toHaveBeenCalledWith(1);
-    expect(qa('reminder-row').length).toBe(1);
-    (qa('reminder-cancel-row')[0] as HTMLButtonElement).click();
-    await flush(fixture);
-    expect(qa('reminder-row').length).toBe(0);
-    expect(q('reminders-empty')!.textContent).toContain('یادآوری فعالی ندارید');
+    (q('reminders-btn') as HTMLButtonElement).click();
+    expect(comm.isChatDrawerOpen()).toBe(false);
+    expect(router.navigate).toHaveBeenCalledWith(['/app/tasks/reminders']);
   });
 
-  it('8. clicking a row opens its conversation at the message', async () => {
-    comm.openReminders.set([rem(1)]);
-    await comp.openRemindersList();
-    fixture.detectChanges();
-    (q('reminder-row')!.querySelector('button') as HTMLButtonElement).click();
-    expect(comm.openConversationFromNotification).toHaveBeenCalledWith(101, 301);
-    fixture.detectChanges();
-    expect(q('reminders-panel')).toBeNull();
-  });
-
-  it('9. snooze from the list calls snoozeReminder with the chosen preset', async () => {
-    comm.openReminders.set([rem(1)]);
-    await comp.openRemindersList();
-    fixture.detectChanges();
-    (q('reminder-snooze') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(q('reminder-note')).toBeNull();
-    (q('reminder-preset-tomorrow8') as HTMLButtonElement).click();
-    await flush(fixture);
-    expect(comm.snoozeReminder).toHaveBeenCalledTimes(1);
-    expect(comm.snoozeReminder.mock.calls[0][0]).toBe(1);
-    expect(mockToast.success).toHaveBeenCalledWith('یادآوری به تعویق افتاد');
-  });
-
-  it('10. offline: the reminders list does not open and shows the online-only toast', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    await comp.openRemindersList();
-    fixture.detectChanges();
-    expect(q('reminders-panel')).toBeNull();
-    expect(mockToast.show).toHaveBeenCalledWith('warning', 'یادآوری نیاز به اتصال به اینترنت دارد');
-  });
-
-  it('11. a pending jump scrolls once to the loaded message and is cleared', async () => {
+  it('9. a pending jump scrolls once and discarding an unsent message uses ConfirmDialogService', async () => {
     const spy = vi.spyOn(comp, 'scrollToMessage');
     comm.pendingJumpMessageId.set('302');
     fixture.detectChanges();
     await flush(fixture);
     expect(spy).toHaveBeenCalledWith('302');
     expect(comm.pendingJumpMessageId()).toBeNull();
-  });
-  it('12. discarding an unsent message asks through the shared confirm dialog, never the browser dialog', async () => {
+
     comm.discardOutgoing = vi.fn();
     const browserConfirm = vi.spyOn(window, 'confirm');
     mockConfirm.open.mockResolvedValueOnce(false);

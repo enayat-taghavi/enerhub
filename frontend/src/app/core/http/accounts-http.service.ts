@@ -86,6 +86,8 @@ export interface ImportResult {
   message?: string;
   created_count?: number;
   updated_count?: number;
+  /** ids of rows created or changed by a committed import (personnel) */
+  imported_ids?: number[];
   fields_info?: ImportFieldsInfo;
   summary: {
     total_rows: number;

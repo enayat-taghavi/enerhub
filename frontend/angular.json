@@ -17,6 +17,9 @@
           "builder": "@angular/build:application",
           "options": {
             "browser": "src/main.ts",
+            "polyfills": [
+              "zone.js"
+            ],
             "tsConfig": "tsconfig.app.json",
             "assets": [
               {
@@ -128,6 +131,24 @@
                   "with": "src/environments/environment.development.ts"
                 }
               ]
+            },
+            "development-modules": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.development.ts"
+                },
+                {
+                  "replace": "src/app/modules/installed-modules.ts",
+                  "with": "src/app/modules/installed-modules.dev.ts"
+                }
+              ]
+            },
+            "unit-test": {
+              "polyfills": []
             }
           },
           "defaultConfiguration": "production"
@@ -140,6 +161,9 @@
             },
             "development": {
               "buildTarget": "warehouse-app:build:development"
+            },
+            "development-modules": {
+              "buildTarget": "warehouse-app:build:development-modules"
             }
           },
           "defaultConfiguration": "development"
@@ -147,7 +171,8 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "isolate": true
+            "isolate": true,
+            "buildTarget": "warehouse-app:build:development,unit-test"
           }
         }
       }

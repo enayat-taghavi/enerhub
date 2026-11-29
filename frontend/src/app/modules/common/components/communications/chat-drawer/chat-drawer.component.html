@@ -93,7 +93,7 @@
                   class="flex-1 min-w-0 min-h-[40px] px-1.5 rounded-lg text-xs flex items-center justify-center gap-1 hover:text-slate-900 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
             <span>{{ f.label }}</span>
             <span class="text-[10px] font-mono font-bold px-1 rounded-md tabular-nums"
-                  [class.bg-indigo-50]="convFilter() === f.id" [class.bg-slate-200]="convFilter() !== f.id">{{ convKindCount(f.id).toLocaleString('fa-IR') }}</span>
+                  [class.bg-indigo-50]="convFilter() === f.id" [class.bg-slate-200]="convFilter() !== f.id">{{ convKindCount(f.id) | faNumber }}</span>
           </button>
         </div>
         <button type="button" (click)="openContacts()" data-testid="open-contacts-btn"
@@ -167,7 +167,7 @@
               </h4>
               <svg *ngIf="conv.is_muted" class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-volume-off" aria-label="بی‌صدا"></svg>
               <span *ngIf="conv.conv_type === 'group' && conv.member_count" class="text-[10px] font-normal text-slate-400 ms-0.5 truncate hidden sm:inline">
-                · {{ conv.member_count.toLocaleString('fa-IR') }} عضو
+                · {{ conv.member_count | faNumber }} عضو
               </span>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
@@ -212,7 +212,7 @@
                     [class.bg-indigo-600]="!conv.is_muted"
                     [class.bg-slate-600]="conv.is_muted"
                     class="min-w-5 h-5 px-1.5 text-white text-[11px] font-bold rounded-full flex items-center justify-center shrink-0 tabular-nums shadow-sm">
-                {{ conv.unread_count.toLocaleString('fa-IR') }}
+                {{ conv.unread_count | faNumber }}
               </span>
             </div>
           </div>
@@ -280,7 +280,7 @@
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="x"></svg>
           </button>
           <span class="text-xs sm:text-sm font-bold text-fg tabular-nums" data-testid="selection-count">
-            {{ selectedMessageCount().toLocaleString('fa-IR') }} پیام انتخاب شده
+            {{ selectedMessageCount() | faNumber }} پیام انتخاب شده
           </span>
         </div>
         <div class="flex items-center gap-1.5">
@@ -345,7 +345,7 @@
                   {{ getDirectPresenceText() }}
                 </p>
                 <p *ngIf="activeConv()?.conv_type !== 'direct'" class="text-[10px] text-slate-400">
-                  {{ (activeConv()?.member_count ?? activeConv()?.participants_details?.length ?? 0).toLocaleString('fa-IR') }} عضو
+                  {{ (activeConv()?.member_count ?? activeConv()?.participants_details?.length ?? 0) | faNumber }} عضو
                 </p>
               </ng-container>
             </div>
@@ -576,7 +576,7 @@
                     *ngIf="i === 3 && images.length > 4"
                     data-testid="att-more"
                     class="absolute inset-0 bg-black/60 flex items-center justify-center text-white text-base font-bold">
-                    +{{ (images.length - 3).toLocaleString('fa-IR') }}
+                    +{{ (images.length - 3) | faNumber }}
                   </div>
                 </button>
               </div>
@@ -584,30 +584,15 @@
 
             <!-- سایر پیوست‌ها (PDF و فایل‌ها) -->
             <ng-container *ngFor="let att of msg.attachments.filter((a) => attachmentKind(a) !== 'image')">
-              <!-- پیام صوتی: پخش، نوار جای پخش، مدت و دانلود -->
+              <!-- پیام صوتی: پخش، نوار جای پخش، مدت، سرعت و دانلود -->
               <div *ngIf="attachmentKind(att) === 'audio'" data-testid="att-audio"
                    class="rounded-xl border border-white/20 bg-black/5 p-1.5 flex items-center gap-1.5 min-w-[200px]">
-                <button type="button" (click)="toggleAudio(att)" data-testid="audio-toggle"
-                        [attr.aria-label]="audioLoadingId() === att.id + '' ? 'در حال بارگیری پیام صوتی' : (isPlaying(att) ? 'توقف پیام صوتی' : 'پخش پیام صوتی')"
-                        [attr.title]="isPlaying(att) ? 'توقف' : 'پخش'"
-                        class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-black/10 hover:bg-black/20 flex items-center justify-center shrink-0 cursor-pointer tap-target">
-                  <svg *ngIf="audioLoadingId() === att.id + ''" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="refresh-cw" aria-hidden="true"></svg>
-                  <svg *ngIf="audioLoadingId() !== att.id + ''" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1" [appIcon]="isPlaying(att) ? 'pause' : 'play'" aria-hidden="true"></svg>
-                </button>
-                <div class="flex-1 min-w-0">
-                  <input type="range" dir="ltr" min="0" step="0.1" data-testid="audio-seek"
-                         [max]="playingAudioId() === att.id + '' ? (audioDur() || att.duration || 0) : (att.duration || 0)"
-                         [value]="playingAudioId() === att.id + '' ? audioPos() : 0"
-                         [disabled]="playingAudioId() !== att.id + ''"
-                         (input)="seekAudio(att, $any($event.target).valueAsNumber)"
-                         aria-label="جای پخش پیام صوتی"
-                         [attr.aria-valuetext]="playingAudioId() === att.id + '' ? durationFa(audioPos()) + ' از ' + durationFa(audioDur() || att.duration) : durationFa(att.duration)"
-                         class="w-full h-6 cursor-pointer accent-current disabled:cursor-default disabled:opacity-60" />
-                  <p class="text-[11px] font-bold opacity-90 flex justify-between gap-2" data-testid="audio-time">
-                    <span>پیام صوتی</span>
-                    <span>{{ playingAudioId() === att.id + '' ? durationFa(audioPos()) + ' / ' : '' }}{{ durationFa(playingAudioId() === att.id + '' ? (audioDur() || att.duration) : att.duration) }}</span>
-                  </p>
-                </div>
+                <app-voice-player
+                  class="flex-1 min-w-0"
+                  [load]="audioBlobLoader(att)"
+                  [duration]="att.duration || 0"
+                  [cacheKey]="att.id ? att.id + '' : null"
+                  [disabled]="!att.download_url" />
                 <button type="button" (click)="downloadAttachment(att)"
                         aria-label="دانلود پیام صوتی" title="دانلود پیام صوتی"
                         class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl opacity-80 hover:bg-black/10 flex items-center justify-center shrink-0 cursor-pointer tap-target">
@@ -717,7 +702,7 @@
                data-testid="upload-progress" class="mb-2 flex items-center gap-2 text-[10px]">
             <div class="flex-1 min-w-0">
               <span class="block font-bold">
-                فایل {{ (msg.upload_index || 1).toLocaleString('fa-IR') }} از {{ (msg.upload_total || 1).toLocaleString('fa-IR') }} · {{ (msg.upload_progress || 0).toLocaleString('fa-IR') }}٪
+                فایل {{ (msg.upload_index || 1) | faNumber }} از {{ (msg.upload_total || 1) | faNumber }} · {{ (msg.upload_progress || 0) | faNumber }}٪
               </span>
               <div class="mt-1 h-1.5 rounded-full bg-white/30 overflow-hidden" role="progressbar"
                    aria-label="پیشرفت آپلود" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="msg.upload_progress">
@@ -935,7 +920,7 @@
       </h3>
       <p class="text-xs text-fg-muted mt-2">
         {{ isBulkDeleteOpen()
-           ? (selectedMessageCount().toLocaleString('fa-IR') + ' پیام انتخاب‌شده حذف شود؟ برگشت‌پذیر نیست.')
+           ? ((selectedMessageCount() | faNumber) + ' پیام انتخاب‌شده حذف شود؟ برگشت‌پذیر نیست.')
            : 'این پیام حذف شود؟ برگشت‌پذیر نیست.' }}
       </p>
       <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
@@ -1053,10 +1038,45 @@
 
     <!-- Input Form -->
     <div *ngIf="!recording()" class="flex items-end gap-1.5 relative">
-      <label class="min-w-[44px] min-h-[44px] p-2.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors flex items-center justify-center tap-target" title="پیوست فایل" aria-label="پیوست فایل">
-        <input type="file" multiple data-testid="file-input" (change)="onFileSelected($event)" class="hidden" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.xlsx,.xls,.doc,.docx,.txt,.csv,.webm,.ogg,.m4a" />
-        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-paper-clip"></svg>
-      </label>
+      <!-- پیوست مثل تلگرام: یک سنجاق و منوی کوچک دوربین / گالری (کم‌حجم) و فایل (کیفیت اصلی).
+           ورودی‌ها بیرون منو می‌مانند تا با بسته شدن منو رویداد انتخاب فایل گم نشود. -->
+      <div class="relative shrink-0" data-attach-root>
+        <input #attachCamera type="file" accept="image/*" capture="environment" data-testid="camera-input" (change)="onFileSelected($event)" class="hidden" tabindex="-1" aria-hidden="true" />
+        <input #attachPhoto type="file" multiple accept=".png,.jpg,.jpeg,.webp,.gif" data-testid="photo-input" (change)="onFileSelected($event)" class="hidden" tabindex="-1" aria-hidden="true" />
+        <input #attachFile type="file" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.xlsx,.xls,.doc,.docx,.txt,.csv,.webm,.ogg,.m4a" data-testid="file-input" (change)="onFileSelected($event, true)" class="hidden" tabindex="-1" aria-hidden="true" />
+        <button type="button" (click)="toggleAttachMenu($event)"
+                data-testid="attach-btn"
+                title="پیوست" aria-label="پیوست" aria-haspopup="menu" [attr.aria-expanded]="attachMenuOpen()"
+                [class.text-indigo-600]="attachMenuOpen()"
+                class="min-w-[44px] min-h-[44px] p-2.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors flex items-center justify-center tap-target focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="hero-paper-clip" aria-hidden="true"></svg>
+        </button>
+        <div *ngIf="attachMenuOpen()"
+             data-back-closes
+             data-testid="attach-menu"
+             role="menu" aria-label="پیوست"
+             class="absolute bottom-full mb-2 start-0 z-30 w-48 py-1 bg-surface border border-line rounded-xl shadow-2xl">
+          <button type="button" role="menuitem" data-testid="attach-camera" (click)="pickAttach(attachCamera)"
+                  title="گرفتن عکس با دوربین؛ کم‌حجم فرستاده می‌شود"
+                  class="w-full min-h-[44px] px-3 flex items-center gap-3 text-xs text-fg hover:bg-line-subtle focus-visible:outline-none focus-visible:bg-line-subtle cursor-pointer">
+            <svg class="w-5 h-5 text-indigo-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="camera" aria-hidden="true"></svg>
+            <span class="font-bold">دوربین</span>
+          </button>
+          <button type="button" role="menuitem" data-testid="attach-photo" (click)="pickAttach(attachPhoto)"
+                  title="انتخاب عکس از گالری؛ کم‌حجم فرستاده می‌شود"
+                  class="w-full min-h-[44px] px-3 flex items-center gap-3 text-xs text-fg hover:bg-line-subtle focus-visible:outline-none focus-visible:bg-line-subtle cursor-pointer">
+            <svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="file-image" aria-hidden="true"></svg>
+            <span class="font-bold">گالری</span>
+          </button>
+          <button type="button" role="menuitem" data-testid="attach-file" (click)="pickAttach(attachFile)"
+                  title="فرستادن فایل یا عکس با کیفیت اصلی"
+                  class="w-full min-h-[44px] px-3 flex items-center gap-3 text-xs text-fg hover:bg-line-subtle focus-visible:outline-none focus-visible:bg-line-subtle cursor-pointer">
+            <svg class="w-5 h-5 text-sky-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="file" aria-hidden="true"></svg>
+            <span class="font-bold">فایل</span>
+            <span class="ms-auto text-[10px] text-fg-muted">کیفیت اصلی</span>
+          </button>
+        </div>
+      </div>
 
       <!-- دکمهٔ باز کردن انتخابگر شکلک (ایموجی) -->
       <div class="relative shrink-0">
@@ -1121,7 +1141,7 @@
              class="w-full bg-surface-muted text-xs text-fg ps-3 pe-8 py-2 rounded-xl border border-line focus:outline-none focus:ring-2 focus:ring-indigo-500" />
       <svg class="w-4 h-4 text-fg-subtle absolute end-2.5 top-2.5 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="search"></svg>
     </div>
-    <p class="text-[11px] text-fg-muted mt-2" data-testid="picked-count">{{ pickedIds().length.toLocaleString('fa-IR') }} نفر انتخاب شده</p>
+    <p class="text-[11px] text-fg-muted mt-2" data-testid="picked-count">{{ pickedIds().length | faNumber }} نفر انتخاب شده</p>
     <ul class="mt-1 max-h-56 overflow-y-auto divide-y divide-line-subtle border border-line rounded-xl">
       <li *ngFor="let u of pickerCandidates()">
         <label class="flex items-center gap-3 px-3 py-2 min-h-[40px] cursor-pointer hover:bg-surface-muted">
@@ -1232,7 +1252,7 @@
         <!-- اعضا -->
         <div>
           <div class="flex items-center justify-between mb-2">
-            <h4 class="text-xs font-bold text-fg-muted">اعضا ({{ members().length.toLocaleString('fa-IR') }})</h4>
+            <h4 class="text-xs font-bold text-fg-muted">اعضا ({{ members().length | faNumber }})</h4>
             <button *ngIf="canManage() && !addOpen()" type="button" (click)="openAdd()" data-testid="add-member-btn"
                     title="افزودن عضو" aria-label="افزودن عضو"
                     class="min-h-[40px] px-3 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted flex items-center gap-1.5 cursor-pointer tap-target">
@@ -1320,13 +1340,14 @@
               <li *ngFor="let e of mediaFiles()">
                 <button
                   type="button"
-                  (click)="openAttachment(e.msg, e.att)"
+                  (click)="attachmentKind(e.att) === 'audio' ? toggleAudio(e.att) : openAttachment(e.msg, e.att)"
                   data-testid="media-file"
                   [attr.aria-label]="'باز کردن ' + e.att.file_name"
                   [attr.title]="'باز کردن ' + e.att.file_name"
                   class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 w-full p-2.5 flex items-center justify-between gap-2 text-start hover:bg-surface-muted cursor-pointer transition-colors">
                   <div class="flex items-center gap-2 min-w-0 flex-1">
                     <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-surface-muted text-fg-muted">
+                      <svg *ngIf="attachmentKind(e.att) === 'audio'" class="w-4 h-4 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="file-audio"></svg>
                       <svg *ngIf="attachmentKind(e.att) === 'pdf'" class="w-4 h-4 text-rose-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="file-pdf"></svg>
                       <svg *ngIf="attachmentKind(e.att) === 'word'" class="w-4 h-4 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="file-word"></svg>
                       <svg *ngIf="attachmentKind(e.att) === 'excel'" class="w-4 h-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" appIcon="file-excel"></svg>
@@ -1378,89 +1399,27 @@
     </div>
   </div>
 
-  <!-- ساخت کار از پیام (چ۷) -->
-  <app-chat-task-form *ngIf="taskFormTarget() as tmsg"
-                      [message]="tmsg"
-                      [me]="taskFormMe()"
-                      [conversationMemberIds]="activeConv()?.participants || []"
-                      (closed)="closeTaskForm()"
-                      (created)="onTaskCreated()"></app-chat-task-form>
-
-  <!-- انتخاب زمان یادآوری (ساخت یا تعویق) -->
-  <div *ngIf="reminderTarget() || reminderSnoozeTarget()" data-back-closes data-testid="reminder-dialog"
+  <!-- انتخاب زمان یادآوری سریع یا رفتن به زمان دلخواه -->
+  <div *ngIf="reminderTarget()" data-back-closes data-testid="reminder-dialog"
        class="absolute inset-0 z-[80] bg-surface-canvas/80 flex items-center justify-center p-4"
        (keydown)="onDialogKey($event, closeReminderDialog.bind(this))">
     <div role="dialog" aria-modal="true" aria-labelledby="reminder-title"
          class="w-full max-w-sm bg-surface border border-line rounded-2xl shadow-xl p-4 max-h-full overflow-y-auto">
-      <h3 id="reminder-title" class="text-sm font-bold text-fg">{{ reminderSnoozeTarget() ? 'تعویق یادآوری' : 'یادآوری' }}</h3>
+      <h3 id="reminder-title" class="text-sm font-bold text-fg">یادآوری</h3>
       <div class="mt-3 grid grid-cols-2 gap-2">
         <button *ngFor="let p of reminderPresetList()" type="button" [attr.data-testid]="'reminder-preset-' + p.key"
                 [disabled]="reminderBusy()" (click)="chooseReminder(p.at)"
                 class="min-h-[40px] px-3 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">{{ p.label }}</button>
-        <button type="button" data-testid="reminder-preset-custom" (click)="reminderCustom.set(!reminderCustom())"
-                [attr.aria-expanded]="reminderCustom()"
+        <button type="button" data-testid="reminder-preset-custom" (click)="openCustomReminder()"
                 class="min-h-[40px] px-3 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">زمان دلخواه</button>
       </div>
-      <div *ngIf="reminderCustom()" data-testid="reminder-custom" class="mt-3 space-y-2">
-        <div class="flex items-start gap-2">
-          <app-date-input [formControl]="reminderDateCtrl" valueType="gregorian" [inline]="true" ariaLabel="تاریخ یادآوری" class="flex-1"></app-date-input>
-          <input type="time" [ngModel]="reminderTime()" (ngModelChange)="reminderTime.set($event)" aria-label="ساعت یادآوری"
-                 data-testid="reminder-time" dir="ltr"
-                 class="min-h-[40px] px-2 rounded-xl border border-line bg-surface text-xs font-bold text-fg" />
-        </div>
-        <button type="button" data-testid="reminder-custom-ok" (click)="confirmCustomReminder()" [disabled]="reminderBusy()"
-                class="w-full min-h-[40px] rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">ثبت یادآوری</button>
-      </div>
-      <input *ngIf="reminderTarget()" type="text" maxlength="500" [ngModel]="reminderNote()" (ngModelChange)="reminderNote.set($event)"
+      <input type="text" maxlength="500" [ngModel]="reminderNote()" (ngModelChange)="reminderNote.set($event)"
              placeholder="یادداشت (اختیاری)" aria-label="یادداشت یادآوری" data-testid="reminder-note"
              class="mt-3 w-full min-h-[40px] px-3 rounded-xl border border-line bg-surface text-xs text-fg" />
       <div class="mt-3 flex justify-end">
         <button type="button" data-testid="reminder-cancel" (click)="closeReminderDialog()"
                 class="min-h-[40px] px-4 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">انصراف</button>
       </div>
-    </div>
-  </div>
-
-  <!-- یادآوری‌های من -->
-  <div *ngIf="remindersOpen()" data-back-closes data-testid="reminders-panel"
-       class="absolute inset-0 z-[75] bg-surface-canvas/80 flex items-center justify-center p-4"
-       (keydown)="onDialogKey($event, closeRemindersList.bind(this))">
-    <div role="dialog" aria-modal="true" aria-labelledby="reminders-title"
-         class="w-full max-w-md max-h-full flex flex-col bg-surface border border-line rounded-2xl shadow-xl p-4">
-      <div class="flex items-center justify-between gap-2">
-        <h3 id="reminders-title" class="text-sm font-bold text-fg">یادآوری‌های من</h3>
-        <button type="button" (click)="closeRemindersList()" data-testid="reminders-close" title="بستن" aria-label="بستن"
-                class="min-w-[40px] min-h-[40px] rounded-xl text-fg-muted hover:text-fg hover:bg-surface-muted flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="x" aria-hidden="true"></svg>
-        </button>
-      </div>
-      <p *ngIf="remindersLoading()" class="mt-3 text-xs text-fg-muted">در حال بارگذاری...</p>
-      <p *ngIf="!remindersLoading() && commService.openReminders().length === 0" data-testid="reminders-empty"
-         class="mt-3 text-xs text-fg-muted text-center py-6">یادآوری فعالی ندارید</p>
-      <ul class="mt-2 overflow-y-auto divide-y divide-line">
-        <li *ngFor="let r of commService.openReminders()" data-testid="reminder-row" class="py-2">
-          <button type="button" (click)="openReminderConversation(r)"
-                  class="w-full text-start min-h-[40px] rounded-lg hover:bg-surface-muted px-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-            <span class="block text-xs font-bold text-fg truncate">{{ r.sender_name || 'پیام' }}</span>
-            <span class="block text-xs text-fg-muted truncate">{{ r.note || r.message_text }}</span>
-            <span class="block text-[11px] text-fg-muted">{{ reminderWhen(r.remind_at) }}</span>
-          </button>
-          <div class="mt-1 flex items-center justify-end gap-2">
-            <button type="button" data-testid="reminder-snooze" (click)="openSnoozePicker(r)"
-                    title="تعویق یادآوری" aria-label="تعویق یادآوری"
-                    class="min-h-[40px] px-3 rounded-xl border border-line text-xs font-bold text-fg hover:bg-surface-muted cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="clock" aria-hidden="true"></svg>
-              <span class="hidden sm:inline">تعویق</span>
-            </button>
-            <button type="button" data-testid="reminder-cancel-row" (click)="cancelReminderRow(r)"
-                    title="لغو یادآوری" aria-label="لغو یادآوری"
-                    class="min-h-[40px] px-3 rounded-xl border border-rose-300 text-rose-700 text-xs font-bold hover:bg-rose-50 cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" appIcon="x" aria-hidden="true"></svg>
-              <span class="hidden sm:inline">لغو</span>
-            </button>
-          </div>
-        </li>
-      </ul>
     </div>
   </div>
 </div>

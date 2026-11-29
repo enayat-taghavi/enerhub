@@ -1,0 +1,174 @@
+<section class="rounded-2xl border border-line bg-surface p-4 sm:p-5 space-y-5 shadow-sm" dir="rtl" data-testid="jibit-panel">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-2">
+      <h2 class="text-sm sm:text-base font-black text-fg">وضعیت و مصرف جیبیت</h2>
+      @if (usage()?.fake_mode) {
+        <span
+          class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
+          data-testid="jibit-fake-note"
+        >
+          <svg appIcon="alert-triangle" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+          پاسخ آزمایشی
+        </span>
+      }
+    </div>
+
+    <button
+      type="button"
+      appAction="refresh"
+      display="label"
+      label="تازه کردن"
+      size="sm"
+      [busy]="isLoading()"
+      (click)="load()"
+      data-testid="jibit-refresh-btn"
+    ></button>
+  </div>
+
+  @if (isLoading() && !usage()) {
+    <app-loading-skeleton type="card" [count]="2" />
+  } @else if (errorMessage() && !usage()) {
+    <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" role="alert" data-testid="jibit-usage-error">
+      <div class="flex items-center gap-2 text-xs font-bold text-rose-800">
+        <svg appIcon="alert-circle" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        <span>{{ errorMessage() }}</span>
+      </div>
+      <button type="button" appAction="refresh" display="label" label="تلاش دوباره" size="sm" (click)="load()"></button>
+    </div>
+  } @else if (usage(); as u) {
+    @if (errorMessage()) {
+      <div class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800" role="alert">
+        {{ errorMessage() }}
+      </div>
+    }
+
+    <!-- مانده‌ها -->
+    <div class="space-y-2.5" data-testid="jibit-balances-section">
+      <h3 class="text-xs sm:text-sm font-black text-fg">مانده‌ها</h3>
+
+      @if (u.balances_error) {
+        <div class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-bold text-amber-900 flex items-center gap-2" role="alert" data-testid="jibit-balances-error">
+          <svg appIcon="alert-triangle" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+          <span>{{ u.balances_error }}</span>
+        </div>
+      } @else if (u.balances.length === 0) {
+        <p class="text-xs text-fg-muted">مانده‌ای ثبت نشده است</p>
+      } @else {
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          @for (bal of u.balances; track bal.type) {
+            <div class="rounded-xl border border-line bg-surface-muted px-3.5 py-2.5 flex items-center justify-between gap-2" data-testid="jibit-balance-row">
+              <span class="text-xs font-bold text-fg-muted">{{ u.balance_labels[bal.type] || bal.type }}</span>
+              <span class="text-xs sm:text-sm font-black text-fg tabular-nums">{{ bal.amount | faNumber }} ریال</span>
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- مصرف امروز -->
+    <div class="space-y-3" data-testid="jibit-today-section">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-xs sm:text-sm font-black text-fg">مصرف امروز</h3>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-100 font-bold tabular-nums">
+            پولی: {{ u.today.paid | faNumber }}
+          </span>
+          <span class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 border border-sky-100 font-bold tabular-nums">
+            از حافظه: {{ u.today.cached | faNumber }}
+          </span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- به تفکیک شرکت -->
+        <div class="rounded-xl border border-line overflow-hidden">
+          <div class="px-3.5 py-2 bg-surface-muted border-b border-line text-xs font-black text-fg">
+            به تفکیک شرکت
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-start">
+              <thead class="bg-surface-muted/60 text-fg-muted border-b border-line">
+                <tr>
+                  <th class="px-3 py-2 font-bold">شرکت</th>
+                  <th class="px-3 py-2 font-bold text-center">پولی</th>
+                  <th class="px-3 py-2 font-bold text-center">از حافظه</th>
+                  <th class="px-3 py-2 font-bold text-end">هزینه (ریال)</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-line-subtle">
+                @for (row of u.today.by_company; track row.company_id ?? row.company_name) {
+                  <tr>
+                    <td class="px-3 py-2 font-bold text-fg">{{ row.company_name || '—' }}</td>
+                    <td class="px-3 py-2 text-center tabular-nums text-fg">{{ row.paid | faNumber }}</td>
+                    <td class="px-3 py-2 text-center tabular-nums text-fg-muted">{{ row.cached | faNumber }}</td>
+                    <td class="px-3 py-2 text-end tabular-nums font-bold text-fg">{{ row.price_rials | faNumber }} ریال</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="4" class="px-3 py-4 text-center text-fg-muted">موردی ثبت نشده است</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- به تفکیک نوع -->
+        <div class="rounded-xl border border-line overflow-hidden">
+          <div class="px-3.5 py-2 bg-surface-muted border-b border-line text-xs font-black text-fg">
+            به تفکیک نوع
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-start">
+              <thead class="bg-surface-muted/60 text-fg-muted border-b border-line">
+                <tr>
+                  <th class="px-3 py-2 font-bold">نوع</th>
+                  <th class="px-3 py-2 font-bold text-center">پولی</th>
+                  <th class="px-3 py-2 font-bold text-center">از حافظه</th>
+                  <th class="px-3 py-2 font-bold text-end">هزینه (ریال)</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-line-subtle">
+                @for (row of u.today.by_kind; track row.kind) {
+                  <tr>
+                    <td class="px-3 py-2 font-bold text-fg">{{ getKindLabel(row.kind) }}</td>
+                    <td class="px-3 py-2 text-center tabular-nums text-fg">{{ row.paid | faNumber }}</td>
+                    <td class="px-3 py-2 text-center tabular-nums text-fg-muted">{{ row.cached | faNumber }}</td>
+                    <td class="px-3 py-2 text-end tabular-nums font-bold text-fg">{{ row.price_rials | faNumber }} ریال</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="4" class="px-3 py-4 text-center text-fg-muted">موردی ثبت نشده است</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- گزارش روزانهٔ جیبیت -->
+    <div class="space-y-2.5" data-testid="jibit-daily-section">
+      <h3 class="text-xs sm:text-sm font-black text-fg">گزارش روزانهٔ جیبیت</h3>
+
+      @if (u.jibit_daily.error) {
+        <div class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-bold text-amber-900 flex items-center gap-2" role="alert" data-testid="jibit-daily-error">
+          <svg appIcon="alert-triangle" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+          <span>{{ u.jibit_daily.error }}</span>
+        </div>
+      } @else if (u.jibit_daily.services.length === 0) {
+        <p class="text-xs text-fg-muted">موردی ثبت نشده است</p>
+      } @else {
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          @for (svc of u.jibit_daily.services; track svc.service) {
+            <div class="rounded-xl border border-line bg-surface-muted px-3.5 py-2.5 flex items-center justify-between gap-2" data-testid="jibit-daily-row">
+              <span class="text-xs font-bold text-fg">{{ svc.persian_name || svc.service }}</span>
+              <span class="text-xs font-black text-indigo-700 tabular-nums">{{ svc.count | faNumber }}</span>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
+</section>

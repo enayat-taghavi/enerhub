@@ -4,6 +4,7 @@ import {
   OnDestroy,
   ChangeDetectorRef,
   Type,
+  ViewChild,
   computed,
   inject,
   signal
@@ -13,39 +14,41 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 
+import { DateInputComponent } from '../../../../shared/components/date-input/date-input.component';
+import { toGregorianDay } from '../../../../core/utils/date-utils';
 import { WorkflowTasksService } from '../../../../core/services/workflow-tasks.service';
 import { WorkflowApiService } from '../../../../core/api/workflow-api.service';
 import { PermissionService } from '../../../../core/services/permission.service';
 import { ActiveCompanyService } from '../../../../core/services/active-company.service';
 import { ToastService } from '../../../../shared/components/toast/toast.component';
+import { ConfirmDialogService } from '../../../../shared/components/confirm-dialog/confirm-dialog.component';
+import { isServerUnreachable } from '../../../../core/services/server-reachability';
 import {
   WorkflowPerson,
   WorkflowTaskAction,
   WorkflowTaskCard,
-  WorkflowTaskGroupRef,
   WorkflowTaskNotice
 } from '../../../../core/models/workflow.model';
 import { ModuleRegistryService } from '../../../../core/modules/module-registry.service';
 import { MyTasksGroupSpec } from '../../../../core/modules/module-contract';
+import { MyTasksGroupItem, MyTasksItem, groupTaskCards } from '../../../../core/utils/workflow-task-groups';
 import { LazyContributions } from '../../../../core/modules/lazy-contributions';
 import { TabBarComponent, TabDef } from '../../../../shared/components/tab-bar/tab-bar.component';
 import { SvgIconDirective } from '../../../../shared/icons/svg-icon.directive';
-import { LoadingSkeletonComponent } from '../../../../shared/components/loading-skeleton/loading-skeleton.component';
 import { WorkflowReasonDialogComponent } from '../../../../shared/components/workflow-reason-dialog/workflow-reason-dialog.component';
 import { NavigationHistoryService } from '../../../../core/services/navigation-history.service';
 import { workflowActionLabel, workflowActionShortLabel } from '../../../../core/utils/workflow-action-labels';
-import {
-  CHAT_TASK_STATUS_LABELS,
-  CHAT_TASK_WORKFLOW_KEY,
-  ChatTask,
-  ChatTasksService,
-  chatTaskDueShamsi,
-  chatTaskErrorText,
-  chatTaskTargetsText,
-} from '../../../../core/services/chat-tasks.service';
-import { chatOnlineOnlyText } from '../../../../core/services/communication.service';
-import { ChatTaskDetailComponent } from './chat-task-detail/chat-task-detail.component';
+import { TASK_BOX_LABELS, TaskBox } from '../../../../core/models/tasks.model';
+import { TasksService } from '../../../../core/services/tasks.service';
+import { faNumber } from '../../../../core/utils/fa-number';
+import { TasksListPageComponent } from '../tasks/tasks-list-page/tasks-list-page';
+import { RemindersListPageComponent } from '../tasks/reminders-list-page/reminders-list-page';
+import { TasksAccessService } from '../../../../core/services/tasks-access.service';
+import { ActionButtonComponent } from '../../../../shared/components/action-button/action-button.component';
 import { TaskOriginComponent, previousReturnReason } from '../../../../shared/components/task-origin/task-origin.component';
+
+export const TASK_WORKFLOW_KEY = 'tasks.task';
+export const LEGACY_CHAT_TASK_WORKFLOW_KEY = 'communications.chat_task';
 
 // برچسب فارسی کلیدهای عمومی خلاصهٔ کارت (قرارداد summary در workflow/registry.py)
 const SUMMARY_LABELS: Record<string, string> = {
@@ -54,21 +57,11 @@ const SUMMARY_LABELS: Record<string, string> = {
   description: 'شرح',
   item_count: 'تعداد اقلام',
 };
-// کلیدهای کار چت جدا (نقل پیام و نشان فوری) نشان داده می‌شوند
+// کلیدهای کار جدا (نقل پیام و نشان فوری) نشان داده می‌شوند
 const SUMMARY_HIDDEN_KEYS = new Set([
-  'title', 'amount', 'priority', 'chat_task_id', 'conversation_id', 'message_id', 'sender_name', 'message_text',
+  'title', 'amount', 'priority', 'task_id', 'chat_task_id', 'source', 'conversation_id', 'message_id', 'sender_name', 'message_text',
 ]);
 
-/** کارت گروه: کارهای هم‌گروه زیر کامپوننت مشارکتی ماژول */
-interface MyTasksGroupItem {
-  key: string;
-  spec: MyTasksGroupSpec;
-  group: WorkflowTaskGroupRef;
-  tasks: WorkflowTaskCard[];
-}
-
-/** یک خانهٔ فهرست «کارهای من»: یک کار تکی یا یک کارت گروه */
-type MyTasksItem = { key: string; card: WorkflowTaskCard } | MyTasksGroupItem;
 
 function formatPersianDigits(n: number | string): string {
   const faDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
@@ -98,11 +91,13 @@ function formatWaitingTime(hours: number): string {
     CommonModule,
     FormsModule,
     TabBarComponent,
+    DateInputComponent,
     SvgIconDirective,
-    LoadingSkeletonComponent,
     WorkflowReasonDialogComponent,
-    ChatTaskDetailComponent,
-    TaskOriginComponent
+    TaskOriginComponent,
+    ActionButtonComponent,
+    TasksListPageComponent,
+    RemindersListPageComponent
   ],
   templateUrl: './my-tasks.html'
 })
@@ -115,11 +110,17 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly cdr = inject(ChangeDetectorRef, { optional: true });
-  private readonly chatTasks = inject(ChatTasksService);
   private readonly activeCompany = inject(ActiveCompanyService, { optional: true });
+  /** کارهای مستقل (سپرده‌ام / سپرده به من / بسته‌شده) و شمارنده‌های زندهٔ آن‌ها */
+  private readonly tasksService = inject(TasksService, { optional: true });
+
+  @ViewChild('embeddedTasksList') private embeddedTasksList?: TasksListPageComponent;
+  @ViewChild('embeddedReminders') private embeddedReminders?: RemindersListPageComponent;
+  /** بارگذاری فهرست توکار کارهای مستقل (برای چرخش دکمهٔ تازه‌سازی سربرگ) */
+  embeddedTasksLoading = false;
+  embeddedRemindersLoading = false;
 
   activeTab = 'my-tasks';
-  selectedCompany = '';
   selectedWorkflow = '';
 
   // کارهای بی‌دریافت‌کننده (فقط مدیر کل)
@@ -147,7 +148,7 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   referSubmitting = false;
   referServerError = '';
 
-  private sub?: Subscription;
+  private subs: Subscription[] = [];
 
   readonly isSuperuser = computed(() => this.permissions.isSuperuser());
 
@@ -158,29 +159,53 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     const isSuper = this.isSuperuser();
     const myCount = this.workflowTasks.count();
     const unassignedCount = this.unassignedTasks.length;
-    const key = `${isSuper}:${myCount}:${unassignedCount}`;
+    const taskCounts = !isSuper ? this.tasksService?.countsState?.() : null;
+    const createdCount = taskCounts?.open_created ?? 0;
+    const assignedCount = taskCounts?.open_assigned ?? 0;
+    const key = `${isSuper}:${myCount}:${unassignedCount}:${createdCount}:${assignedCount}`;
 
     if (key !== this.tabsKey) {
       this.tabsKey = key;
       const list: TabDef[] = [
         {
           id: 'my-tasks',
-          label: 'کارهای من',
-          icon: 'clipboard-check',
-          count: myCount
+          label: TASK_BOX_LABELS.waiting_me,
+          shortLabel: TASK_BOX_LABELS.waiting_me,
+          icon: 'inbox',
+          count: myCount,
+          countLabel: faNumber(myCount),
+          ...(myCount > 0 ? { tone: 'rose' as const } : {})
         }
       ];
       // مدیر کل کار چت نمی‌سازد و نمی‌بیند (superuser_blind_kinds)
       if (!isSuper) {
-        list.push({ id: 'created', label: 'سپرده‌ام', icon: 'send' });
+        list.push(
+          {
+            id: 'created',
+            label: TASK_BOX_LABELS.created,
+            shortLabel: 'سپرده‌ام',
+            icon: 'send',
+            ...(createdCount > 0 ? { count: createdCount, countLabel: faNumber(createdCount), tone: 'indigo' as const } : {})
+          },
+          {
+            id: 'assigned',
+            label: TASK_BOX_LABELS.assigned,
+            shortLabel: 'وظایف',
+            icon: 'user-check',
+            ...(assignedCount > 0 ? { count: assignedCount, countLabel: faNumber(assignedCount), tone: 'slate' as const } : {})
+          },
+          { id: 'closed', label: TASK_BOX_LABELS.closed, shortLabel: 'بسته‌شده', icon: 'archive' },
+          { id: 'reminders', label: 'یادآوری‌ها', shortLabel: 'یادآوری‌ها', icon: 'bell' }
+        );
       }
       if (isSuper) {
         list.push({
           id: 'unassigned',
-          label: 'کارهای بی‌دریافت‌کننده',
-          shortLabel: 'بی‌گیرنده',
+          label: 'کارهای بدون مسئول',
+          shortLabel: 'بدون مسئول',
           icon: 'users',
-          count: unassignedCount
+          count: unassignedCount,
+          countLabel: faNumber(unassignedCount)
         });
       }
       this.tabsCache = list;
@@ -188,30 +213,50 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     return this.tabsCache;
   }
 
+  /** تب‌های کارهای مستقل که فهرست توکار `app-tasks-list-page` را نشان می‌دهند */
+  private readonly standaloneBoxTabs = new Set(['created', 'assigned', 'closed']);
+
+  get isStandaloneBoxTab(): boolean {
+    return this.standaloneBoxTabs.has(this.activeTab);
+  }
+
+  get isRemindersTab(): boolean {
+    return this.activeTab === 'reminders';
+  }
+
+  get activeStandaloneBox(): Exclude<TaskBox, 'all'> {
+    return this.activeTab === 'assigned' || this.activeTab === 'closed' ? this.activeTab : 'created';
+  }
+
+  /** وضعیت بارگذاری فرزند پس از دور فعلی تشخیص تغییر ثبت می‌شود (پیشگیری از NG0100) */
+  onEmbeddedLoadingChange(loading: boolean): void {
+    queueMicrotask(() => {
+      this.embeddedTasksLoading = loading;
+      this.cdr?.markForCheck();
+    });
+  }
+
+  onEmbeddedRemindersLoadingChange(loading: boolean): void {
+    queueMicrotask(() => {
+      this.embeddedRemindersLoading = loading;
+      this.cdr?.markForCheck();
+    });
+  }
+
   // فهرست‌های فیلتر فقط وقتی آرایهٔ کارت‌ها عوض شود از نو ساخته می‌شوند: آرایهٔ تازه در هر دور، گزینه‌های
   // ngFor را دوباره می‌سازد و حلقهٔ بی‌پایان تشخیص تغییر (NG0103) می‌دهد.
   private filterSource: readonly WorkflowTaskCard[] | null = null;
-  private companiesCache: { id: string; name: string }[] = [];
   private workflowsCache: { key: string; title: string }[] = [];
 
   private refreshFilterLists(): void {
     const cards = this.activeTab === 'unassigned' ? this.unassignedTasks : this.workflowTasks.tasks();
     if (cards === this.filterSource) return;
     this.filterSource = cards;
-    const companies = new Map<string, string>();
     const workflows = new Map<string, string>();
     for (const c of cards) {
-      if (c.company) companies.set(String(c.company.id), c.company.name);
       if (c.workflow_key && c.workflow_title_fa) workflows.set(c.workflow_key, c.workflow_title_fa);
     }
-    this.companiesCache = Array.from(companies.entries()).map(([id, name]) => ({ id, name }));
     this.workflowsCache = Array.from(workflows.entries()).map(([key, title]) => ({ key, title }));
-  }
-
-  // فهرست شرکت‌های موجود در کارت‌ها برای فیلتر کلاینت
-  get availableCompanies(): { id: string; name: string }[] {
-    this.refreshFilterLists();
-    return this.companiesCache;
   }
 
   // فهرست گردش‌های موجود برای فیلتر کلاینت
@@ -220,14 +265,11 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     return this.workflowsCache;
   }
 
-  // کارت‌های فیلترشده
+  // کارت‌های فیلترشده (همهٔ شرکت‌های کاربر؛ تصمیم کاربر ۲۲ نوامبر ۲۰۲۶، همان رفتار نسخهٔ پیشین)
   get filteredCards(): WorkflowTaskCard[] {
-    if (this.activeTab === 'created') return [];
+    if (this.isStandaloneBoxTab || this.isRemindersTab) return [];
     const cards = this.activeTab === 'unassigned' ? this.unassignedTasks : this.urgentFirst(this.workflowTasks.tasks());
     return cards.filter((card) => {
-      if (this.selectedCompany && (!card.company || String(card.company.id) !== this.selectedCompany)) {
-        return false;
-      }
       if (this.selectedWorkflow && card.workflow_key !== this.selectedWorkflow) {
         return false;
       }
@@ -255,33 +297,10 @@ export class MyTasksComponent implements OnInit, OnDestroy {
    */
   get displayItems(): MyTasksItem[] {
     const source = this.activeTab === 'unassigned' ? this.unassignedTasks : this.urgentFirst(this.workflowTasks.tasks());
-    const key = [source, this.activeTab, this.selectedCompany, this.selectedWorkflow];
+    const key = [source, this.activeTab, this.selectedWorkflow];
     if (key.every((k, i) => k === this.itemsKey[i])) return this.itemsCache;
     this.itemsKey = key;
-    const cards = this.filteredCards;
-    const specs = this.activeTab === 'my-tasks' ? this.groupSpecs : [];
-    const groups = new Map<string, MyTasksGroupItem>();
-    const items: MyTasksItem[] = [];
-    for (const card of cards) {
-      const ref = card.summary?.['task_group'] as WorkflowTaskGroupRef | undefined;
-      const spec = ref && ref.kind ? specs.find(s => s.kind === ref.kind) : undefined;
-      if (!ref || !spec || (spec.groupWhen && !spec.groupWhen(card))) {
-        items.push({ key: `task:${card.task_id}`, card });
-        continue;
-      }
-      const gkey = `group:${ref.kind}:${ref.id}:${card.step_key}:${card.company?.id ?? ''}`;
-      let grp = groups.get(gkey);
-      if (!grp) {
-        grp = { key: gkey, spec, group: ref, tasks: [] };
-        groups.set(gkey, grp);
-        items.push(grp);
-      }
-      grp.tasks.push(card);
-    }
-    // گروه کوچک‌تر از minTasks: کارهایش سر جای همان گروه تکی می‌آیند
-    this.itemsCache = items.flatMap(it => ('tasks' in it && it.tasks.length < (it.spec.minTasks ?? 2))
-      ? it.tasks.map(card => ({ key: `task:${card.task_id}`, card }))
-      : [it]);
+    this.itemsCache = groupTaskCards(this.filteredCards, this.activeTab === 'my-tasks' ? this.groupSpecs : []);
     return this.itemsCache;
   }
 
@@ -315,7 +334,7 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   }
 
   get showLoading(): boolean {
-    if (this.activeTab === 'created') return false;
+    if (this.isStandaloneBoxTab || this.isRemindersTab) return false;
     if (this.activeTab === 'unassigned') {
       return this.unassignedLoading && this.unassignedTasks.length === 0;
     }
@@ -323,7 +342,7 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   }
 
   get showEmpty(): boolean {
-    if (this.showLoading || this.activeTab === 'created') return false;
+    if (this.showLoading || this.isStandaloneBoxTab || this.isRemindersTab) return false;
     if (this.activeTab === 'unassigned') {
       return !this.unassignedError && this.filteredCards.length === 0;
     }
@@ -340,42 +359,57 @@ export class MyTasksComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.workflowTasks.start();
+    // شمارنده‌های زندهٔ «سپرده‌ام» و «سپرده به من» (مدیر کل کار مستقل نمی‌بیند)
+    if (!this.isSuperuser()) {
+      this.tasksService?.start?.();
+    }
 
-    this.sub = this.route.queryParams.subscribe((params) => {
-      const tabParam = params['tab'];
-      if (tabParam === 'unassigned' && this.isSuperuser()) {
-        this.activeTab = 'unassigned';
-      } else if (tabParam === 'created' && !this.isSuperuser()) {
-        this.activeTab = 'created';
-      } else {
-        this.activeTab = 'my-tasks';
-      }
+    this.subs.push(
+      this.route.queryParams.subscribe((params) => {
+        // `box` نشانی قدیمی صفحهٔ «کارها» است و هنوز پذیرفته می‌شود
+        const tabParam = params['tab'] || params['box'];
+        if (tabParam === 'unassigned' && this.isSuperuser()) {
+          this.activeTab = 'unassigned';
+        } else if (
+          (tabParam === 'created' || tabParam === 'assigned' || tabParam === 'closed' || tabParam === 'reminders') &&
+          !this.isSuperuser()
+        ) {
+          this.activeTab = tabParam;
+        } else {
+          this.activeTab = 'my-tasks';
+        }
 
-      this.selectedCompany = params['company'] || '';
-      this.selectedWorkflow = params['workflow'] || '';
-      const chatTask = Number(params['chatTask']);
-      this.detailTaskId = Number.isInteger(chatTask) && chatTask > 0 ? chatTask : null;
+        this.selectedWorkflow = params['workflow'] || '';
+        const chatTask = Number(params['chatTask']);
+        if (Number.isInteger(chatTask) && chatTask > 0) {
+          void this.router.navigate(['/app/tasks', chatTask], { replaceUrl: true });
+          return;
+        }
 
-      if (this.activeTab === 'unassigned') {
-        this.loadUnassigned();
-      } else if (this.activeTab === 'created') {
-        void this.loadCreated();
-      }
-      this.cdr?.markForCheck();
-    });
+        if (this.activeTab === 'unassigned') {
+          this.loadUnassigned();
+        }
+        this.cdr?.markForCheck();
+      })
+    );
   }
 
   ngOnDestroy(): void {
-    this.sub?.unsubscribe();
+    this.subs.forEach((s) => s.unsubscribe());
+    this.subs = [];
   }
 
   onTabChange(tabId: string): void {
+    const wasStandalone = this.isStandaloneBoxTab;
     this.activeTab = tabId;
+    const crossedMode = wasStandalone !== this.isStandaloneBoxTab;
+    if (crossedMode) {
+      this.selectedWorkflow = '';
+      this.embeddedTasksLoading = false;
+    }
     this.updateQueryParams();
     if (this.activeTab === 'unassigned') {
       this.loadUnassigned();
-    } else if (this.activeTab === 'created') {
-      void this.loadCreated();
     }
   }
 
@@ -383,12 +417,29 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     this.updateQueryParams();
   }
 
+  /** پارامتر قدیمی `company` همیشه پاک می‌شود: فهرست‌ها همهٔ شرکت‌های کاربر را نشان می‌دهند */
   private updateQueryParams(): void {
+    if (this.isStandaloneBoxTab) {
+      this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: {
+          tab: this.activeTab,
+          box: null,
+          workflow: null,
+          company: null
+        },
+        queryParamsHandling: 'merge'
+      });
+      return;
+    }
     this.router.navigate([], {
       relativeTo: this.route,
       queryParams: {
         tab: this.activeTab !== 'my-tasks' ? this.activeTab : null,
-        company: this.selectedCompany || null,
+        box: null,
+        q: null,
+        priority: null,
+        company: null,
         workflow: this.selectedWorkflow || null
       },
       queryParamsHandling: 'merge'
@@ -398,10 +449,13 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   refresh(): void {
     if (this.activeTab === 'unassigned') {
       this.loadUnassigned();
-    } else if (this.activeTab === 'created') {
-      void this.loadCreated();
+    } else if (this.isRemindersTab) {
+      this.embeddedReminders?.refresh();
+    } else if (this.isStandaloneBoxTab) {
+      this.embeddedTasksList?.refresh();
     } else {
       void this.workflowTasks.refresh();
+      if (!this.isSuperuser()) void this.tasksService?.refreshCounts?.(true);
     }
   }
 
@@ -436,6 +490,17 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   goBack(): void {
     if (this.navHistory.canGoBack()) this.navHistory.back();
     else void this.router.navigateByUrl('/app');
+  }
+
+  /** دکمهٔ «کار تازه» بالای صفحه (همهٔ تب‌ها): فقط برای کسی که به کارها دسترسی دارد */
+  readonly tasksAccess = inject(TasksAccessService, { optional: true });
+
+  goToNewTask(): void {
+    void this.router.navigate(['/app/tasks/new']);
+  }
+
+  goToNewReminder(): void {
+    void this.router.navigate(['/app/tasks/reminders/new']);
   }
 
   /** سند با شرکت خود کار باز می‌شود؛ شرکت فعال دیگر اول به همان شرکت عوض می‌شود (سرور سند را فقط با شرکت خودش می‌دهد) */
@@ -504,6 +569,37 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     return 'bg-indigo-600 hover:bg-indigo-700 text-white';
   }
 
+  private readonly confirmDialog = inject(ConfirmDialogService, { optional: true });
+  /** کار در حال حذف سند (دکمه تا پاسخ سرور غیرفعال) */
+  deletingTaskId: number | null = null;
+
+  /** «حذف» سند از همین کارت (اجازه با can_delete_document سرور)؛ پیش از آن پرسیده می‌شود */
+  async deleteDocument(card: WorkflowTaskCard): Promise<void> {
+    if (!card.can_delete_document || this.isPending(card) || this.deletingTaskId !== null) return;
+    const title = card.summary?.['title'] || card.workflow_title_fa;
+    const ok = await this.confirmDialog?.open({
+      title: 'حذف', message: `«${title}» حذف می‌شود و برنمی‌گردد. ادامه می‌دهید؟`, confirmText: 'حذف', type: 'danger',
+    });
+    if (ok !== true) return;
+    this.deletingTaskId = card.task_id;
+    this.workflowApi.deleteTaskDocument(card.task_id).subscribe({
+      next: () => {
+        this.deletingTaskId = null;
+        this.toast.show('success', 'حذف شد.');
+        void this.workflowTasks.refresh();
+        this.cdr?.markForCheck();
+      },
+      error: (err: any) => {
+        this.deletingTaskId = null;
+        const msg = (typeof err?.status === 'number' && isServerUnreachable(err.status))
+          ? 'اتصال به سرور برقرار نیست؛ دوباره تلاش کنید.'
+          : (err?.error?.error || err?.error?.detail || 'حذف انجام نشد.');
+        this.toast.show('error', msg);
+        this.cdr?.markForCheck();
+      },
+    });
+  }
+
   onActionClick(card: WorkflowTaskCard, action: WorkflowTaskAction): void {
     if (this.isPending(card)) return;
 
@@ -565,17 +661,12 @@ export class MyTasksComponent implements OnInit, OnDestroy {
   }
 
   onReasonConfirmed(reason: string): void {
-    if (this.chatDeclineCard) {
-      void this.runChatAction(this.chatDeclineCard, 'decline', reason);
-      return;
-    }
     if (this.targetCard && this.reasonDialogAction) {
       void this.executeAct(this.targetCard, this.reasonDialogAction, reason);
     }
   }
 
   onReasonCancelled(): void {
-    this.chatDeclineCard = null;
     this.reasonDialogOpen = false;
     this.targetCard = null;
     this.reasonDialogAction = null;
@@ -618,8 +709,11 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     this.referSubmitting = true;
     this.referServerError = '';
     let dueAtIso: string | null = null;
-    if (this.referDueDate && this.referDueDate.trim()) {
-      dueAtIso = new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString();
+    const dueDay = toGregorianDay(this.referDueDate);
+    if (dueDay) {
+      // پایان همان روز انتخاب‌شده (به وقت محلی)؛ پیش‌تر هر تاریخی به «۵ روز بعد» تبدیل می‌شد
+      const [y, m, d] = dueDay.split('-').map(Number);
+      dueAtIso = new Date(y, m - 1, d, 23, 59, 59).toISOString();
     }
     this.workflowApi.referInstance(this.referTargetCard.instance_id, {
       targets: [Number(this.referTargetUserId)],
@@ -651,20 +745,10 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     return formatWaitingTime(hours);
   }
 
-  // ────────── کار چت (چ۷؛ همهٔ اقدام‌ها فقط آنلاین، بی صف آفلاین) ──────────
-
-  /** کاری که پنجرهٔ جزئیاتش باز است (از `?chatTask=`) */
-  detailTaskId: number | null = null;
-  createdTasks: ChatTask[] = [];
-  createdLoading = false;
-  createdLoaded = false;
-  createdError = '';
-  /** کارت کار چتی که برای «نمی‌توانم» دلیل می‌خواهد */
-  private chatDeclineCard: WorkflowTaskCard | null = null;
-  private chatBusy = new Set<number>();
+  // ────────── کارهای سیستم مستقل («کارها» و کارهای قدیمی چت) ──────────
 
   isChatTask(card: WorkflowTaskCard): boolean {
-    return card.workflow_key === CHAT_TASK_WORKFLOW_KEY;
+    return card.workflow_key === TASK_WORKFLOW_KEY || card.workflow_key === LEGACY_CHAT_TASK_WORKFLOW_KEY;
   }
 
   isUrgent(card: WorkflowTaskCard): boolean {
@@ -676,102 +760,9 @@ export class MyTasksComponent implements OnInit, OnDestroy {
     return typeof v === 'string' ? v : '';
   }
 
-  isChatBusy(card: WorkflowTaskCard): boolean {
-    return this.chatBusy.has(card.task_id);
-  }
-
-  async loadCreated(): Promise<void> {
-    if (this.isSuperuser()) return;
-    this.createdLoading = true;
-    this.createdError = '';
-    try {
-      this.createdTasks = await this.chatTasks.list({ role: 'created' });
-      this.createdLoaded = true;
-    } catch (e: any) {
-      // فهرست قبلی می‌ماند؛ فقط خطا نشان داده می‌شود
-      this.createdError = chatTaskErrorText(e, 'بارگذاری کارهای سپرده‌شده انجام نشد', 'فهرست سپرده‌ام');
-    } finally {
-      this.createdLoading = false;
-      this.cdr?.markForCheck();
-    }
-  }
-
-  /** «سپرده‌ام» فقط آنلاین است؛ آفلاین یادداشت کوتاه نشان می‌دهد */
-  get createdOffline(): boolean {
-    return typeof navigator !== 'undefined' && navigator.onLine === false;
-  }
-
-  createdStatusLabel(t: ChatTask): string {
-    return CHAT_TASK_STATUS_LABELS[t.status] || t.status;
-  }
-
-  createdTargets(t: ChatTask): string {
-    return chatTaskTargetsText(t);
-  }
-
-  createdDue(t: ChatTask): string {
-    return chatTaskDueShamsi(t);
-  }
-
-  openChatTask(id: number): void {
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { chatTask: id }, queryParamsHandling: 'merge' });
-  }
-
-  closeChatTask(): void {
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { chatTask: null }, queryParamsHandling: 'merge' });
-  }
-
-  onChatTaskChanged(updated: ChatTask): void {
-    void this.workflowTasks.refresh();
-    if (this.createdLoaded) {
-      this.createdTasks = this.createdTasks.map(t => (t.id === updated.id ? updated : t));
-    }
-    this.cdr?.markForCheck();
-  }
-
-  /** «شروع» و «انجام شد» روی کارت؛ «نمی‌توانم» پنجرهٔ دلیل را باز می‌کند */
-  onChatAction(card: WorkflowTaskCard, action: 'start' | 'done' | 'decline'): void {
+  openTaskCard(card: WorkflowTaskCard): void {
     this.onCardOpened(card);
-    if (action === 'decline') {
-      this.chatDeclineCard = card;
-      this.targetCard = card;
-      this.reasonDialogAction = null;
-      this.reasonServerError = '';
-      this.reasonDialogInitial = '';
-      this.reasonDialogTitle = `نمی‌توانم: ${this.getSummaryTitle(card.summary) || card.workflow_title_fa}`;
-      this.reasonDialogConfirmLabel = 'ثبت';
-      this.reasonDialogOpen = true;
-      return;
-    }
-    void this.runChatAction(card, action, action === 'done' ? (this.replyText[card.task_id] || '') : undefined);
-  }
-
-  private async runChatAction(card: WorkflowTaskCard, action: 'start' | 'done' | 'decline', reason?: string): Promise<void> {
-    if (this.chatBusy.has(card.task_id)) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      const text = chatOnlineOnlyText('اقدام روی کار');
-      if (this.reasonDialogOpen) this.reasonServerError = text;
-      else this.toast.warning(text);
-      return;
-    }
-    this.chatBusy.add(card.task_id);
-    try {
-      await this.chatTasks.act(card.entity_id, action, { branchId: card.task_id, reason, revision: card.revision });
-      delete this.replyText[card.task_id];
-      this.reasonDialogOpen = false;
-      this.chatDeclineCard = null;
-      this.toast.success(action === 'done' ? 'کار انجام شد' : 'ثبت شد');
-      void this.workflowTasks.refresh();
-    } catch (e: any) {
-      const text = chatTaskErrorText(e, 'اقدام انجام نشد', 'اقدام روی کار');
-      // پنجرهٔ دلیل باز می‌ماند تا متن نوشته‌شده از دست نرود
-      if (this.reasonDialogOpen) this.reasonServerError = text;
-      else this.toast.error(text);
-      if (e?.status === 409 || e?.status === 404) void this.workflowTasks.refresh();
-    } finally {
-      this.chatBusy.delete(card.task_id);
-      this.cdr?.markForCheck();
-    }
+    void this.router.navigate(['/app/tasks', card.entity_id]);
   }
 
   // عنوان خلاصه جدا نشان داده می‌شود و مبلغ در ردیف کارت آمده است

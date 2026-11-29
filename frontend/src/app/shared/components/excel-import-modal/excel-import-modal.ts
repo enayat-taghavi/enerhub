@@ -3,10 +3,12 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { ImportResult } from '../../../core/http/accounts-http.service';
+import { BodyPortalDirective } from '../../directives/body-portal.directive';
 import { SvgIconDirective } from '../../icons/svg-icon.directive';
 
 @Component({
   selector: 'app-excel-import-modal',
+  hostDirectives: [BodyPortalDirective],
   standalone: true,
   imports: [CommonModule, FormsModule, SvgIconDirective],
   templateUrl: './excel-import-modal.html',

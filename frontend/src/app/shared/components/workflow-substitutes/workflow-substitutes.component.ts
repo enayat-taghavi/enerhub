@@ -3,6 +3,7 @@ import {
   Input,
   OnInit,
   OnChanges,
+  OnDestroy,
   SimpleChanges,
   ChangeDetectorRef,
   inject
@@ -12,6 +13,9 @@ import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormControl } from '@angular/forms';
 import { DateInputComponent } from '../date-input/date-input.component';
 import { WorkflowApiService } from '../../../core/api/workflow-api.service';
+import { WebSocketService } from '../../../core/http/websocket.service';
+import { watchLiveList } from '../../../core/http/live-list';
+import { Subscription } from 'rxjs';
 import { ActiveCompanyService } from '../../../core/services/active-company.service';
 import {
   WorkflowSubstitute,
@@ -42,7 +46,7 @@ export function parseShamsiToGregorianIso(val: string | null | undefined): strin
   ],
   templateUrl: './workflow-substitutes.component.html'
 })
-export class WorkflowSubstitutesComponent implements OnInit, OnChanges {
+export class WorkflowSubstitutesComponent implements OnInit, OnChanges, OnDestroy {
   /** شناسهٔ کاربر مرجع در حالت مدیر؛ اگر مشخص نباشد، جانشین‌های خود کاربر نمایش می‌یابد */
   @Input() principalId?: number;
 
@@ -51,6 +55,8 @@ export class WorkflowSubstitutesComponent implements OnInit, OnChanges {
   private confirmDialog = inject(ConfirmDialogService, { optional: true });
   private toast = inject(ToastService, { optional: true });
   private cdr = inject(ChangeDetectorRef, { optional: true });
+  private ws = inject(WebSocketService, { optional: true });
+  private liveSub: Subscription | null = null;
 
   substitutes: WorkflowSubstitute[] = [];
   loading = false;
@@ -94,6 +100,17 @@ export class WorkflowSubstitutesComponent implements OnInit, OnChanges {
   ngOnInit(): void {
     this.loadSubstitutes();
     this.loadUsers();
+    // جانشینی را همکار یا مدیر هم ثبت و لغو می‌کند؛ فهرست بی‌صدا تازه می‌شود (فرم ثبت دست نمی‌خورد)
+    this.liveSub = watchLiveList({
+      ws: this.ws,
+      docTypes: ['workflow_substitute'],
+      allCompanies: true,
+      reload: () => this.loadSubstitutes(true),
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.liveSub?.unsubscribe();
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -103,8 +120,8 @@ export class WorkflowSubstitutesComponent implements OnInit, OnChanges {
     }
   }
 
-  loadSubstitutes(): void {
-    this.loading = true;
+  loadSubstitutes(silent = false): void {
+    if (!silent) this.loading = true;
     this.error = '';
     this.is403 = false;
 

@@ -29,6 +29,8 @@
       </div>
     </div>
 
+    <app-draft-restored-bar [draft]="draft" />
+
     <!-- Error Banner for Dynamic Fields -->
     <div *ngIf="dynamicFieldsLoadFailed" class="mb-6 bg-red-50 border border-red-200 rounded-2xl p-4 flex items-start gap-3 shadow-sm relative z-10">
       <svg class="text-red-500 shrink-0 mt-0.5" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle"></svg>

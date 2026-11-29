@@ -1,0 +1,40 @@
+{
+  "_doc": "نمونه‌های مشترک قاعدهٔ ناسازگاری: هم core/common/tests/test_banking.py و هم sheba-utils.spec.ts همین‌ها را می‌آزمایند تا قاعدهٔ سرور و صفحه یکی بماند. expected همان متن پیام‌هاست.",
+  "cases": [
+    {
+      "name": "consistent",
+      "fields": {"sheba_number": "IR450120000000101111111001", "account_number": "0101111111001", "card_number": "6104330000000003", "bank_name": "بانک ملت"},
+      "expected": []
+    },
+    {
+      "name": "account_vs_sheba",
+      "fields": {"sheba_number": "IR450120000000101111111001", "account_number": "999999", "card_number": "", "bank_name": "بانک ملت"},
+      "expected": ["شماره حساب با شبا نمی‌خواند"]
+    },
+    {
+      "name": "card_bank_vs_sheba_bank",
+      "fields": {"sheba_number": "IR450120000000101111111001", "account_number": "", "card_number": "5859831247593543", "bank_name": ""},
+      "expected": ["کارت و شبا مال دو بانک‌اند"]
+    },
+    {
+      "name": "chosen_bank_wrong",
+      "fields": {"sheba_number": "IR450120000000101111111001", "account_number": "", "card_number": "", "bank_name": "بانک تجارت"},
+      "expected": ["بانک انتخاب‌شده با کارت یا شبا نمی‌خواند"]
+    },
+    {
+      "name": "invalid_card",
+      "fields": {"sheba_number": "IR450120000000101111111001", "account_number": "", "card_number": "6104330000000001", "bank_name": "بانک ملت"},
+      "expected": ["شماره کارت اشتباه است"]
+    },
+    {
+      "name": "masked_values_ignored",
+      "fields": {"sheba_number": "IR450120000000101111111001", "account_number": "********1001", "card_number": "************1234", "bank_name": "بانک ملت"},
+      "expected": []
+    },
+    {
+      "name": "melli_sheba_with_tejarat_card_and_melli_bank",
+      "fields": {"sheba_number": "IR780170000000101111111001", "account_number": "", "card_number": "5859831247593543", "bank_name": "بانک ملی ایران"},
+      "expected": ["کارت و شبا مال دو بانک‌اند", "بانک انتخاب‌شده با کارت یا شبا نمی‌خواند"]
+    }
+  ]
+}

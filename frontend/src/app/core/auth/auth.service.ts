@@ -13,6 +13,11 @@ import {
   AuthUserProfile,
 } from '../models/api-response.model';
 import { detectClientDeviceModel } from '../utils/device-detector';
+import { getDeviceId } from '../utils/device-id';
+import { clearAllTableViewStates } from '../utils/table-view-memory';
+import { clearAllFormDrafts, countFormDrafts } from '../utils/form-draft';
+import { faNumber } from '../utils/fa-number';
+import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { SessionTabService } from '../services/session-tab.service';
 import { WebSocketService } from '../http/websocket.service';
 import { CommunicationService } from '../services/communication.service';
@@ -124,7 +129,7 @@ export class AuthService {
     this._isLoading.set(true);
 
     const doLogin = (detectedModel?: string) => {
-      const payload: any = { username, password };
+      const payload: any = { username, password, device_id: getDeviceId() };
       const finalModel = deviceModel || detectedModel;
       if (finalModel) {
         payload.device_model = finalModel;
@@ -182,6 +187,29 @@ export class AuthService {
 
   private injector = inject(Injector);
 
+  /**
+   * خروج از حساب به دست کاربر (منوی کاربر، لانچر، پنل عملیات): اگر پیش‌نویس ذخیره‌نشده‌ای روی این دستگاه هست
+   * اول می‌پرسد، چون خروج همه را پاک می‌کند. false یعنی کاربر ماند.
+   */
+  async requestLogout(): Promise<boolean> {
+    const count = await countFormDrafts(this.user()?.id).catch(() => 0);
+    if (count > 0) {
+      const confirm = this.injector.get(ConfirmDialogService, null);
+      if (confirm) {
+        const ok = await confirm.open({
+          title: 'پیش‌نویس ذخیره‌نشده',
+          message: `${faNumber(count)} پیش‌نویس ذخیره‌نشده روی این دستگاه دارید. با خروج از حساب پاک می‌شوند.`,
+          confirmText: 'پاک کن و خارج شو',
+          cancelText: 'ماندن',
+          type: 'warning',
+        });
+        if (ok !== true) return false;
+      }
+    }
+    this.logout();
+    return true;
+  }
+
   /** لاگ‌اوت */
   logout(): void {
     // ۰. لغو اشتراک اعلان وب پیش از هر چیز؛ DELETE همگام شروع می‌شود تا هدر احراز هویت
@@ -215,7 +243,25 @@ export class AuthService {
     this.clearAuth();
     this.resetChatForLogout();
     offlineDb.clearServerDerivedCaches().catch(() => {});
+    // فیلترهای جدول و پیش‌نویس فرم‌ها مال همین کاربر است؛ کاربر بعدی روی این دستگاه نبیند
+    clearAllTableViewStates();
+    clearAllFormDrafts();
     this.router.navigate(['/login']);
+  }
+
+  /**
+   * نشست همین دستگاه از سرور بسته شد («پایان نشست» از دستگاه دیگر یا ابطال مدیر): خروج کامل همین دستگاه.
+   * توکن‌های localStorage هم پاک می‌شوند، وگرنه صفحهٔ ورود کاربر را با همان توکن دوباره به برنامه می‌برد
+   * و نشست تازه‌ای ساخته می‌شود. مثل خروج اجباری، کارهای ارسال‌نشده و دادهٔ آفلاین می‌مانند.
+   */
+  endRevokedSession(): void {
+    try {
+      void this.webPushService?.unsubscribeOnLogout();
+    } catch {}
+    try {
+      this.pushService?.deleteToken();
+    } catch {}
+    this.clearAuth();
   }
 
   /** رفرش توکن — خودکار توسط interceptor */

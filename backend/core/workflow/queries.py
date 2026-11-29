@@ -9,7 +9,7 @@ from django.utils import timezone
 from .models import WorkflowStep, WorkflowTask, WorkflowTaskRecipient
 from .recipients import valid_rows_q
 
-_RELATED = ('instance', 'instance__section', 'instance__company', 'referred_by')
+_RELATED = ('instance', 'instance__section', 'instance__project', 'instance__company', 'referred_by')
 
 # قدم‌هایی که سند را به مرحلهٔ جاری می‌رسانند یا دلیل برگشت دارند («از کجا آمده» کارت؛ serializers.task_origin)
 ORIGIN_ACTIONS = (WorkflowStep.SUBMIT, WorkflowStep.ACT, WorkflowStep.RETURN, WorkflowStep.SEND_BACK,

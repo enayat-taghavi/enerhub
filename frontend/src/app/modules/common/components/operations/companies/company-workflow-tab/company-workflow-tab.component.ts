@@ -3,6 +3,7 @@ import {
   Input,
   OnInit,
   OnChanges,
+  OnDestroy,
   SimpleChanges,
   ChangeDetectorRef,
   inject
@@ -11,7 +12,9 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { WorkflowApiService } from '../../../../../../core/api/workflow-api.service';
 import { OrgStructureApiService } from '../../../../../../core/api/org-structure-api.service';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subscription } from 'rxjs';
+import { WebSocketService } from '../../../../../../core/http/websocket.service';
+import { watchLiveList } from '../../../../../../core/http/live-list';
 import {
   WorkflowCompanySettings,
   WorkflowThreshold,
@@ -48,6 +51,7 @@ import { SvgIconDirective } from '../../../../../../shared/icons/svg-icon.direct
 import { ActionButtonComponent } from '../../../../../../shared/components/action-button/action-button.component';
 import { LoadingSkeletonComponent } from '../../../../../../shared/components/loading-skeleton/loading-skeleton.component';
 import { normalizeDigits } from '../../../../../../core/utils/date-utils';
+import { faNumber } from '../../../../../../core/utils/fa-number';
 
 @Component({
   selector: 'app-company-workflow-tab',
@@ -62,7 +66,7 @@ import { normalizeDigits } from '../../../../../../core/utils/date-utils';
   ],
   templateUrl: './company-workflow-tab.component.html'
 })
-export class CompanyWorkflowTabComponent implements OnInit, OnChanges {
+export class CompanyWorkflowTabComponent implements OnInit, OnChanges, OnDestroy {
   @Input({ required: true }) companyId!: number;
 
   private workflowApi = inject(WorkflowApiService);
@@ -70,7 +74,11 @@ export class CompanyWorkflowTabComponent implements OnInit, OnChanges {
   private confirmDialog = inject(ConfirmDialogService, { optional: true });
   private toast = inject(ToastService, { optional: true });
   private cdr = inject(ChangeDetectorRef, { optional: true });
+  private ws = inject(WebSocketService, { optional: true });
+  private liveSub: Subscription | null = null;
 
+  /** همکار دیگری تنظیمی را عوض کرد که این‌جا ویرایش ذخیره‌نشده دارد؛ ویرایش کاربر دست نخورده و دکمهٔ تازه‌سازی دیده می‌شود */
+  hasRemoteConflict = false;
   loading = false;
   savingSettings = false;
   savingThreshold = false;
@@ -130,6 +138,56 @@ export class CompanyWorkflowTabComponent implements OnInit, OnChanges {
     if (this.companyId) {
       this.loadAll();
     }
+    // سقف، تنظیم و سیاست شرکت را همکار هم عوض می‌کند؛ ویرایش ذخیره‌نشدهٔ همان بخش بازنویسی نمی‌شود
+    this.liveSub = watchLiveList({
+      ws: this.ws,
+      docTypes: ['workflow_policy', 'workflow_company_settings', 'workflow_threshold'],
+      allCompanies: true,
+      matches: ev => ev.company_id == null || Number(ev.company_id) === Number(this.companyId),
+      reload: events => this.reloadLive(events.map(e => e.doc_type)),
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.liveSub?.unsubscribe();
+  }
+
+  /** بازخوانی بی‌صدای بخش‌های تغییرکرده؛ فهرست خالی (اتصال دوباره) یعنی همه */
+  private reloadLive(types: string[]): void {
+    if (!this.companyId) return;
+    const all = types.length === 0;
+    if (all || types.includes('workflow_threshold')) this.loadThresholds();
+    let conflict = false;
+    if (all || types.includes('workflow_company_settings')) {
+      if (this.isSettingsDirty()) conflict = true;
+      else this.loadSettings(true);
+    }
+    if (all || types.includes('workflow_policy')) {
+      if (this.isPoliciesDirty()) conflict = true;
+      else this.loadPolicies(true);
+    }
+    if (conflict && !this.hasRemoteConflict) {
+      this.hasRemoteConflict = true;
+      this.toast?.show?.('warning', 'این مورد را همکار دیگری تغییر داد.');
+      this.cdr?.markForCheck();
+    } else if (!conflict && all && this.hasRemoteConflict) {
+      // همهٔ بخش‌ها بی ویرایش ذخیره‌نشده دوباره خوانده شدند: تعارض تمام است
+      this.hasRemoteConflict = false;
+      this.cdr?.markForCheck();
+    }
+  }
+
+  private isSettingsDirty(): boolean {
+    const s = this.settings;
+    return !!s && (Number(this.reminderHours) !== s.reminder_hours || Number(this.escalationHours) !== s.escalation_hours);
+  }
+
+  private isPoliciesDirty(): boolean {
+    const p = this.policies;
+    if (!p) return false;
+    if (JSON.stringify(this.companyDraft) !== JSON.stringify(this.draftFromLevel(p.company_default))) return true;
+    return (p.workflows || []).some(wf =>
+      JSON.stringify(this.workflowDrafts[wf.key]) !== JSON.stringify(this.draftFromLevel(wf)));
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -139,6 +197,7 @@ export class CompanyWorkflowTabComponent implements OnInit, OnChanges {
   }
 
   loadAll(): void {
+    this.hasRemoteConflict = false;
     this.loading = true;
     this.error = '';
     this.is403 = false;
@@ -150,7 +209,7 @@ export class CompanyWorkflowTabComponent implements OnInit, OnChanges {
     this.loadPolicies();
   }
 
-  loadSettings(): void {
+  loadSettings(silent = false): void {
     this.workflowApi.getCompanySettings(this.companyId).subscribe({
       next: (res) => {
         this.settings = res;
@@ -161,6 +220,7 @@ export class CompanyWorkflowTabComponent implements OnInit, OnChanges {
       },
       error: (err) => {
         this.loading = false;
+        if (silent) return;
         if (err.status === 403) {
           this.is403 = true;
           this.forbiddenMessage = err.error?.detail || 'اجازهٔ ویرایش تنظیمات گردش کار این شرکت را ندارید';
@@ -271,8 +331,8 @@ export class CompanyWorkflowTabComponent implements OnInit, OnChanges {
 
   // ─── «وقتی کسی برای مرحله نیست» ───
 
-  loadPolicies(): void {
-    this.policyLoading = true;
+  loadPolicies(silent = false): void {
+    if (!silent) this.policyLoading = true;
     this.policyError = '';
     this.workflowApi.getCompanyPolicies(this.companyId).subscribe({
       next: (res) => {
@@ -282,6 +342,7 @@ export class CompanyWorkflowTabComponent implements OnInit, OnChanges {
       },
       error: (err) => {
         this.policyLoading = false;
+        if (silent) return;
         // 403 را loadSettings برای کل زبانه نشان می‌دهد
         if (err?.status !== 403) {
           this.policyError = err?.error?.detail || 'خطا در بارگذاری تنظیم «وقتی کسی برای مرحله نیست»';
@@ -385,7 +446,7 @@ export class CompanyWorkflowTabComponent implements OnInit, OnChanges {
   /** متن پنجرهٔ تأیید از شمارهای پیش‌نمایش */
   previewMessage(preview: WorkflowPolicyPreview): string {
     const c = preview.counts || { advance: 0, recipients_changed: 0, waiting: 0 };
-    const fa = (n: number) => Number(n || 0).toLocaleString('fa-IR');
+    const fa = (n: number) => faNumber(Number(n || 0));
     const parts: string[] = [];
     if (c.advance) parts.push(`${fa(c.advance)} سند جلو می‌رود`);
     if (c.recipients_changed) parts.push(`${fa(c.recipients_changed)} سند گیرنده‌اش عوض می‌شود`);
@@ -397,7 +458,7 @@ export class CompanyWorkflowTabComponent implements OnInit, OnChanges {
 
   previewSamples(preview: WorkflowPolicyPreview): string {
     const titles = (preview.samples || []).map((s) => s.title).filter(Boolean);
-    return titles.length ? `نمونه: ${titles.join('، ')}` : '';
+    return titles.length ? `نمونه:\n${titles.map((t) => `• ${t}`).join('\n')}` : '';
   }
 
   savePolicy(key: string): Promise<void> {
@@ -480,7 +541,7 @@ export class CompanyWorkflowTabComponent implements OnInit, OnChanges {
     const ok = await this.confirmDialog.open({
       title,
       message: head + this.previewMessage(preview),
-      extraText: this.previewSamples(preview) || undefined,
+      details: this.previewSamples(preview) || undefined,
       confirmText,
       cancelText: 'انصراف',
       type: 'warning'
@@ -568,6 +629,6 @@ export class CompanyWorkflowTabComponent implements OnInit, OnChanges {
     if (val == null || val === '') return '۰ ریال';
     const num = Number(val);
     if (isNaN(num)) return `${val} ریال`;
-    return `${num.toLocaleString('fa-IR')} ریال`;
+    return `${faNumber(num)} ریال`;
   }
 }

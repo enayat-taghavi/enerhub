@@ -111,6 +111,10 @@ export class OfflineSyncService {
   private _rejected$ = new Subject<SyncErrorEntry>();
   readonly rejected$ = this._rejected$.asObservable();
 
+  /** ۲xx همراه با پرچم `conflict: true` از سرور (نسخهٔ ناهمگام ساخته شد) */
+  private _conflict$ = new Subject<{ entry: SyncQueueEntry; body: Record<string, unknown> }>();
+  readonly conflict$ = this._conflict$.asObservable();
+
   /**
    * جریان اطلاع‌رسانی بروزرسانی زنده داده‌ها از سرور در پس‌زمینه (Stale-While-Revalidate)
    */
@@ -336,6 +340,8 @@ export class OfflineSyncService {
       bodyKind?: 'formdata';
       filesKey?: string;
       fileCount?: number;
+      /** کلید یکتای همان ارسال آنلاینِ نافرجام (Idempotency-Key)؛ تا ارسال دوباره از صف سند دوم نسازد */
+      opId?: string;
     },
     /** فایل‌های FormData آفلاین (گام ۴): با ردیف صف در یک تراکنش ذخیره می‌شوند؛ نبود جا ⇒ هیچ چیز ذخیره نمی‌شود */
     files?: QueueFileInput[]
@@ -377,7 +383,7 @@ export class OfflineSyncService {
       ...(meta || {}),
       // صف نسل دوم: شرکت لحظهٔ ثبت و شناسهٔ یکتای کار (برای X-Company-ID و Idempotency-Key در ارسال دوباره)
       companyId: meta?.companyId || getStoredActiveCompanyId(),
-      opId: newQueueOpId(),
+      opId: meta?.opId || newQueueOpId(),
     };
     if (!entry.companyId) delete entry.companyId;
     const targetDb = getOfflineDb(appScope);
@@ -614,7 +620,8 @@ export class OfflineSyncService {
         async () => { await this.refreshCounts(); },
         async (rejectedErr) => { this._rejected$.next(rejectedErr); },
         () => { this._lastSyncTime$.next(Date.now()); },
-        { bypassGate }
+        { bypassGate },
+        (entry, body) => { this._conflict$.next({ entry, body }); }
       );
     } finally {
       this._isSyncing$.next(false);

@@ -1,0 +1,107 @@
+<div class="task-thread-page max-w-4xl mx-auto p-3 sm:p-5 flex flex-col gap-4 min-w-0" dir="rtl" data-testid="task-thread-page">
+  <app-command-center>
+    <div cc-tabs class="flex items-center gap-3 min-w-0">
+      <button
+        type="button"
+        appAction="back"
+        label="بازگشت"
+        size="sm"
+        title="بازگشت"
+        aria-label="بازگشت"
+        (click)="goBack()"
+        data-testid="task-thread-page-back"
+      ></button>
+      <div class="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center shrink-0">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="message-square" aria-hidden="true"></svg>
+      </div>
+      <h1 class="text-sm md:text-base font-black text-fg truncate" data-testid="task-thread-page-title">
+        {{ task()?.title || 'رشتهٔ کار' }}
+      </h1>
+    </div>
+
+    <div cc-actions class="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        appAction="refresh"
+        live
+        size="sm"
+        [busy]="loading()"
+        title="تازه‌سازی رشتهٔ کار"
+        aria-label="تازه‌سازی رشتهٔ کار"
+        (click)="refresh()"
+        data-testid="task-thread-page-refresh"
+      ></button>
+    </div>
+  </app-command-center>
+
+  @if (!isOnline()) {
+    <div role="status" class="rounded-2xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-bold px-3 py-2.5 flex items-center gap-2" data-testid="task-thread-page-offline">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="wifi-off" class="shrink-0 text-amber-600" aria-hidden="true"></svg>
+      <span>آفلاین هستید؛ داده‌های ذخیره‌شده نمایش داده می‌شوند و تغییرات تازه در صف ارسال می‌مانند.</span>
+    </div>
+  }
+
+  @if (loading() && !task()) {
+    <div role="status" aria-busy="true" data-testid="task-thread-page-loading">
+      <app-loading-skeleton type="card" [count]="2" />
+      <span class="sr-only">در حال بارگذاری رشتهٔ کار</span>
+    </div>
+  } @else if (notFound()) {
+    <div class="bg-surface rounded-2xl border border-line p-8 text-center flex flex-col items-center gap-3 shadow-sm" data-testid="task-thread-page-not-found">
+      <div class="w-12 h-12 rounded-full bg-surface-muted flex items-center justify-center text-fg-muted">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" aria-hidden="true"></svg>
+      </div>
+      <h2 class="text-sm font-black text-fg">کار یافت نشد</h2>
+      <p class="text-xs text-fg-muted">رشتهٔ مورد نظر پیدا نشد یا دسترسی به آن ندارید.</p>
+      <button
+        type="button"
+        appAction="back"
+        label="بازگشت به فهرست کارها"
+        display="label"
+        size="sm"
+        (click)="goToList()"
+      ></button>
+    </div>
+  } @else if (errorMessage() && !task()) {
+    <div role="alert" class="bg-rose-50 border border-rose-200/90 rounded-2xl p-6 text-center flex flex-col items-center gap-3 shadow-sm" data-testid="task-thread-page-error">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" class="text-rose-600" aria-hidden="true"></svg>
+      <p class="text-xs sm:text-sm font-bold text-rose-700">{{ errorMessage() }}</p>
+      <button type="button" appAction="refresh" label="تلاش دوباره" display="label" size="sm" (click)="refresh()"></button>
+    </div>
+  } @else if (task(); as t) {
+    @if (assignment(); as asg) {
+      <section class="bg-surface rounded-2xl border border-line px-3.5 py-2.5 shadow-sm flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-fg-muted min-w-0">
+        @if (t.priority === 'urgent') {
+          <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-600 text-white whitespace-nowrap">
+            {{ TASK_PRIORITY_LABELS.urgent }}
+          </span>
+        }
+        @if (t.created_by?.name) {
+          <span>سپرده‌شده از: <strong class="text-fg font-bold">{{ t.created_by?.name }}</strong></span>
+        }
+        @if (t.company?.name) {
+          <span>{{ t.company.name }}</span>
+        }
+        @if (t.section?.name) {
+          <span>{{ t.section?.name }}</span>
+        }
+        @if (t.due_at_shamsi) {
+          <span
+            class="inline-flex items-center gap-1 tabular-nums"
+            [ngClass]="isOverdue(t.due_at, t.is_closed) ? 'text-rose-600 font-bold' : 'text-fg-muted'"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="clock" aria-hidden="true"></svg>
+            <span>مهلت:</span>
+            <bdi dir="ltr">{{ t.due_at_shamsi }}</bdi>
+          </span>
+        }
+      </section>
+
+      <app-task-thread
+        [task]="t"
+        [assignment]="asg"
+        (changed)="onTaskChanged($event)"
+      ></app-task-thread>
+    }
+  }
+</div>

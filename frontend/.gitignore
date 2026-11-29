@@ -50,3 +50,6 @@ testsprite_tests/tmp/config.json
 *.jks
 keystore.properties
 google-services.json
+
+# Dev-server module list (tools/serve-for-modules.js)
+/src/app/modules/installed-modules.dev.ts

@@ -1,0 +1,599 @@
+<div class="task-create-page max-w-5xl mx-auto px-0 pb-4 flex flex-col gap-3 sm:gap-4 min-w-0" dir="rtl" data-testid="task-create-page">
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-3 sm:gap-4 min-w-0">
+    <app-command-center rowFrom="all">
+      <div cc-tabs class="flex items-center gap-2 sm:gap-3 min-w-0">
+        <button
+          type="button"
+          appAction="back"
+          size="sm"
+          display="icon"
+          (click)="goBack()"
+          data-testid="task-create-back"
+        ></button>
+        <div class="hidden sm:flex w-9 h-9 rounded-xl bg-indigo-600/10 text-indigo-600 items-center justify-center shrink-0">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="check-square" aria-hidden="true"></svg>
+        </div>
+        <h1 class="text-sm md:text-base font-black text-fg truncate">کار تازه</h1>
+      </div>
+
+      <div cc-actions class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button
+          type="button"
+          appAction="close"
+          label="لغو"
+          display="auto"
+          size="md"
+          [disabled]="submitting"
+          (click)="goBack()"
+          data-testid="task-create-cancel"
+        ></button>
+        <button
+          type="submit"
+          appAction="save"
+          label="ثبت کار"
+          display="label"
+          size="md"
+          [busy]="submitting"
+          data-testid="task-create-submit"
+        ></button>
+      </div>
+    </app-command-center>
+
+    <app-draft-restored-bar [draft]="draft" />
+
+    @if (!isOnline) {
+      <div role="status" class="rounded-xl border border-amber-200/80 bg-amber-50/80 text-amber-800 text-xs font-bold px-3 py-2 flex items-center gap-2" data-testid="task-create-offline">
+        <svg class="w-4 h-4 shrink-0 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="wifi-off" aria-hidden="true"></svg>
+        <span>آفلاین هستید؛ با ثبت کار، درخواست در صف ارسال می‌ماند و با برگشت اتصال فرستاده می‌شود.</span>
+      </div>
+    }
+
+    @if (queuedMessage) {
+      <div role="status" class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-bold text-amber-800" data-testid="task-create-queued">
+        {{ queuedMessage }}
+      </div>
+    }
+
+    @if (errorMessage) {
+      <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 flex items-center gap-2 text-xs font-bold text-rose-700" data-testid="task-create-error">
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" aria-hidden="true"></svg>
+        <span>{{ errorMessage }}</span>
+      </div>
+    }
+
+    @if (fromMessageId) {
+      <section class="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-3.5 sm:p-4 flex flex-col gap-2 min-w-0" data-testid="task-create-message-preview">
+        @if (previewLoading) {
+          <div role="status" aria-busy="true" data-testid="task-create-preview-loading">
+            <app-loading-skeleton type="text" [lines]="2" />
+            <span class="sr-only">در حال بارگذاری پیش‌نمایش پیام</span>
+          </div>
+        } @else if (previewError) {
+          <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <div role="alert" class="flex items-center gap-2 text-xs font-bold text-rose-700 min-w-0" data-testid="task-create-preview-error">
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" aria-hidden="true"></svg>
+              <span>{{ previewError }}</span>
+            </div>
+            <button
+              type="button"
+              appAction="refresh"
+              label="تلاش دوباره"
+              display="label"
+              size="sm"
+              (click)="retryMessagePreview()"
+              data-testid="task-create-preview-retry"
+            ></button>
+          </div>
+        } @else if (messagePreview) {
+          <div class="flex items-center gap-2 text-xs font-black text-indigo-800 min-w-0">
+            <svg class="w-4 h-4 shrink-0 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="message-square" aria-hidden="true"></svg>
+            <span class="truncate" data-testid="task-create-preview-sender">از پیام {{ messagePreview.sender_name || 'گفتگو' }}</span>
+          </div>
+          @if (messagePreview.text) {
+            <p class="text-xs sm:text-sm text-fg whitespace-pre-wrap break-words leading-relaxed bg-surface rounded-xl border border-indigo-100 px-3 py-2" data-testid="task-create-preview-text">{{ messagePreview.text }}</p>
+          }
+          @if (messagePreview.files.length > 0) {
+            <div class="flex flex-wrap gap-1.5" data-testid="task-create-preview-files">
+              @for (file of messagePreview.files; track file.name + '_' + $index) {
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-surface border border-indigo-100 text-fg max-w-full">
+                  <svg class="w-3.5 h-3.5 shrink-0 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="file" aria-hidden="true"></svg>
+                  <bdi class="truncate">{{ file.name }}</bdi>
+                </span>
+              }
+            </div>
+          }
+        }
+      </section>
+    }
+
+    <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_21rem] gap-4 items-start min-w-0">
+      <!-- ستون اصلی: ۱. شرکت ← ۲. عنوان ← ۳. مسئول انجام ← ۴. باکس نوشتن و رسانه -->
+      <section class="bg-surface rounded-2xl border border-line p-3.5 sm:p-5 shadow-sm flex flex-col gap-4 min-w-0">
+        <!-- ۱. شرکت (گام اول، چون فهرست همکاران به شرکت وابسته است) -->
+        <div class="flex flex-col gap-1.5 min-w-0">
+          @if (companies.length === 1) {
+            <div
+              data-testid="task-create-company-single"
+              class="flex items-center gap-2 min-h-[38px] px-3 rounded-xl border border-line-subtle bg-surface-muted/60 text-xs font-bold text-fg min-w-0"
+            >
+              <svg class="w-4 h-4 shrink-0 text-fg-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="building" aria-hidden="true"></svg>
+              <span class="text-fg-muted font-normal shrink-0">شرکت:</span>
+              <span class="truncate">{{ companies[0].name }}</span>
+            </div>
+          } @else {
+            <label for="task-create-company" class="text-xs font-bold text-fg">
+              شرکت <span class="text-rose-600">*</span>
+            </label>
+            <select
+              id="task-create-company"
+              formControlName="companyId"
+              [attr.aria-invalid]="companyError ? 'true' : null"
+              [attr.aria-describedby]="companyError ? 'task-create-company-error' : null"
+              data-testid="task-create-company"
+              class="custom-select w-full min-h-[40px] px-3 rounded-xl border bg-surface text-base sm:text-sm font-bold text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:border-indigo-500"
+              [class.border-rose-400]="!!companyError"
+              [class.border-line]="!companyError"
+            >
+              @if (companies.length === 0) {
+                <option [ngValue]="null">شرکتی در دسترس نیست</option>
+              }
+              @for (c of companies; track c.id) {
+                <option [ngValue]="c.id">{{ c.name }}</option>
+              }
+            </select>
+          }
+          @if (companyError) {
+            <p id="task-create-company-error" role="alert" class="text-xs font-bold text-rose-600" data-testid="task-create-company-error">{{ companyError }}</p>
+          }
+        </div>
+
+        <!-- ۲. عنوان -->
+        <div class="flex flex-col gap-1.5 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <label for="task-create-title" class="text-xs font-bold text-fg">
+              عنوان
+              @if (!fromMessageId) {
+                <span class="text-rose-600">*</span>
+              } @else {
+                <span class="text-fg-muted font-normal">(اختیاری)</span>
+              }
+            </label>
+            @if (titleLength >= 140) {
+              <span class="text-[11px] font-bold text-fg-muted tabular-nums" [class.text-amber-700]="titleLength >= 185">
+                {{ formatCount(titleLength) }} / {{ formatCount(titleMaxLength) }}
+              </span>
+            }
+          </div>
+          <input
+            id="task-create-title"
+            type="text"
+            [attr.maxlength]="titleMaxLength"
+            formControlName="title"
+            [placeholder]="fromMessageId ? 'اختیاری؛ در صورت خالی بودن از متن پیام برداشته می‌شود' : 'عنوان کار را بنویسید'"
+            [attr.aria-required]="!fromMessageId ? 'true' : null"
+            [attr.aria-invalid]="titleError ? 'true' : null"
+            [attr.aria-describedby]="titleError ? 'task-create-title-error' : null"
+            data-testid="task-create-title"
+            class="w-full min-h-[42px] px-3.5 rounded-xl border bg-surface text-base sm:text-sm font-bold text-fg placeholder:text-fg-subtle transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:border-indigo-500"
+            [class.border-rose-400]="!!titleError"
+            [class.border-line]="!titleError"
+          />
+          @if (titleError) {
+            <p id="task-create-title-error" role="alert" class="text-xs font-bold text-rose-600" data-testid="task-create-title-error">{{ titleError }}</p>
+          }
+        </div>
+
+        <!-- ۳. مسئول انجام (دکمهٔ «خودم» داخل همان باکس) -->
+        <div class="flex flex-col gap-1.5 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-fg">مسئول انجام <span class="text-rose-600">*</span></span>
+            <span class="text-[11px] font-bold text-fg-muted tabular-nums" data-testid="task-create-assignee-count">
+              {{ formatCount(selectedAssignees.length) }} از {{ formatCount(maxAssignees) }}
+            </span>
+          </div>
+
+          <div
+            #assigneePickerRef
+            data-testid="task-create-assignee-box"
+            class="rounded-xl border bg-surface overflow-hidden transition-all focus-within:ring-2 focus-within:ring-indigo-500 focus-within:border-indigo-500"
+            [class.border-rose-400]="!!assigneeError"
+            [class.border-line]="!assigneeError"
+          >
+            @if (selectedAssignees.length > 0) {
+              <div class="px-2.5 pt-2 pb-0.5 flex flex-wrap gap-1.5" data-testid="task-create-selected-chips">
+                @for (person of selectedAssignees; track person.id) {
+                  <span class="inline-flex items-center gap-1.5 ps-1.5 pe-1 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold max-w-full" data-testid="task-create-assignee-chip">
+                    <span class="w-5 h-5 rounded-full bg-indigo-600/15 text-indigo-700 text-[10px] font-black flex items-center justify-center shrink-0" aria-hidden="true">
+                      {{ personInitial(person.name) }}
+                    </span>
+                    <span class="truncate">{{ person.name }}</span>
+                    <button
+                      type="button"
+                      (click)="$event.stopPropagation(); removeAssignee(person.id)"
+                      [title]="'حذف ' + person.name"
+                      [attr.aria-label]="'حذف ' + person.name"
+                      class="relative w-6 h-6 rounded-full flex items-center justify-center text-indigo-600 hover:text-rose-600 hover:bg-rose-100/80 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 after:content-[''] after:absolute after:-inset-2 sm:after:inset-0"
+                    >
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="x" aria-hidden="true"></svg>
+                    </button>
+                  </span>
+                }
+              </div>
+            }
+
+            <div class="flex items-center gap-1.5 px-2.5 min-h-[44px]">
+              <span class="text-fg-muted pointer-events-none flex items-center shrink-0">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="search" aria-hidden="true"></svg>
+              </span>
+              <input
+                type="text"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-controls="task-create-assignee-list"
+                enterkeyhint="search"
+                [formControl]="assigneeSearch"
+                (focus)="openAssigneeList()"
+                (click)="openAssigneeList()"
+                (keydown.escape)="closeAssigneeList()"
+                placeholder="جستجو یا انتخاب همکار..."
+                aria-label="جستجوی مسئول انجام"
+                [attr.aria-expanded]="assigneeListExpanded"
+                [attr.aria-describedby]="assigneeError ? 'task-create-assignee-error' : null"
+                data-testid="task-create-assignee-search"
+                class="flex-1 min-w-0 bg-transparent border-0 py-2 text-base sm:text-sm font-semibold text-fg placeholder:text-fg-subtle focus:outline-none"
+              />
+              @if (assigneeSearch.value) {
+                <button
+                  type="button"
+                  (click)="$event.stopPropagation(); clearAssigneeSearch()"
+                  title="پاک کردن جستجو"
+                  aria-label="پاک کردن جستجو"
+                  class="relative w-8 h-8 rounded-lg flex items-center justify-center text-fg-muted hover:text-fg hover:bg-line/60 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 after:content-[''] after:absolute after:-inset-1 sm:after:inset-0"
+                >
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="x" aria-hidden="true"></svg>
+                </button>
+              }
+              <button
+                type="button"
+                (click)="$event.stopPropagation(); selectForMe()"
+                [disabled]="submitting"
+                [attr.aria-pressed]="isMeSelected"
+                title="انتخاب یا حذف خودتان به‌عنوان مسئول انجام"
+                aria-label="برای خودم"
+                data-testid="task-create-for-me"
+                class="min-h-[40px] sm:min-h-[32px] px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                [ngClass]="isMeSelected ? 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700' : 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="isMeSelected ? 'check' : 'user-check'" aria-hidden="true"></svg>
+                <span>خودم</span>
+              </button>
+              <button
+                type="button"
+                (click)="$event.stopPropagation(); toggleAssigneeList()"
+                [attr.aria-expanded]="assigneeListExpanded"
+                aria-controls="task-create-assignee-list"
+                [title]="assigneeListExpanded ? 'بستن فهرست همکاران' : 'نمایش فهرست همکاران'"
+                [attr.aria-label]="assigneeListExpanded ? 'بستن فهرست همکاران' : 'نمایش فهرست همکاران'"
+                data-testid="task-create-assignee-toggle"
+                class="relative w-8 h-8 rounded-lg flex items-center justify-center text-fg-muted hover:text-fg hover:bg-surface-muted shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 after:content-[''] after:absolute after:-inset-1 sm:after:inset-0"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="assigneeListExpanded ? 'chevron-up' : 'chevron-down'" aria-hidden="true"></svg>
+              </button>
+            </div>
+
+            @if (assignableError) {
+              <div class="border-t border-rose-200 bg-rose-50 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <p role="alert" class="text-xs font-bold text-rose-700" data-testid="task-create-assignees-error">{{ assignableError }}</p>
+                <button
+                  type="button"
+                  appAction="refresh"
+                  label="تلاش دوباره"
+                  display="label"
+                  size="sm"
+                  (click)="$event.stopPropagation(); retryAssignableUsers()"
+                  data-testid="task-create-assignees-retry"
+                ></button>
+              </div>
+            } @else if (assigneeListExpanded) {
+              @if (assignableLoading) {
+                <div role="status" aria-busy="true" class="border-t border-line-subtle p-3" data-testid="task-create-assignees-loading">
+                  <app-loading-skeleton type="text" [lines]="2" />
+                </div>
+              } @else {
+                <ul id="task-create-assignee-list" class="max-h-44 overflow-y-auto custom-scrollbar divide-y divide-line-subtle border-t border-line-subtle bg-surface" data-testid="task-create-assignee-list">
+                  @if (assignableCandidates.length === 0) {
+                    <li class="px-3 py-2.5 text-xs text-fg-muted text-center">همکاری پیدا نشد.</li>
+                  }
+                  @for (person of assignableCandidates; track person.id) {
+                    <li>
+                      <button
+                        type="button"
+                        (click)="$event.stopPropagation(); toggleAssignee(person)"
+                        [disabled]="!isSelected(person.id) && selectedAssignees.length >= maxAssignees"
+                        [attr.data-testid]="'task-create-person-' + person.id"
+                        class="w-full min-h-[40px] px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs text-start transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        [ngClass]="isSelected(person.id) ? 'bg-indigo-50/90 text-indigo-800 font-bold' : 'text-fg hover:bg-surface-muted'"
+                      >
+                        <span class="flex items-center gap-2 min-w-0">
+                          <span
+                            class="w-7 h-7 rounded-full text-[11px] font-black flex items-center justify-center shrink-0"
+                            [ngClass]="isSelected(person.id) ? 'bg-indigo-600 text-white' : 'bg-surface-muted text-fg-muted'"
+                            aria-hidden="true"
+                          >
+                            {{ personInitial(person.name) }}
+                          </span>
+                          <span class="truncate">{{ person.name }}</span>
+                        </span>
+                        @if (isSelected(person.id)) {
+                          <svg class="w-4 h-4 shrink-0 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check" aria-hidden="true"></svg>
+                        }
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            }
+          </div>
+
+          @if (assigneeError) {
+            <p id="task-create-assignee-error" role="alert" class="text-xs font-bold text-rose-600" data-testid="task-create-assignee-error">{{ assigneeError }}</p>
+          }
+        </div>
+
+        <!-- ۴. کادر نوشتن یکپارچه (آیکون‌های صدا، پیوست و دوربین موبایل داخل همان باکس سفید) -->
+        <div class="flex flex-col gap-1.5 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <label for="task-create-description" class="text-xs font-bold text-fg">
+              توضیح، صدا و پیوست <span class="text-fg-muted font-normal">(اختیاری)</span>
+            </label>
+            @if (descriptionLength >= 2800) {
+              <span class="text-[11px] font-bold text-fg-muted tabular-nums" [class.text-amber-700]="descriptionLength >= 3700">
+                {{ formatCount(descriptionLength) }} / {{ formatCount(descriptionMaxLength) }}
+              </span>
+            }
+          </div>
+
+          <div
+            data-testid="task-create-composer"
+            class="rounded-2xl border border-line bg-surface overflow-hidden transition-all focus-within:ring-2 focus-within:ring-indigo-500 focus-within:border-indigo-500 flex flex-col min-w-0"
+          >
+            <textarea
+              id="task-create-description"
+              rows="3"
+              [attr.maxlength]="descriptionMaxLength"
+              formControlName="description"
+              placeholder="توضیحات بیشتر را بنویسید، صدا ضبط کنید یا فایل پیوست کنید..."
+              data-testid="task-create-description"
+              class="w-full px-3.5 pt-3 pb-1.5 bg-transparent border-0 text-base sm:text-sm leading-relaxed text-fg placeholder:text-fg-subtle resize-y focus:outline-none"
+            ></textarea>
+
+            <!-- آیکون‌های صدا، پیوست و دوربین موبایل در ردیف پایین؛ صدای ضبط‌شده و فایل‌های اضافه‌شده یکجا در بالای دکمه‌ها -->
+            <div class="px-2.5 pb-2.5 pt-1 flex flex-wrap items-center gap-1.5 min-w-0" data-testid="task-create-composer-footer">
+              <app-voice-recorder
+                class="min-w-0"
+                [ngClass]="isVoiceActive ? 'w-full order-1' : 'order-2'"
+                [disabled]="submitting"
+                [denseMobile]="true"
+                (recorded)="onVoiceRecorded($event)"
+                (cleared)="onVoiceCleared()"
+                data-testid="task-create-voice"
+              ></app-voice-recorder>
+
+              @if (attachedFiles.length > 0) {
+                <ul class="w-full order-1 flex flex-col gap-1.5" data-testid="task-create-files-list">
+                  @for (file of attachedFiles; track file.name + '_' + $index) {
+                    <li class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-line bg-surface-muted/60 text-xs min-w-0">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <svg class="w-3.5 h-3.5 shrink-0 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="file" aria-hidden="true"></svg>
+                        <bdi class="font-bold text-fg truncate">{{ file.name }}</bdi>
+                        <span class="text-[11px] text-fg-muted shrink-0 tabular-nums">{{ formatFileSize(file.size) }}</span>
+                      </div>
+                      <button
+                        type="button"
+                        appAction="close"
+                        size="sm"
+                        display="icon"
+                        tone="rose"
+                        label="حذف فایل"
+                        [disabled]="submitting"
+                        (click)="removeAttachedFile($index)"
+                        [attr.data-testid]="'task-create-remove-file-' + $index"
+                      ></button>
+                    </li>
+                  }
+                </ul>
+              }
+
+              @if (fileLimitHint) {
+                <p role="status" class="w-full order-1 text-[11px] font-bold text-amber-700">{{ fileLimitHint }}</p>
+              }
+
+              <app-file-upload
+                class="order-3"
+                mode="button"
+                [multiple]="true"
+                [camera]="true"
+                [denseMobile]="true"
+                [maxSizeMB]="maxFileSizeMb"
+                buttonLabel="پیوست"
+                label="انتخاب فایل‌های پیوست"
+                [disabled]="submitting || attachedFiles.length >= maxFiles"
+                (filesSelected)="onFilesSelected($event)"
+                data-testid="task-create-file-upload"
+              ></app-file-upload>
+
+              @if (attachedFiles.length > 0) {
+                <span class="order-5 ms-auto text-[11px] font-bold text-fg-muted tabular-nums shrink-0">
+                  {{ formatCount(attachedFiles.length) }} از {{ formatCount(maxFiles) }}
+                </span>
+              }
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ستون کناری (در موبایل آکاردئون جمع‌شونده): اولویت، مهلت، تأیید، و بخش -->
+      <aside class="bg-surface rounded-2xl border border-line p-3.5 sm:p-5 shadow-sm flex flex-col gap-3 min-w-0">
+        <button
+          type="button"
+          (click)="toggleMobileSettings()"
+          [attr.aria-expanded]="mobileSettingsOpen"
+          title="تنظیمات بیشتر"
+          aria-label="تنظیمات بیشتر"
+          data-testid="task-create-mobile-settings-toggle"
+          class="lg:hidden w-full min-h-[40px] flex items-center justify-between gap-2 text-xs font-bold text-fg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-xl"
+        >
+          <span class="inline-flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-indigo-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="settings" aria-hidden="true"></svg>
+            <span>تنظیمات بیشتر</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-fg-muted">
+            <span>{{ settingsSummary }}</span>
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="mobileSettingsOpen ? 'chevron-up' : 'chevron-down'" aria-hidden="true"></svg>
+          </span>
+        </button>
+
+        <div
+          data-testid="task-create-settings-body"
+          [ngClass]="mobileSettingsOpen ? 'flex flex-col gap-4 pt-3 border-t border-line-subtle lg:pt-0 lg:border-t-0' : 'hidden lg:flex lg:flex-col lg:gap-4'"
+        >
+          <!-- اولویت -->
+          <div class="flex flex-col gap-1.5 min-w-0">
+            <span class="text-xs font-bold text-fg">اولویت</span>
+            <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-muted border border-line" role="radiogroup" aria-label="اولویت">
+              <button
+                type="button"
+                role="radio"
+                [attr.aria-checked]="form.controls.priority.value === 'normal'"
+                [tabindex]="form.controls.priority.value === 'normal' ? 0 : -1"
+                [title]="'اولویت ' + TASK_PRIORITY_LABELS.normal"
+                [attr.aria-label]="'اولویت ' + TASK_PRIORITY_LABELS.normal"
+                (click)="setPriority('normal')"
+                (keydown)="onPriorityKeydown($event)"
+                data-testid="task-create-priority-normal"
+                class="min-h-[38px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                [ngClass]="form.controls.priority.value === 'normal' ? 'bg-surface text-indigo-700 shadow-sm ring-1 ring-indigo-200/80' : 'text-fg-muted hover:text-fg'"
+              >
+                <span class="w-2 h-2 rounded-full bg-indigo-500 shrink-0" aria-hidden="true"></span>
+                <span>{{ TASK_PRIORITY_LABELS.normal }}</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                [attr.aria-checked]="form.controls.priority.value === 'urgent'"
+                [tabindex]="form.controls.priority.value === 'urgent' ? 0 : -1"
+                [title]="'اولویت ' + TASK_PRIORITY_LABELS.urgent"
+                [attr.aria-label]="'اولویت ' + TASK_PRIORITY_LABELS.urgent"
+                (click)="setPriority('urgent')"
+                (keydown)="onPriorityKeydown($event)"
+                data-testid="task-create-priority-urgent"
+                class="min-h-[38px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                [ngClass]="form.controls.priority.value === 'urgent' ? 'bg-rose-600 text-white shadow-sm' : 'text-fg-muted hover:text-rose-700'"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-triangle" aria-hidden="true"></svg>
+                <span>{{ TASK_PRIORITY_LABELS.urgent }}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- مهلت -->
+          <div class="flex flex-col gap-2 min-w-0">
+            <label for="task-create-due-date" class="text-xs font-bold text-fg">مهلت <span class="text-fg-muted font-normal">(اختیاری)</span></label>
+            <div class="flex flex-wrap gap-1.5" data-testid="task-create-due-presets">
+              @for (preset of duePresets; track preset.key) {
+                <button
+                  type="button"
+                  (click)="applyDuePreset(preset.offsetDays)"
+                  [title]="'تنظیم مهلت برای ' + preset.label"
+                  [attr.aria-label]="'تنظیم مهلت برای ' + preset.label"
+                  [attr.data-testid]="'task-create-due-preset-' + preset.key"
+                  class="min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  [ngClass]="isDuePresetActive(preset.offsetDays) ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-line bg-surface text-fg-muted hover:bg-surface-muted hover:text-fg'"
+                >
+                  {{ preset.label }}
+                </button>
+              }
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-[1fr_7.5rem] gap-2 min-w-0">
+              <app-date-input
+                inputId="task-create-due-date"
+                formControlName="dueDate"
+                valueType="gregorian"
+                [clearable]="true"
+                popupAlign="end"
+                [invalid]="!!dueError"
+                [describedBy]="showStandaloneDueError ? 'task-create-due-error' : null"
+                label="مهلت"
+                ariaLabel="تاریخ مهلت"
+                data-testid="task-create-due-date"
+              ></app-date-input>
+              <input
+                type="time"
+                formControlName="dueTime"
+                aria-label="ساعت مهلت"
+                title="ساعت مهلت"
+                data-testid="task-create-due-time"
+                dir="ltr"
+                class="w-full min-h-[40px] px-2.5 rounded-xl border border-line text-base sm:text-sm tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:border-indigo-500"
+                [ngClass]="hasDueDate ? 'bg-surface text-fg font-semibold' : 'bg-surface-muted text-fg-subtle'"
+              />
+            </div>
+            @if (showStandaloneDueError) {
+              <p id="task-create-due-error" role="alert" class="text-xs font-bold text-rose-600" data-testid="task-create-due-error">{{ dueError }}</p>
+            }
+          </div>
+
+          <!-- نیاز به تأیید من (وقتی تنها مسئول خود کاربر است پنهان می‌شود) -->
+          @if (!isSelfOnly) {
+            <!-- label: کلیک روی متن سوئیچ درونش را فعال می‌کند (یک بار)؛ بی کنترل‌کنندهٔ جدا -->
+            <label
+              class="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-muted/60 hover:border-indigo-200 px-3 py-2.5 cursor-pointer transition-colors"
+              data-testid="task-create-needs-approval-row"
+            >
+              <div class="flex flex-col gap-0.5 min-w-0">
+                <span class="text-xs font-bold text-fg">نیاز به تأیید من</span>
+                <span class="text-[11px] text-fg-muted">پس از تحویل کار، برای تأیید نهایی به شما برمی‌گردد.</span>
+              </div>
+              <app-toggle-switch
+                [checked]="form.controls.needsApproval.value"
+                (checkedChange)="form.controls.needsApproval.setValue($event)"
+                label="نیاز به تأیید من"
+                title="نیاز به تأیید من"
+                data-testid="task-create-needs-approval"
+              ></app-toggle-switch>
+            </label>
+          }
+
+          <!-- بخش (اختیاری؛ فقط وقتی بخشی وجود دارد یا در حال بارگذاری است نمایش داده می‌شود) -->
+          @if (sectionsLoading || sections.length > 0) {
+            <div class="pt-3 border-t border-line-subtle flex flex-col gap-1.5 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <label for="task-create-section" class="text-xs font-bold text-fg">بخش <span class="text-fg-muted font-normal">(اختیاری)</span></label>
+                @if (sectionsLoading) {
+                  <span class="text-[11px] font-bold text-fg-muted">در حال بارگذاری...</span>
+                }
+              </div>
+              <select
+                id="task-create-section"
+                formControlName="sectionId"
+                [attr.aria-busy]="sectionsLoading ? 'true' : null"
+                data-testid="task-create-section"
+                class="custom-select w-full min-h-[40px] px-3 rounded-xl border border-line bg-surface text-base sm:text-sm font-bold text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:border-indigo-500"
+                [class.opacity-60]="sectionsLoading"
+              >
+                @if (sectionsLoading) {
+                  <option [ngValue]="null">در حال بارگذاری بخش‌ها...</option>
+                } @else {
+                  <option [ngValue]="null">بدون بخش</option>
+                  @for (s of sections; track s.id) {
+                    <option [ngValue]="s.id">{{ s.project_name ? s.project_name + ' — ' + s.name : s.name }}</option>
+                  }
+                }
+              </select>
+            </div>
+          }
+        </div>
+      </aside>
+    </div>
+  </form>
+</div>

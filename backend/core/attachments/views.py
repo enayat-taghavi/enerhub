@@ -21,7 +21,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from platform_core.registry import can_attach, can_view, is_entity_locked
+from platform_core.registry import can_attach, can_view, can_view_attachment, is_entity_locked
 
 from .models import Attachment
 from .staged import take_from_request
@@ -91,7 +91,8 @@ class AttachmentListCreateView(APIView):
         label = request.query_params.get('label')
         if label:
             qs = qs.filter(label=label)
-        return Response(AttachmentSerializer(qs, many=True).data)
+        rows = [a for a in qs if can_view_attachment(request.user, a)]
+        return Response(AttachmentSerializer(rows, many=True).data)
 
     def post(self, request):
         kind, entity_id = _entity_params(request.data)
@@ -160,7 +161,7 @@ class AttachmentDownloadView(APIView):
         obj = get_object_or_404(Attachment, pk=pk)
         if obj.archived_at is not None and not request.user.is_superuser:
             raise Http404
-        if not can_view(request.user, obj.entity_kind, obj.entity_id):
+        if not can_view(request.user, obj.entity_kind, obj.entity_id) or not can_view_attachment(request.user, obj):
             return Response({'detail': 'اجازهٔ دیدن این پیوست را ندارید.'}, status=status.HTTP_403_FORBIDDEN)
         if not obj.file or not obj.file.name:
             raise Http404

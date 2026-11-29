@@ -36,8 +36,10 @@ export class ApiService {
     });
   }
 
-  patch<T>(endpoint: string, body: unknown): Observable<T> {
-    return this.http.patch<T>(this.url(endpoint), body);
+  patch<T>(endpoint: string, body: unknown, options?: { headers?: Record<string, string> }): Observable<T> {
+    return options?.headers
+      ? this.http.patch<T>(this.url(endpoint), body, { headers: options.headers })
+      : this.http.patch<T>(this.url(endpoint), body);
   }
 
   put<T>(endpoint: string, body: unknown, options?: { context?: HttpContext }): Observable<T> {
@@ -57,8 +59,11 @@ export class ApiService {
    * آپلود فایل با FormData
    * برای import اکسل و آپلود مدارک
    */
-  upload<T>(endpoint: string, formData: FormData, options?: { headers?: Record<string, string> }): Observable<T> {
-    return this.http.post<T>(this.url(endpoint), formData, options?.headers ? { headers: options.headers } : {});
+  upload<T>(endpoint: string, formData: FormData, options?: { headers?: Record<string, string>; context?: HttpContext }): Observable<T> {
+    return this.http.post<T>(this.url(endpoint), formData, {
+      ...(options?.headers ? { headers: options.headers } : {}),
+      ...(options?.context ? { context: options.context } : {}),
+    });
   }
 
   /**
@@ -110,6 +115,19 @@ export class ApiService {
   ): Observable<Blob> {
     return this.http.post(this.url(endpoint), body, {
       responseType: 'blob',
+      context: options?.context,
+    });
+  }
+
+  /** دانلود فایل با درخواست POST همراه سربرگ‌های پاسخ (مثلاً شمار ردیف‌های فایل تبدیل‌شده) */
+  downloadPostWithHeaders(
+    endpoint: string,
+    body: unknown = {},
+    options?: { context?: HttpContext },
+  ): Observable<HttpResponse<Blob>> {
+    return this.http.post(this.url(endpoint), body, {
+      responseType: 'blob',
+      observe: 'response',
       context: options?.context,
     });
   }

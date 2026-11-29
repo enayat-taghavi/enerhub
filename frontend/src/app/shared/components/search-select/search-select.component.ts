@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, Even
 import { CommonModule } from '@angular/common';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { SvgIconDirective } from '../../icons/svg-icon.directive';
+import { normalizeDigits } from '../../../core/utils/date-utils';
 
 export interface SearchSelectOption {
   value: any;
@@ -14,9 +15,7 @@ export interface SearchSelectOption {
 
 /** یکسان‌سازی متن جستجو: ی/ک عربی، ارقام فارسی/عربی، فاصله و نیم‌فاصله */
 export function normalizeSearch(v: string): string {
-  return (v || '')
-    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
-    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+  return normalizeDigits(v || '')
     .replace(/ي/g, 'ی').replace(/ك/g, 'ک')
     .replace(/[‌\s]+/g, ' ')
     .trim().toLowerCase();

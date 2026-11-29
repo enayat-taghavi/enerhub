@@ -75,6 +75,8 @@ export interface TabDef {
   icon?: string;
   /** عدد شمارنده فراداده */
   count?: number;
+  /** متن اختیاری شمارنده (مثلاً با ارقام فارسی) */
+  countLabel?: string;
   /** رنگ اختیاری شمارنده و تب طبق AGENTS §7 */
   tone?: 'primary' | 'indigo' | 'emerald' | 'rose' | 'amber' | 'slate';
   /**
@@ -102,7 +104,7 @@ const TAB_INDICATOR_CLASSES: Record<'emerald' | 'amber' | 'rose', string> = {
   template: `
     <div
       role="tablist"
-      class="flex items-center bg-slate-100/90 p-1 rounded-xl border border-slate-200/80 overflow-x-auto w-full md:w-auto"
+      class="flex items-center bg-slate-100/90 p-1 rounded-xl border border-slate-200/80 overflow-x-auto w-full md:w-auto [scrollbar-width:thin] [scrollbar-color:rgb(203_213_225)_transparent]"
     >
       @for (tab of tabs(); track tab.id; let idx = $index) {
         <button
@@ -160,7 +162,7 @@ const TAB_INDICATOR_CLASSES: Record<'emerald' | 'amber' | 'rose', string> = {
               [class.hidden]="!!tab.icon && mobile() === 'icon'"
               [ngClass]="counterClasses(tab)"
             >
-              {{ tab.count }}
+              {{ tab.countLabel ?? tab.count }}
             </span>
           }
         </button>

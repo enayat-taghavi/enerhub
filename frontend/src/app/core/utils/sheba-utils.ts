@@ -1,3 +1,11 @@
+import { normalizeDigits } from './date-utils';
+import {
+  GENERATED_BANKS,
+  MISMATCH_ACCOUNT_SHEBA,
+  MISMATCH_CARD_INVALID,
+  MISMATCH_CARD_SHEBA_BANK,
+  MISMATCH_CHOSEN_BANK
+} from './bank-table.generated';
 /**
  * Iranian IBAN (Sheba) Validation and Bank Detection Utility
  * Standard: ISO 7064 Mod 97-10 & ISO 13616
@@ -5,47 +13,14 @@
 
 export interface IranianBankInfo {
   code: string;       // کد ۳ رقمی شبا
-  binCode?: string;   // پیش‌شماره ۶ رقمی کارت شتاب
+  binCodes?: string[]; // پیش‌شماره‌های ۶ رقمی کارت شتاب
   name: string;       // نام فارسی بانک
   shortName: string;  // نام کوتاه
   icon?: string;      // ایموجی یا آیکون
 }
 
-// لیست کامل ۳۲ بانک و مؤسسه اعتباری رسمی کشور با کد ۳ رقمی استاندارد شبا (CBI Official Directory)
-export const IRANIAN_BANKS: IranianBankInfo[] = [
-  { code: '010', binCode: '636795', name: 'بانک مرکزی جمهوری اسلامی ایران', shortName: 'مرکزی', icon: '🏛️' },
-  { code: '011', binCode: '627760', name: 'بانک صنعت و معدن', shortName: 'صنعت و معدن', icon: '🏭' },
-  { code: '012', binCode: '610433', name: 'بانک ملت', shortName: 'ملت', icon: '🔴' },
-  { code: '013', binCode: '589463', name: 'بانک رفاه کارگران', shortName: 'رفاه', icon: '🔵' },
-  { code: '014', binCode: '628023', name: 'بانک مسکن', shortName: 'مسکن', icon: '🏠' },
-  { code: '015', binCode: '589210', name: 'بانک سپه', shortName: 'سپه', icon: '⭐' },
-  { code: '016', binCode: '603770', name: 'بانک کشاورزی', shortName: 'کشاورزی', icon: '🌾' },
-  { code: '017', binCode: '603799', name: 'بانک ملی ایران', shortName: 'ملی', icon: '🦁' },
-  { code: '018', binCode: '627353', name: 'بانک تجارت', shortName: 'تجارت', icon: '🔷' },
-  { code: '019', binCode: '603769', name: 'بانک صادرات ایران', shortName: 'صادرات', icon: '💎' },
-  { code: '020', binCode: '627961', name: 'بانک توسعه صادرات ایران', shortName: 'توسعه صادرات', icon: '🚢' },
-  { code: '021', binCode: '627648', name: 'پست بانک ایران', shortName: 'پست بانک', icon: '📮' },
-  { code: '022', binCode: '502908', name: 'بانک توسعه تعاون', shortName: 'توسعه تعاون', icon: '🤝' },
-  { code: '051', binCode: '621986', name: 'موسسه اعتباری غیربانکی ملل (عسکریه)', shortName: 'ملل', icon: '🏢' },
-  { code: '053', binCode: '627412', name: 'بانک کارآفرین', shortName: 'کارآفرین', icon: '💼' },
-  { code: '054', binCode: '622106', name: 'بانک پارسیان', shortName: 'پارسیان', icon: '🌸' },
-  { code: '055', binCode: '627488', name: 'بانک اقتصاد نوین', shortName: 'اقتصاد نوین', icon: '🌐' },
-  { code: '056', binCode: '621986', name: 'بانک سامان', shortName: 'سامان', icon: '🌊' },
-  { code: '057', binCode: '502229', name: 'بانک پاسارگاد', shortName: 'پاسارگاد', icon: '🏛️' },
-  { code: '058', binCode: '639607', name: 'بانک سرمایه', shortName: 'سرمایه', icon: '📊' },
-  { code: '059', binCode: '639346', name: 'بانک سینا', shortName: 'سینا', icon: '💠' },
-  { code: '060', binCode: '627381', name: 'بانک قرض‌الحسنه مهر ایران', shortName: 'مهر ایران', icon: '☀️' },
-  { code: '061', binCode: '504706', name: 'بانک شهر', shortName: 'شهر', icon: '🏙️' },
-  { code: '062', binCode: '636214', name: 'بانک آینده', shortName: 'آینده', icon: '🔮' },
-  { code: '063', binCode: '627353', name: 'بانک انصار (ادغام در سپه)', shortName: 'انصار', icon: '⭐' },
-  { code: '064', binCode: '505785', name: 'بانک گردشگری', shortName: 'گردشگری', icon: '🧭' },
-  { code: '065', binCode: '636949', name: 'بانک حکمت ایرانیان (ادغام در سپه)', shortName: 'حکمت', icon: '⭐' },
-  { code: '066', binCode: '505416', name: 'بانک دی', shortName: 'دی', icon: '🦅' },
-  { code: '069', binCode: '505801', name: 'بانک ایران زمین', shortName: 'ایران زمین', icon: '🌍' },
-  { code: '070', binCode: '504172', name: 'بانک قرض‌الحسنه رسالت', shortName: 'رسالت', icon: '🌿' },
-  { code: '075', binCode: '606373', name: 'موسسه اعتباری غیربانکی نور', shortName: 'نور', icon: '💡' },
-  { code: '078', binCode: '507677', name: 'بانک خاورمیانه', shortName: 'خاورمیانه', icon: '🗺️' }
-];
+// فهرست بانک‌ها از تنها منبع سرور (backend/core/common/banking.py) ساخته می‌شود؛ دستی اینجا افزوده نشود.
+export const IRANIAN_BANKS: IranianBankInfo[] = GENERATED_BANKS;
 
 export interface ShebaValidationResult {
   isValid: boolean;
@@ -72,10 +47,7 @@ export function validateAccountNumber(accountNumber?: string | null, bankCode?: 
   if (!accountNumber || !accountNumber.toString().trim()) {
     return { isValid: false, errorMessage: 'شماره حساب نمی‌تواند خالی باشد.', cleanAccountNumber: '' };
   }
-  const cleanDigits = accountNumber.toString()
-    .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d).toString())
-    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString())
-    .replace(/\D/g, '');
+  const cleanDigits = normalizeDigits(accountNumber.toString()).replace(/\D/g, '');
 
   if (!cleanDigits) {
     return { isValid: false, errorMessage: 'شماره حساب فاقد هرگونه رقم عددی است.', cleanAccountNumber: '' };
@@ -110,7 +82,10 @@ export function extractAccountNumberFromSheba(input: string): string {
 export function getBankByName(bankName?: string | null): IranianBankInfo | null {
   if (!bankName) return null;
   const clean = bankName.trim();
-  return IRANIAN_BANKS.find(b => b.name === clean || b.shortName === clean || b.code === clean || clean.includes(b.name) || b.name.includes(clean)) || null;
+  // همان ترتیب get_bank_by_name سرور: اول برابری کامل، بعد دربرگیری
+  return IRANIAN_BANKS.find(b => b.name === clean || b.shortName === clean || b.code === clean)
+    || IRANIAN_BANKS.find(b => clean.includes(b.name) || b.name.includes(clean))
+    || null;
 }
 
 /**
@@ -143,9 +118,7 @@ export function generateShebaFromAccount(bankIdentifier?: string | null, account
 export function extractShebaDigits(input: string): string {
   if (!input) return '';
   // ۱. تبدیل ارقام فارسی و عربی به انگلیسی
-  let normalized = input
-    .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d).toString())
-    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
+  const normalized = normalizeDigits(input);
 
   // ۲. استخراج دقیقاً ارقام عددی 0-9 و حذف کلیه حروف، فواصل و نشانه‌ها (مثل I, R, ث, ل, $, _, -, ...)
   const digitsOnly = normalized.replace(/\D/g, '');
@@ -172,6 +145,15 @@ export function shebaPasteText(event: ClipboardEvent): string | null {
   if (input?.readOnly) return null;
   event.preventDefault();
   return event.clipboardData?.getData('text') ?? '';
+}
+
+/**
+ * نتیجهٔ چک شبای ذخیره‌شده در فرم: خالی یا پوشیدهٔ سرور (دارای *) null می‌دهد
+ * (چیزی برای چک نیست)، وگرنه نتیجهٔ validateSheba.
+ */
+export function storedShebaValidation(value?: string | null): ShebaValidationResult | null {
+  if (!value || !value.trim() || value.includes('*')) return null;
+  return validateSheba(value);
 }
 
 /**
@@ -341,4 +323,158 @@ export function validateSheba(input: string): ShebaValidationResult {
       errorMessage: 'خطا در ارزیابی ساختار شبا.'
     };
   }
+}
+
+export interface BankFieldIssue {
+  code: 'card_invalid' | 'card_bank_unknown' | 'card_sheba_bank' | 'chosen_bank' | 'account_sheba';
+  level: 'block' | 'warn';
+  message: string;
+}
+
+export interface BankFieldsValue {
+  card_number?: string | null;
+  sheba_number?: string | null;
+  bank_name?: string | null;
+  account_number?: string | null;
+}
+
+/**
+ * استخراج فقط ارقام شماره کارت پس از تبدیل ارقام فارسی/عربی (حداکثر ۱۶ رقم)
+ */
+export function cleanCardInput(input: string): string {
+  if (!input) return '';
+  const normalized = normalizeDigits(input);
+  return normalized.replace(/\D/g, '').substring(0, 16);
+}
+
+/**
+ * بررسی صحت شماره کارت ۱۶ رقمی با الگوریتم استاندارد Luhn (Mod 10)
+ */
+export function luhnValid(digits: string): boolean {
+  if (!digits) return false;
+  const clean = normalizeDigits(digits).replace(/[\s-]/g, '');
+  if (!/^\d{16}$/.test(clean)) return false;
+
+  let sum = 0;
+  for (let i = 0; i < 16; i++) {
+    let n = Number(clean[i]);
+    if (i % 2 === 0) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    sum += n;
+  }
+  return sum % 10 === 0;
+}
+
+/**
+ * تشخیص بانک صادرکنندهٔ کارت از روی پیش‌شمارهٔ ۶ رقمی (BIN)
+ */
+export function getBankFromCard(input: string): IranianBankInfo | null {
+  const digits = cleanCardInput(input);
+  if (digits.length < 6) return null;
+  const bin = digits.substring(0, 6);
+  return IRANIAN_BANKS.find(b => b.binCodes?.includes(bin)) || null;
+}
+
+/**
+ * نمایش خوانای شماره کارت در گروه‌های ۴ رقمی از چپ به راست
+ */
+export function formatCardDisplay(digits: string): string {
+  const clean = cleanCardInput(digits);
+  if (!clean) return '';
+  const parts: string[] = [];
+  for (let i = 0; i < clean.length; i += 4) {
+    parts.push(clean.substring(i, i + 4));
+  }
+  return parts.join(' ');
+}
+
+function normalizeCardComparable(value?: string | null): string {
+  if (!value) return '';
+  return normalizeDigits(value).replace(/[\s-]/g, '');
+}
+
+/**
+ * بررسی رایگان و فوری ناسازگاری‌ها و خطاهای فیلدهای بانکی (کارت، شبا، بانک، حساب)
+ */
+export function bankFieldIssues(current: BankFieldsValue, initial?: BankFieldsValue): BankFieldIssue[] {
+  const issues: BankFieldIssue[] = [];
+  const isMaskedField = (v?: string | null): boolean => !!v && v.includes('*');
+
+  const cardMasked = isFieldMaskedOrEmpty(current.card_number);
+  const rawCardNorm = isMaskedField(current.card_number) ? '' : normalizeCardComparable(current.card_number);
+  const cardEntered = !isMaskedField(current.card_number) && rawCardNorm.length > 0 && !cardMasked;
+  const cardValid = cardEntered && /^\d{16}$/.test(rawCardNorm) && luhnValid(rawCardNorm);
+
+  if (cardEntered && !cardValid) {
+    const initialCardUnchanged =
+      !!initial &&
+      !isMaskedField(initial.card_number) &&
+      normalizeCardComparable(initial.card_number) === rawCardNorm;
+    issues.push({
+      code: 'card_invalid',
+      level: initialCardUnchanged ? 'warn' : 'block',
+      message: MISMATCH_CARD_INVALID
+    });
+  }
+
+  const cardBank = cardValid ? getBankFromCard(rawCardNorm) : null;
+  if (cardValid && !cardBank) {
+    issues.push({
+      code: 'card_bank_unknown',
+      level: 'warn',
+      message: 'بانک این کارت شناخته نشد'
+    });
+  }
+
+  const shebaMasked = isMaskedField(current.sheba_number);
+  const shebaVal = shebaMasked ? null : storedShebaValidation(current.sheba_number);
+  const shebaValid = !!(shebaVal && shebaVal.isValid);
+  const shebaBank = shebaValid ? (shebaVal!.bank || getBankFromSheba(shebaVal!.rawSheba)) : null;
+
+  if (cardValid && shebaValid && cardBank && shebaBank && cardBank.code !== shebaBank.code) {
+    issues.push({
+      code: 'card_sheba_bank',
+      level: 'warn',
+      message: MISMATCH_CARD_SHEBA_BANK
+    });
+  }
+
+  const chosenBank =
+    current.bank_name && !isMaskedField(current.bank_name)
+      ? getBankByName(current.bank_name)
+      : null;
+
+  if (
+    chosenBank &&
+    ((cardValid && cardBank && chosenBank.code !== cardBank.code) ||
+      (shebaValid && shebaBank && chosenBank.code !== shebaBank.code))
+  ) {
+    issues.push({
+      code: 'chosen_bank',
+      level: 'warn',
+      message: MISMATCH_CHOSEN_BANK
+    });
+  }
+
+  const acc = (current.account_number || '').trim();
+  const accMasked = isMaskedField(acc);
+  const bankNotMasked = !!current.bank_name && !isMaskedField(current.bank_name);
+  if (acc && !accMasked && shebaValid && bankNotMasked) {
+    const generated = generateShebaFromAccount(current.bank_name, acc);
+    if (generated && cleanShebaInput(generated) !== cleanShebaInput(shebaVal!.rawSheba)) {
+      issues.push({
+        code: 'account_sheba',
+        level: 'warn',
+        message: MISMATCH_ACCOUNT_SHEBA
+      });
+    }
+  }
+
+  return issues;
+}
+
+function isFieldMaskedOrEmpty(v?: string | null): boolean {
+  return !v || !v.trim() || v.includes('*');
 }

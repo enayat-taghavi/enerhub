@@ -14,6 +14,21 @@ import { AuthService } from '../../../../core/auth/auth.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ConfirmDialogService } from '../../../../shared';
 
+/** حافظهٔ ساختگی localStorage برای پیش‌نویس فرم (مثل core/utils/form-draft.spec.ts) */
+function useMemoryLocalStorage(): void {
+  let store: Record<string, string> = {};
+  const mem = {
+    getItem: (k: string) => store[k] ?? null,
+    setItem: (k: string, v: string) => { store[k] = String(v); },
+    removeItem: (k: string) => { delete store[k]; },
+    clear: () => { store = {}; },
+    get length() { return Object.keys(store).length; },
+    key: (i: number) => Object.keys(store)[i] ?? null,
+  } as Storage;
+  Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true, writable: true });
+  Object.defineProperty(window, 'localStorage', { value: mem, configurable: true, writable: true });
+}
+
 describe('Settings Component (Core Settings & Delta Management)', () => {
   let component: Settings;
   let settingsServiceMock: any;
@@ -186,6 +201,38 @@ describe('Settings Component (Core Settings & Delta Management)', () => {
       'error',
       expect.stringMatching('تنظیمات همزمان')
     );
+  });
+
+  it('keeps unsaved settings as a draft and restores them on a new instance (no leave prompt)', () => {
+    useMemoryLocalStorage();
+    component.ngOnInit();
+    component.settings.offline_sync_interval_minutes = 45;
+    component.onDraftActivity();
+    component.draft.saveNow();
+
+    // پاسخ تازهٔ سرور (شیء دادهٔ نمونهٔ اول با تایپ کاربر عوض شده است)
+    settingsServiceMock.getGlobalSettingsWithMeta.mockReturnValue(of({
+      data: { offline_sync_interval_minutes: 15, offline_cache_ttl_minutes: 60, blind_counting: 'blind', field_permissions_counter: {}, field_permissions_doc: {} },
+      etag: '"w/123456"'
+    }));
+    let again!: Settings;
+    runInInjectionContext(Injector.create({
+      providers: [
+        { provide: SectionToggleService, useValue: { isEnabled: () => true, applyConfig: () => {}, declared: () => [] } },
+        { provide: ApiService, useValue: apiMock },
+        { provide: ModuleRegistryService, useValue: moduleRegistryMock },
+      ],
+    }), () => {
+      again = new Settings(settingsServiceMock, toastServiceMock, authServiceMock, cdrMock, routeMock, routerMock, confirmMock);
+    });
+    again.ngOnInit();
+    expect(again.settings.offline_sync_interval_minutes).toBe(45);
+    expect(again.draft.restored()).toBe(true);
+    expect(again.hasChanges()).toBe(true);
+
+    again.saveGlobalSettings();
+    expect(again.draft.restored()).toBe(false);
+    expect(localStorage.getItem('wh_form_draft:1:system-settings:global')).toBeNull();
   });
 
   it('should block saving if dynamic fields failed to load', () => {

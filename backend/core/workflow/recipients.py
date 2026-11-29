@@ -20,44 +20,51 @@ from django.utils import timezone
 from accounts.scoped_permissions import _split_code, effective_bundles, section_permission_holders
 from companies.models import SectionAssignment, section_role_ranks
 from companies.org_roles import (
-    CoveringIndex, _section_chain, assignments_covering_section, company_level_key, covering_assignment_rows,
+    CoveringIndex, _section_chain, assignments_covering_project, assignments_covering_section, company_level_key,
+    covering_assignment_rows, project_level_key,
 )
 
 from .models import WorkflowSubstitute, WorkflowTaskRecipient
 
 
-def scope_triplet(section, company_id=None):
+def scope_triplet(section, company_id=None, project=None):
     """
-    (section_id, project_id, company_id) دامنهٔ نمونه: بخش با پروژهٔ بارشده (بی‌پرس‌وجو)، یا برای سند سطح شرکت
-    (section=None) زنجیرهٔ (None, None, company_id).
+    (section_id, project_id, company_id) دامنهٔ نمونه: بخش با پروژهٔ بارشده (بی‌پرس‌وجو)، یا سطح پروژه
+    (section=None, project!=None)، یا سطح شرکت (section=None, project=None).
     """
     if section is not None:
         return section.pk, section.project_id, section.project.company_id
+    if project is not None:
+        return None, project.pk, project.company_id
     return None, None, company_id
 
 
-def scope_chain_key(section_id, company_id):
-    """کلید زنجیرهٔ covering_assignment_rows برای این دامنه؛ None اگر نه بخش دارد نه شرکت."""
+def scope_chain_key(section_id, company_id, project_id=None):
+    """کلید زنجیرهٔ covering_assignment_rows برای این دامنه؛ None اگر نه بخش، نه پروژه و نه شرکت دارد."""
     if section_id is not None:
         return section_id
+    if project_id is not None:
+        return project_level_key(project_id)
     return company_level_key(company_id) if company_id else None
 
 
-def creator_rank(user_id, section, ranks=None, company_id=None) -> int:
+def creator_rank(user_id, section, ranks=None, company_id=None, project=None) -> int:
     """
-    بالاترین رتبهٔ نقش‌های انتساب فعال کاربر در این بخش؛ بی‌نقش (مثل مدیر کل بی‌انتساب) ۰ (ت۵).
-    section=None (سند سطح شرکت): فقط انتساب‌های فعال سطح شرکت company_id.
+    بالاترین رتبهٔ نقش‌های انتساب فعال کاربر در این دامنه؛ بی‌نقش (مثل مدیر کل بی‌انتساب) ۰ (ت۵).
+    section=None و project!=None: انتساب‌های پروژه و شرکت. هر دو None: فقط انتساب‌های سطح شرکت.
     """
     if not user_id:
         return 0
     if ranks is None:
         ranks = section_role_ranks()
-    if section is None:
+    if section is not None:
+        rows = assignments_covering_section(section)
+    elif project is not None:
+        rows = assignments_covering_project(project)
+    else:
         if not company_id:
             return 0
         rows = SectionAssignment.objects.filter(company_id=company_id, is_active=True)
-    else:
-        rows = assignments_covering_section(section)
     roles = rows.filter(user_id=user_id).values_list('role', flat=True)
     return max((ranks.get(role) or 0 for role in roles), default=0)
 
@@ -154,9 +161,9 @@ def compute_recipients_batch(items, *, bundles=None, today=None) -> dict:
     if step_items:
         chains = {}
         for _k, (sid, pid, cid), *_rest in step_items:
-            ckey = scope_chain_key(sid, cid)
+            ckey = scope_chain_key(sid, cid, pid)
             if ckey is not None:
-                chains[ckey] = (pid if sid is not None else None, cid)
+                chains[ckey] = (pid, cid)
         rows = covering_assignment_rows(chains) if chains else []
         if rows and bundles is None:
             bundles = effective_bundles()
@@ -164,9 +171,7 @@ def compute_recipients_batch(items, *, bundles=None, today=None) -> dict:
                         if rows else {})
         index = CoveringIndex(rows)
         for key, (sid, pid, cid), role, permission, creator_id, _t, _a in step_items:
-            ckey = scope_chain_key(sid, cid)
-            if sid is None:
-                pid = None
+            ckey = scope_chain_key(sid, cid, pid)
             holders = {uid for uid, r, *_ in index.covering(sid, pid, cid) if r == role} if ckey is not None else set()
             allowed = perm_holders.get((ckey, _split_code(permission)[1]), set()) if holders else set()
             excluded = set() if key in may_act else {creator_id}

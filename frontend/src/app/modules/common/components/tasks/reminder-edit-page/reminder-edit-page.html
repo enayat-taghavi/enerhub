@@ -1,0 +1,245 @@
+<div class="reminder-edit-page max-w-4xl mx-auto p-3 sm:p-5 flex flex-col gap-4 min-w-0" dir="rtl" data-testid="reminder-edit-page">
+  <app-command-center>
+    <div cc-tabs class="flex items-center gap-3 min-w-0">
+      <button
+        type="button"
+        appAction="back"
+        label="بازگشت"
+        size="sm"
+        title="بازگشت"
+        aria-label="بازگشت"
+        (click)="goBack()"
+        data-testid="reminder-edit-back"
+      ></button>
+      <div class="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center shrink-0">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="bell" aria-hidden="true"></svg>
+      </div>
+      <h1 class="text-sm md:text-base font-black text-fg truncate" data-testid="reminder-edit-heading">
+        {{ isEditMode ? 'ویرایش یادآوری' : 'یادآوری تازه' }}
+      </h1>
+    </div>
+  </app-command-center>
+
+  @if (!isOnline) {
+    <div role="status" class="rounded-2xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-bold px-3 py-2.5 flex items-center gap-2" data-testid="reminder-edit-offline">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="wifi-off" class="shrink-0 text-amber-600" aria-hidden="true"></svg>
+      <span>آفلاین هستید؛ با ثبت یادآوری، درخواست در صف ارسال می‌ماند و با برگشت اتصال فرستاده می‌شود.</span>
+    </div>
+  }
+
+  @if (loading) {
+    <div role="status" aria-busy="true" data-testid="reminder-edit-loading">
+      <app-loading-skeleton type="card" [count]="2" />
+      <span class="sr-only">در حال بارگذاری یادآوری</span>
+    </div>
+  } @else if (loadError) {
+    <div role="alert" class="bg-rose-50 border border-rose-200/90 rounded-2xl p-6 text-center flex flex-col items-center gap-3 shadow-sm" data-testid="reminder-edit-load-error">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" class="text-rose-600" aria-hidden="true"></svg>
+      <p class="text-xs sm:text-sm font-bold text-rose-700">{{ loadError }}</p>
+      <button type="button" appAction="back" label="بازگشت" display="label" size="sm" (click)="goBack()"></button>
+    </div>
+  } @else {
+    <app-draft-restored-bar [draft]="draft" />
+
+    @if (fromMessageId) {
+      <section class="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-3.5 sm:p-4 flex flex-col gap-2 min-w-0" data-testid="reminder-edit-message-preview">
+        @if (previewLoading) {
+          <div role="status" aria-busy="true" data-testid="reminder-edit-preview-loading">
+            <app-loading-skeleton type="text" [lines]="2" />
+            <span class="sr-only">در حال بارگذاری پیش‌نمایش پیام</span>
+          </div>
+        } @else if (previewError) {
+          <div role="alert" class="flex items-center gap-2 text-xs font-bold text-rose-700" data-testid="reminder-edit-preview-error">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" class="shrink-0" aria-hidden="true"></svg>
+            <span>{{ previewError }}</span>
+          </div>
+        } @else if (messagePreview) {
+          <div class="flex items-center gap-2 text-xs font-black text-indigo-800 min-w-0">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="message-square" class="shrink-0 text-indigo-600" aria-hidden="true"></svg>
+            <span class="truncate" data-testid="reminder-edit-preview-sender">از پیام {{ messagePreview.sender_name || 'گفتگو' }}</span>
+          </div>
+          @if (messagePreview.text) {
+            <p class="text-xs text-fg whitespace-pre-wrap break-words leading-relaxed bg-surface rounded-xl border border-indigo-100 px-3 py-2" data-testid="reminder-edit-preview-text">{{ messagePreview.text }}</p>
+          }
+        }
+      </section>
+    } @else if (existingReminder?.message_id) {
+      <section class="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-3.5 sm:p-4 flex flex-col gap-1.5 min-w-0" data-testid="reminder-edit-existing-message">
+        <div class="flex items-center gap-2 text-xs font-black text-indigo-800 min-w-0">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="message-square" class="shrink-0 text-indigo-600" aria-hidden="true"></svg>
+          <span class="truncate">از پیام {{ existingReminder?.sender_name || 'گفتگو' }}</span>
+        </div>
+        @if (existingReminder?.message_text) {
+          <p class="text-xs text-fg whitespace-pre-wrap break-words leading-relaxed bg-surface rounded-xl border border-indigo-100 px-3 py-2">{{ existingReminder?.message_text }}</p>
+        }
+      </section>
+    }
+
+    @if (linkedTaskId || existingReminder?.task_id) {
+      <section class="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 px-3.5 py-2.5 flex items-center gap-2 min-w-0" data-testid="reminder-edit-task-link">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="check-square" class="shrink-0 text-indigo-600" aria-hidden="true"></svg>
+        <span class="text-xs font-bold text-indigo-900 truncate">
+          برای کار: {{ linkedTaskTitle || existingReminder?.task_title || ('#' + (linkedTaskId || existingReminder?.task_id)) }}
+        </span>
+      </section>
+    }
+
+    @if (isEditMode && existingReminder && !existingReminder.is_open) {
+      <div role="alert" class="rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-800" data-testid="reminder-edit-closed-alert">
+        فقط یادآوری باز قابل ویرایش است.
+      </div>
+    }
+
+    <form [formGroup]="form" class="bg-surface rounded-2xl border border-line p-3.5 sm:p-5 shadow-sm flex flex-col gap-4 min-w-0">
+      <!-- عنوان -->
+      <div class="flex flex-col gap-1.5 min-w-0">
+        <label for="reminder-title" class="text-xs font-bold text-fg">عنوان</label>
+        <input
+          id="reminder-title"
+          type="text"
+          maxlength="200"
+          formControlName="title"
+          placeholder="عنوان یادآوری"
+          aria-label="عنوان"
+          data-testid="reminder-edit-title"
+          class="w-full min-h-[40px] px-3 rounded-xl border border-line bg-surface-muted text-xs sm:text-sm font-bold text-fg placeholder:text-fg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        />
+      </div>
+
+      <!-- یادداشت -->
+      <div class="flex flex-col gap-1.5 min-w-0">
+        <label for="reminder-note" class="text-xs font-bold text-fg">یادداشت</label>
+        <textarea
+          id="reminder-note"
+          rows="3"
+          maxlength="500"
+          formControlName="note"
+          placeholder="توضیح یا یادداشت یادآوری"
+          aria-label="یادداشت"
+          data-testid="reminder-edit-note"
+          class="w-full px-3 py-2 rounded-xl border border-line bg-surface-muted text-xs sm:text-sm text-fg placeholder:text-fg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        ></textarea>
+      </div>
+
+      @if (contentError) {
+        <p role="alert" class="text-xs font-bold text-rose-600" data-testid="reminder-edit-content-error">{{ contentError }}</p>
+      }
+
+      <!-- زمان یادآوری -->
+      <div class="flex flex-col gap-2 min-w-0">
+        <span class="text-xs font-bold text-fg">زمان یادآوری <span class="text-rose-600">*</span></span>
+
+        <div class="flex flex-wrap gap-1.5" data-testid="reminder-edit-presets">
+          @for (preset of presets; track preset.key) {
+            <button
+              type="button"
+              (click)="applyPreset(preset)"
+              [attr.data-testid]="'reminder-preset-' + preset.key"
+              class="min-h-[40px] sm:min-h-[34px] px-3 py-1 rounded-xl border text-xs font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              [ngClass]="selectedPreset === preset.key ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-line bg-surface-muted text-fg hover:bg-indigo-50/50'"
+            >
+              {{ preset.label }}
+            </button>
+          }
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-[1fr_8.5rem] gap-2 min-w-0">
+          <app-date-input
+            formControlName="remindDate"
+            valueType="gregorian"
+            [clearable]="true"
+            label="تاریخ یادآوری"
+            ariaLabel="تاریخ یادآوری"
+            data-testid="reminder-edit-date"
+          ></app-date-input>
+          <input
+            type="time"
+            formControlName="remindTime"
+            aria-label="ساعت یادآوری"
+            title="ساعت یادآوری"
+            data-testid="reminder-edit-time"
+            dir="ltr"
+            class="w-full min-h-[40px] px-2.5 rounded-xl border border-line bg-surface-muted text-xs font-bold text-fg tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          />
+        </div>
+
+        @if (remindError) {
+          <p role="alert" class="text-xs font-bold text-rose-600" data-testid="reminder-edit-remind-error">{{ remindError }}</p>
+        }
+      </div>
+
+      <!-- تکرار و تا تاریخ -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+        <div class="flex flex-col gap-1.5 min-w-0">
+          <label for="reminder-recurrence" class="text-xs font-bold text-fg">تکرار</label>
+          <select
+            id="reminder-recurrence"
+            formControlName="recurrence"
+            aria-label="تکرار"
+            data-testid="reminder-edit-recurrence"
+            class="w-full min-h-[40px] px-3 rounded-xl border border-line bg-surface-muted text-xs font-bold text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            @for (opt of recurrenceOptions; track opt.value) {
+              <option [value]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+        </div>
+
+        @if (isRepeating) {
+          <div class="flex flex-col gap-1.5 min-w-0" data-testid="reminder-edit-until-field">
+            <label class="text-xs font-bold text-fg">تا تاریخ <span class="text-fg-muted font-normal">(اختیاری)</span></label>
+            <app-date-input
+              formControlName="recurrenceUntil"
+              valueType="gregorian"
+              [clearable]="true"
+              popupAlign="end"
+              label="تا تاریخ"
+              ariaLabel="تا تاریخ"
+              data-testid="reminder-edit-until"
+            ></app-date-input>
+            @if (untilError) {
+              <p role="alert" class="text-xs font-bold text-rose-600" data-testid="reminder-edit-until-error">{{ untilError }}</p>
+            }
+          </div>
+        }
+      </div>
+
+      @if (queuedMessage) {
+        <div role="status" class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-bold text-amber-800" data-testid="reminder-edit-queued">
+          {{ queuedMessage }}
+        </div>
+      }
+
+      @if (errorMessage) {
+        <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 flex items-center gap-2 text-xs font-bold text-rose-700" data-testid="reminder-edit-error">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" class="shrink-0" aria-hidden="true"></svg>
+          <span>{{ errorMessage }}</span>
+        </div>
+      }
+
+      <div class="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-line">
+        <button
+          type="button"
+          appAction="close"
+          label="لغو"
+          display="label"
+          size="md"
+          [disabled]="submitting"
+          (click)="goBack()"
+          data-testid="reminder-edit-cancel"
+        ></button>
+        <button
+          type="button"
+          appAction="save"
+          label="ثبت یادآوری"
+          display="label"
+          size="lg"
+          [busy]="submitting"
+          [disabled]="submitting || (isEditMode && !!existingReminder && !existingReminder.is_open)"
+          (click)="submit()"
+          data-testid="reminder-edit-submit"
+        ></button>
+      </div>
+    </form>
+  }
+</div>

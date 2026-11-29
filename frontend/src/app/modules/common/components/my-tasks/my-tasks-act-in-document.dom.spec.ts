@@ -16,7 +16,6 @@ import { PermissionService } from '../../../../core/services/permission.service'
 import { ToastService } from '../../../../shared/components/toast/toast.component';
 import { CommunicationService } from '../../../../core/services/communication.service';
 import { NavigationHistoryService } from '../../../../core/services/navigation-history.service';
-import { ChatTasksService } from '../../../../core/services/chat-tasks.service';
 import { ActiveCompanyService } from '../../../../core/services/active-company.service';
 import { WorkflowTaskCard } from '../../../../core/models/workflow.model';
 
@@ -148,7 +147,6 @@ describe('MyTasksComponent — act_in_document & send_back label DOM Spec', () =
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
         { provide: CommunicationService, useValue: { isChatDrawerOpen: signal(false), isChatAvailable: signal(false) } },
         { provide: NavigationHistoryService, useValue: { canGoBack: () => false, back: () => {} } },
-        { provide: ChatTasksService, useValue: { list: vi.fn().mockResolvedValue([]), act: vi.fn(), get: vi.fn() } },
         ...(extraProviders as never[])
       ]
     }).compileComponents();

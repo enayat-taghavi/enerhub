@@ -189,6 +189,56 @@ def visible_contact_ids(user):
     return result
 
 
+def scope_member_ids(user, company_id):
+    """
+    شناسهٔ اعضای فعال شرکت company_id که درون حوزهٔ مخاطبان user در آن شرکت‌اند،
+    بی‌حذف کاربران بسته‌شدهٔ چت (بخش ۴.۴ طرح کارها).
+    """
+    if not _is_authenticated(user) or not company_id:
+        return set()
+    try:
+        cid = int(company_id)
+    except (TypeError, ValueError):
+        return set()
+    if cid <= 0:
+        return set()
+
+    from companies.models import Company
+    if not Company.objects.filter(pk=cid, is_active=True).exists():
+        return set()
+
+    members, coverage = _company_maps([cid])
+    if not user.is_superuser and user.pk not in members[cid]:
+        return set()
+
+    if user.is_superuser:
+        scope = SCOPE_ALL
+    else:
+        _allowed, own_scope = _user_policy(user)
+        if own_scope:
+            scope = own_scope
+        else:
+            scope = (
+                ChatCompanyPolicy.objects.filter(company_id=cid)
+                .values_list('contact_scope', flat=True)
+                .first()
+                or DEFAULT_COMPANY_SCOPE
+            )
+
+    if scope in (SCOPE_ALL, SCOPE_COMPANY):
+        result = set(members[cid])
+    else:
+        key = 'sections' if scope == SCOPE_SECTION else 'projects'
+        mine = coverage[cid][user.pk][key] if user.pk in coverage[cid] else set()
+        if not mine:
+            return set()
+        result = {uid for uid, cov in coverage[cid].items() if cov[key] & mine}
+
+    if not result:
+        return set()
+    return set(User.objects.filter(pk__in=result, is_active=True).values_list('id', flat=True))
+
+
 def contact_queryset(user):
     """کاربران فعال قابل‌دیدن برای فهرست مخاطبان (بدون خود کاربر و بدون کاربران بسته‌شده)."""
     qs = User.objects.filter(is_active=True).exclude(id=user.pk)

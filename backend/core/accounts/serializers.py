@@ -724,6 +724,8 @@ from .models import UserLoginLog, AuditLog
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     device_model = serializers.CharField(required=False, allow_null=True, allow_blank=True)
+    # شناسهٔ تصادفی مرورگر/برنامه برای «ورود از دستگاه تازه»؛ مقدار نامعتبر بی‌صدا کنار می‌رود
+    device_id = serializers.CharField(required=False, allow_null=True, allow_blank=True)
 
     @classmethod
     def get_token(cls, user):
@@ -753,6 +755,11 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
 
         username = attrs.get(self.username_field, '')
 
+        from .login_alerts import (clean_device_id, login_metadata, request_device_id, notify_if_locked,
+                                   notify_login)
+        device_id = clean_device_id(attrs.get('device_id')) or request_device_id(request)
+        login_meta = login_metadata(device_id)
+
         if request and not AxesProxyHandler.is_allowed(request):
             import math
             from django.utils.timezone import now
@@ -768,14 +775,18 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
                 if minutes_left < 1:
                     minutes_left = 1
             
+            locked_user = CustomUser.objects.filter(username=username).first() if username else None
             log_login_event(
                 username=username,
                 status='FAILED_LOCKED',
+                user=locked_user,
                 ip_address=ip_address,
                 user_agent=user_agent,
                 device_model=device_model,
-                failure_reason=f'مسدودسازی ضدنفوذ به دلیل تلاش‌های مکرر ({minutes_left} دقیقه)'
+                failure_reason=f'مسدودسازی ضدنفوذ به دلیل تلاش‌های مکرر ({minutes_left} دقیقه)',
+                metadata=login_meta,
             )
+            notify_if_locked(locked_user, ip_address=ip_address)
             raise Throttled(detail=f'تعداد تلاش‌های ناموفق شما بیش از حد مجاز است. لطفاً {minutes_left} دقیقه دیگر دوباره امتحان کنید.')
 
         try:
@@ -791,7 +802,8 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
                     ip_address=ip_address,
                     user_agent=user_agent,
                     device_model=device_model,
-                    failure_reason='حساب کاربری غیرفعال است'
+                    failure_reason='حساب کاربری غیرفعال است',
+                    metadata=login_meta,
                 )
             else:
                 log_login_event(
@@ -801,8 +813,10 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
                     ip_address=ip_address,
                     user_agent=user_agent,
                     device_model=device_model,
-                    failure_reason='کلمه عبور نادرست یا نام کاربری نامعتبر'
+                    failure_reason='کلمه عبور نادرست یا نام کاربری نامعتبر',
+                    metadata=login_meta,
                 )
+                notify_if_locked(user_obj, ip_address=ip_address)
             raise e
         except Exception as e:
             log_login_event(
@@ -817,20 +831,19 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
 
         user = self.user
 
-        # اعلان «ورود از دستگاه تازه»؛ باید پیش از ثبت لاگ همین ورود سنجیده شود
-        from .login_alerts import notify_if_new_device
-        notify_if_new_device(user, user_agent=user_agent, device_model=device_model, ip_address=ip_address)
-
-        # ثبت موفقیت ورود
-        log_login_event(
+        # ثبت موفقیت ورود، سپس اعلان «اولین ورود» یا «ورود از دستگاه تازه» (سنجش بدون همین لاگ)
+        login_log = log_login_event(
             username=user.username,
             status='SUCCESS',
             user=user,
             ip_address=ip_address,
             user_agent=user_agent,
-            device_model=device_model
+            device_model=device_model,
+            metadata=login_meta,
         )
-        
+        notify_login(user, login_log=login_log, user_agent=user_agent, device_model=device_model,
+                     ip_address=ip_address, device_id=device_id)
+
         # طرح ۲.۲ (ت۷): مجوزها از موتور مجوزهای ریز (سامانه‌ای + بخشی که دست‌کم در یک بخش دارد)؛
         # نقشهٔ کامل هم می‌آید تا فرانت بلافاصله پس از ورود آفلاین کار کند
         from .views_domains.permission_views import my_permissions_payload

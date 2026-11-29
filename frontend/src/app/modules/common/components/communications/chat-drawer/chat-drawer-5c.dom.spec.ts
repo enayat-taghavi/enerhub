@@ -359,6 +359,73 @@ describe('ChatDrawerComponent - Attachments & Media (chat stage 5-c)', () => {
     expect(sentFiles.map(f => f.name)).toEqual(['a.png', 'b.pdf']);
   });
 
+  it('9c. photo button: a big photo is replaced by its small copy before send; file button keeps the original', async () => {
+    vi.stubGlobal('URL', { ...URL, createObjectURL: vi.fn(() => 'blob:p'), revokeObjectURL: vi.fn() });
+    const small = new File([new Uint8Array(1000)], 'big.webp', { type: 'image/webp' });
+    let release!: () => void;
+    const gate = new Promise<void>(r => (release = r));
+    const compress = vi.fn(async (_file: File, _opts: any) => {
+      await gate;
+      return { file: small, previewUrl: 'blob:small' } as any;
+    });
+    (component as any).imageCompressor.compressImage = compress;
+
+    const big = new File([new Uint8Array(300 * 1024)], 'big.jpg', { type: 'image/jpeg' });
+    component.addFiles([big]);
+    expect(compress).toHaveBeenCalledTimes(1);
+    expect(compress.mock.calls[0][1]).toMatchObject({ maxWidth: 1080, maxHeight: 1080 });
+    // send waits for the shrink to finish
+    const sending = component.sendMessage();
+    release();
+    await sending;
+    expect((comm.sendMessage as any).mock.calls[0][3]).toEqual([small]);
+
+    compress.mockClear();
+    const orig = new File([new Uint8Array(300 * 1024)], 'orig.jpg', { type: 'image/jpeg' });
+    component.onFileSelected({ target: { files: [orig], value: '' } }, true);
+    expect(compress).not.toHaveBeenCalled();
+    expect(component.pickedFiles().map(p => p.file)).toEqual([orig]);
+  });
+
+  it('9e. the paperclip opens a camera / gallery / file menu; each item opens its own picker and closes the menu; Escape closes it', async () => {
+    const btn = q('[data-testid="attach-btn"]')!;
+    expect(q('[data-testid="attach-menu"]')).toBeNull();
+    btn.click();
+    fixture.detectChanges();
+    expect(q('[data-testid="attach-menu"]')).not.toBeNull();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+
+    const camera = q('[data-testid="camera-input"]') as HTMLInputElement;
+    expect(camera.getAttribute('capture')).toBe('environment');
+    const clicked = vi.spyOn(camera, 'click').mockImplementation(() => undefined);
+    q('[data-testid="attach-camera"]')!.click();
+    fixture.detectChanges();
+    expect(clicked).toHaveBeenCalledTimes(1);
+    expect(q('[data-testid="attach-menu"]')).toBeNull();
+
+    const file = q('[data-testid="file-input"]') as HTMLInputElement;
+    const fileClicked = vi.spyOn(file, 'click').mockImplementation(() => undefined);
+    btn.click();
+    fixture.detectChanges();
+    q('[data-testid="attach-file"]')!.click();
+    expect(fileClicked).toHaveBeenCalledTimes(1);
+
+    btn.click();
+    fixture.detectChanges();
+    component.onEscapeKey(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(q('[data-testid="attach-menu"]')).toBeNull();
+  });
+
+  it('9d. a failed shrink keeps the original photo in the strip', async () => {
+    vi.stubGlobal('URL', { ...URL, createObjectURL: vi.fn(() => 'blob:p'), revokeObjectURL: vi.fn() });
+    (component as any).imageCompressor.compressImage = vi.fn(async () => { throw new Error('decode'); });
+    const big = new File([new Uint8Array(300 * 1024)], 'big.jpg', { type: 'image/jpeg' });
+    component.addFiles([big]);
+    await component.sendMessage();
+    expect((comm.sendMessage as any).mock.calls[0][3]).toEqual([big]);
+  });
+
   it('9b. picked files and text stay with their conversation: switching to another conversation empties the strip, switching back restores them; closing the drawer keeps them for the next open', async () => {
     vi.stubGlobal('URL', { ...URL, createObjectURL: vi.fn(() => 'blob:p'), revokeObjectURL: vi.fn() });
     const pdf = new File(['2'], 'b.pdf', { type: 'application/pdf' });

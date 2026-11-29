@@ -16,6 +16,10 @@
     </div>
   </div>
 
+  @if (activeFormDraft(); as d) {
+    <app-draft-restored-bar [draft]="d" />
+  }
+
   <!-- آفلاین یا کهنه -->
   @if (offline() && catalog()) {
     <div class="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800 flex items-center gap-2" role="status" data-testid="bundles-offline">
@@ -57,7 +61,7 @@
             [attr.data-role]="r.key">
             <span>{{ r.label_fa }}</span>
             @if (r.rank !== null && r.rank !== undefined) {
-              <span class="text-[10px] font-mono opacity-80" [attr.title]="'رتبهٔ نقش ' + formatFa(r.rank)">#{{ formatFa(r.rank) }}</span>
+              <span class="text-[10px] font-mono opacity-80" [attr.title]="'رتبهٔ نقش ' + (r.rank | faNumber)">#{{ r.rank | faNumber }}</span>
             }
             @if (roleDiffCount(r.key) > 0) {
               <span class="w-2 h-2 rounded-full bg-amber-400" aria-hidden="true"></span>
@@ -75,7 +79,7 @@
           <div class="min-w-0">
             <h3 class="text-sm font-black text-fg">{{ role.label_fa }}</h3>
             <p class="text-[11px] text-fg-muted">
-              <span class="tabular-nums">{{ formatFa(selectedCount()) }}</span> مجوز در بسته
+              <span class="tabular-nums">{{ selectedCount() | faNumber }}</span> مجوز در بسته
               @if (isDirty()) { <span class="text-amber-700 font-bold">· تغییر ذخیره‌نشده</span> }
             </p>
           </div>

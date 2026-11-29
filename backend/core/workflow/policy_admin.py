@@ -225,7 +225,7 @@ def simulate(company_id, workflow_key, proposed, today=None) -> dict:
     tasks = list(WorkflowTask.objects.filter(
         is_open=True, track=WorkflowTask.TRACK_STEP, instance__company_id=company_id,
         instance__status=WorkflowInstance.IN_PROGRESS, instance__workflow_key__in=keys)
-        .select_related('instance__section__project').order_by('pk'))
+        .select_related('instance__section__project', 'instance__project').order_by('pk'))
     items, steps = [], {}
     for task in tasks:
         inst = task.instance
@@ -234,7 +234,7 @@ def simulate(company_id, workflow_key, proposed, today=None) -> dict:
         if step is None or spec.version != inst.version:
             continue
         steps[task.pk] = step
-        base = (scope_triplet(inst.section, inst.company_id), task.role, task.permission, inst.created_by_id, None,
+        base = (scope_triplet(inst.section, inst.company_id, project=inst.project), task.role, task.permission, inst.created_by_id, None,
                 inst.allow_substitute)
         for tag, pols in (('cur', cur_pol), ('new', new_pol)):
             items.append(((tag, task.pk), *base,

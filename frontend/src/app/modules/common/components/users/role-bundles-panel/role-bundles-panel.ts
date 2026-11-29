@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { PermissionService } from '../../../../../core/services/permission.service';
@@ -12,6 +12,10 @@ import { ActionButtonComponent } from '../../../../../shared/components/action-b
 import { LoadingSkeletonComponent } from '../../../../../shared/components/loading-skeleton/loading-skeleton.component';
 import { isServerUnreachable } from '../../../../../core/services/server-reachability';
 import { PermissionSpec, RoleBundleDetail } from '../../../../../core/models/permission.model';
+import { FaNumberPipe } from '../../../../../shared/pipes/fa-number.pipe';
+import { FormDraft } from '../../../../../core/utils/form-draft';
+import { getStoredCurrentUserId } from '../../../../../core/services/sync-pull.service';
+import { DraftRestoredBarComponent } from '../../../../../shared/components/draft-restored-bar/draft-restored-bar.component';
 
 /** یک مجوز در فهرست بسته، با نشانهٔ تفاوت با پیش‌فرض */
 export interface BundlePermissionRow {
@@ -39,7 +43,7 @@ export interface BundleModuleGroup {
  */
 @Component({
   selector: 'app-role-bundles-panel',
-  imports: [SvgIconDirective, ActionButtonComponent, LoadingSkeletonComponent],
+  imports: [FaNumberPipe, SvgIconDirective, ActionButtonComponent, LoadingSkeletonComponent, DraftRestoredBarComponent],
   templateUrl: './role-bundles-panel.html',
 })
 export class RoleBundlesPanel implements OnInit {
@@ -102,7 +106,60 @@ export class RoleBundlesPanel implements OnInit {
     return !sameSet(draft, this.activeBundle()?.effective ?? []);
   });
 
-  /** هر نقشی پیش‌نویس ذخیره‌نشده دارد (برای پرسش پیش از ترک صفحه) */
+  /** پیش‌نویس روی دستگاه برای هر نقش (کلید نقش): تیک‌های ذخیره‌نشده با ترک صفحه یا زیرتب می‌مانند */
+  private readonly formDrafts = new Map<string, FormDraft<string[] | null>>();
+  /** پیش‌نویس نقش فعال برای نوار «پیش‌نویس قبلی برگشت» */
+  readonly activeFormDraft = computed(() => {
+    const role = this.activeRole();
+    this.draftsReady();
+    return role ? this.formDrafts.get(role.key) ?? null : null;
+  });
+  private readonly draftsReady = signal(0);
+
+  constructor() {
+    // نقش‌ها از فهرست سرور می‌آیند؛ برای هر نقش تازه پیش‌نویس ساخته و (اگر هست) برگردانده می‌شود
+    effect(() => {
+      const keys = this.roles().map((r) => r.key);
+      untracked(() => this.ensureFormDrafts(keys));
+    });
+    this.destroyRef.onDestroy(() => this.formDrafts.forEach((d) => d.destroy()));
+  }
+
+  private serverEffective(key: string): string[] {
+    return (this.savedBundles()[key] ?? this.catalog()?.bundles?.[key] ?? null)?.effective ?? [];
+  }
+
+  private ensureFormDrafts(keys: string[]): void {
+    let added = false;
+    for (const key of keys) {
+      if (this.formDrafts.has(key)) continue;
+      const draft: FormDraft<string[] | null> = new FormDraft<string[] | null>({
+        form: 'role-bundle',
+        recordId: () => key,
+        userId: () => getStoredCurrentUserId(),
+        // بستهٔ سرور بعد از پیش‌نویس عوض شده باشد، نوار «رکورد بعداً تغییر کرده» می‌گوید
+        version: () => [...this.serverEffective(key)].sort().join(','),
+        snapshot: () => {
+          const d = this.drafts()[key];
+          return d && !sameSet(d, this.serverEffective(key)) ? [...d].sort() : null;
+        },
+        apply: (v) => {
+          if (!Array.isArray(v)) return;
+          this.drafts.update((all) => ({ ...all, [key]: [...v].sort() }));
+        },
+        reset: () => {
+          this.dropDraft(key);
+          draft.start();
+        },
+      });
+      this.formDrafts.set(key, draft);
+      draft.start();
+      added = true;
+    }
+    if (added) this.draftsReady.update((n) => n + 1);
+  }
+
+  /** تغییر ذخیره‌نشده دارد (پیش‌نویس روی دستگاه نگهش می‌دارد) */
   hasUnsavedChanges(): boolean {
     const drafts = this.drafts();
     return Object.keys(drafts).some((key) => {
@@ -194,13 +251,19 @@ export class RoleBundlesPanel implements OnInit {
     if (next.has(code)) next.delete(code);
     else next.add(code);
     this.drafts.update((d) => ({ ...d, [role.key]: [...next].sort() }));
+    this.formDrafts.get(role.key)?.touch();
   }
 
   discardDraft(): void {
     const role = this.activeRole();
     if (!role) return;
+    this.dropDraft(role.key);
+    this.formDrafts.get(role.key)?.touch();
+  }
+
+  private dropDraft(key: string): void {
     this.drafts.update((d) => {
-      const { [role.key]: _drop, ...rest } = d;
+      const { [key]: _drop, ...rest } = d;
       return rest;
     });
   }
@@ -253,13 +316,14 @@ export class RoleBundlesPanel implements OnInit {
     return b ? b.added.length + b.removed.length : 0;
   }
 
-  formatFa(n: number): string {
-    return n.toLocaleString('fa-IR');
-  }
 
   private applySaved(key: string, res: RoleBundleDetail): void {
     this.savedBundles.update((s) => ({ ...s, [key]: res }));
-    this.discardDraft();
+    this.dropDraft(key);
+    // ذخیره روی سرور نشست: پیش‌نویس همین نقش پاک و از نو آغاز می‌شود
+    const draft = this.formDrafts.get(key);
+    draft?.finish();
+    draft?.start();
     // نسخهٔ ذخیره‌شدهٔ محلی فهرست هم تازه شود (آفلاین)
     void this.perm.ensureCatalog(true).then(() => {
       if (this.catalog()?.bundles?.[key]) {

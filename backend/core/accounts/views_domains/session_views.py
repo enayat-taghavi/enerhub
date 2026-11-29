@@ -58,13 +58,13 @@ class DeviceHeartbeatView(APIView):
         conflict_count = max(0, int(data.get('conflict_count', 0)))
 
         # استخراج آی‌پی کاربر
-        x_forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
-        if x_forwarded:
-            ip_address = x_forwarded.split(',')[0].strip()
-        else:
-            ip_address = request.META.get('REMOTE_ADDR')
+        from accounts.middleware import get_client_ip
+        ip_address = get_client_ip(request)
 
         session_key = f"{user.id}_{tab_id}"
+
+        from ..login_alerts import device_key as login_device_key, request_device_id
+        device_key = login_device_key(request_device_id(request))
 
         from ..models import UserDeviceSession
 
@@ -96,6 +96,8 @@ class DeviceHeartbeatView(APIView):
             s.active_role = active_role
             s.pending_queue_count = pending_queue_count
             s.conflict_count = conflict_count
+            if device_key:
+                s.device_key = device_key
             s.save()
 
         session = UserDeviceSession.objects.filter(session_key=session_key).first()
@@ -123,6 +125,7 @@ class DeviceHeartbeatView(APIView):
                         active_role=active_role,
                         pending_queue_count=pending_queue_count,
                         conflict_count=conflict_count,
+                        device_key=device_key,
                         is_revoked=False
                     )
                 is_new_session = True
@@ -368,7 +371,10 @@ class EndMyDeviceSessionView(APIView):
                             status=status.HTTP_400_BAD_REQUEST)
 
         from ..models import UserDeviceSession, AuditLog
+        from ..login_alerts import distrust_device_keys
         UserDeviceSession.objects.filter(id__in=[s.id for s in sessions]).update(is_revoked=True)
+        # ورود دوبارهٔ همین دستگاه باید باز «ورود از دستگاه تازه» بدهد
+        distrust_device_keys(user, {s.device_key for s in sessions})
 
         try:
             AuditLog.objects.create(

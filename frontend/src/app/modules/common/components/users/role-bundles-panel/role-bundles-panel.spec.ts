@@ -46,6 +46,21 @@ function makeCatalog(withBundles = true): PermissionCatalog {
   };
 }
 
+/** حافظهٔ ساختگی localStorage برای پیش‌نویس فرم (مثل core/utils/form-draft.spec.ts) */
+function useMemoryLocalStorage(): void {
+  let store: Record<string, string> = {};
+  const mem = {
+    getItem: (k: string) => store[k] ?? null,
+    setItem: (k: string, v: string) => { store[k] = String(v); },
+    removeItem: (k: string) => { delete store[k]; },
+    clear: () => { store = {}; },
+    get length() { return Object.keys(store).length; },
+    key: (i: number) => Object.keys(store)[i] ?? null,
+  } as Storage;
+  Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true, writable: true });
+  Object.defineProperty(window, 'localStorage', { value: mem, configurable: true, writable: true });
+}
+
 describe('RoleBundlesPanel (نقش‌های انتساب، طرح ۲.۲)', () => {
   let fixture: ComponentFixture<RoleBundlesPanel>;
   let el: HTMLElement;
@@ -144,6 +159,29 @@ describe('RoleBundlesPanel (نقش‌های انتساب، طرح ۲.۲)', () =>
     box('perm_cash').click();
     fixture.detectChanges();
     expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('تیک ذخیره‌نشده در پیش‌نویس می‌ماند و در نمونهٔ تازه برمی‌گردد؛ ذخیره پاکش می‌کند', async () => {
+    useMemoryLocalStorage();
+    sessionStorage.setItem('wh_user_profile', JSON.stringify({ id: 4 }));
+    try {
+      await setup();
+      box('perm_cash').click();
+      fixture.detectChanges();
+      fixture.destroy();
+      TestBed.resetTestingModule();
+
+      await setup();
+      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+      expect(box('perm_cash').checked).toBe(true);
+      expect(el.querySelector('[data-testid="draft-restored-bar"]')).not.toBeNull();
+      await fixture.componentInstance.save();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+      expect(el.querySelector('[data-testid="draft-restored-bar"]')).toBeNull();
+    } finally {
+      sessionStorage.removeItem('wh_user_profile');
+    }
   });
 
   it('بازگشت به پیش‌فرض پنجرهٔ تأیید دارد و سپس reset را صدا می‌زند', async () => {

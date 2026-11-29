@@ -136,7 +136,7 @@
       }
     </div>
     <p class="sr-only" role="status" aria-live="polite">
-      @if (isFiltering && matchCount > 0) { {{ formatFa(matchCount) }} مجوز پیدا شد. }
+      @if (isFiltering && matchCount > 0) { {{ matchCount | faNumber }} مجوز پیدا شد. }
     </p>
     @if (isFiltering && viewBlocks.length === 0) {
       <p class="py-6 text-center text-xs text-fg-muted border border-dashed border-line rounded-2xl" data-search-empty>
@@ -153,7 +153,7 @@
           @if (!block.editable) {
             <svg appIcon="lock" class="w-3.5 h-3.5 text-fg-muted shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
           }
-          <span class="text-[10px] font-bold text-fg-muted tabular-nums shrink-0">{{ formatFa(block.checkedCount) }} مجوز</span>
+          <span class="text-[10px] font-bold text-fg-muted tabular-nums shrink-0">{{ block.checkedCount | faNumber }} مجوز</span>
           <svg appIcon="chevron-down" class="w-4 h-4 text-fg-muted shrink-0 transition-transform" [class.rotate-180]="isExpanded(block)" [class.invisible]="isFiltering" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
         </button>
 
@@ -188,7 +188,7 @@
                       class="w-full min-h-[40px] flex items-center gap-2 px-2.5 py-1.5 text-start rounded-xl hover:bg-surface-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
                       <span class="flex-1 min-w-0 text-[11px] font-black text-fg-muted break-words">{{ group.categoryLabel || group.moduleLabel }}</span>
                       <span class="text-[10px] font-bold tabular-nums shrink-0" [class.text-indigo-700]="group.checkedCount > 0" [class.text-fg-muted]="group.checkedCount === 0" data-group-count>
-                        {{ formatFa(group.checkedCount) }} از {{ formatFa(group.total) }}
+                        {{ group.checkedCount | faNumber }} از {{ group.total | faNumber }}
                       </span>
                       <svg appIcon="chevron-down" class="w-3.5 h-3.5 text-fg-muted shrink-0 transition-transform" [class.rotate-180]="isGroupOpen(block, group)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
                     </button>

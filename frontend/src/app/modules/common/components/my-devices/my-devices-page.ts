@@ -9,17 +9,18 @@ import { ToastService } from '../../../../shared/components/toast/toast.componen
 import { SvgIconDirective } from '../../../../shared/icons/svg-icon.directive';
 import { NavigationHistoryService } from '../../../../core/services/navigation-history.service';
 import { ClientTelemetryService, MyDeviceItem } from '../../../../core/services/client-telemetry.service';
+import { faNumber } from '../../../../core/utils/fa-number';
+import { FaNumberPipe } from '../../../../shared/pipes/fa-number.pipe';
 
 const MOBILE_OS = /android|ios|iphone|ipad/i;
 
 /** «همین حالا»، «۵ دقیقه پیش»، «۳ ساعت پیش»، «۲ روز پیش» */
 export function lastSeenFa(secondsAgo: number): string {
   const s = Math.max(0, Math.floor(secondsAgo || 0));
-  const fa = (n: number) => n.toLocaleString('fa-IR');
   if (s < 90) return 'همین حالا';
-  if (s < 3600) return `${fa(Math.floor(s / 60))} دقیقه پیش`;
-  if (s < 86400) return `${fa(Math.floor(s / 3600))} ساعت پیش`;
-  return `${fa(Math.floor(s / 86400))} روز پیش`;
+  if (s < 3600) return `${faNumber(Math.floor(s / 60))} دقیقه پیش`;
+  if (s < 86400) return `${faNumber(Math.floor(s / 3600))} ساعت پیش`;
+  return `${faNumber(Math.floor(s / 86400))} روز پیش`;
 }
 
 /**
@@ -29,7 +30,7 @@ export function lastSeenFa(secondsAgo: number): string {
 @Component({
   selector: 'app-my-devices-page',
   standalone: true,
-  imports: [CommonModule, CommandCenterComponent, ActionButtonComponent, LoadingSkeletonComponent, SvgIconDirective],
+  imports: [FaNumberPipe, CommonModule, CommandCenterComponent, ActionButtonComponent, LoadingSkeletonComponent, SvgIconDirective],
   templateUrl: './my-devices-page.html',
 })
 export class MyDevicesPageComponent implements OnInit {

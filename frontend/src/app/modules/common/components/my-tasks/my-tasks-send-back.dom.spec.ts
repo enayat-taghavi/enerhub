@@ -12,7 +12,6 @@ import { PermissionService } from '../../../../core/services/permission.service'
 import { ToastService } from '../../../../shared/components/toast/toast.component';
 import { CommunicationService } from '../../../../core/services/communication.service';
 import { NavigationHistoryService } from '../../../../core/services/navigation-history.service';
-import { ChatTasksService } from '../../../../core/services/chat-tasks.service';
 import { WorkflowTaskCard } from '../../../../core/models/workflow.model';
 
 describe('MyTasksComponent — send_back action (R3)', () => {
@@ -100,7 +99,6 @@ describe('MyTasksComponent — send_back action (R3)', () => {
         { provide: ToastService, useValue: mockToast },
         { provide: CommunicationService, useValue: { isChatDrawerOpen: signal(false), isChatAvailable: signal(false) } },
         { provide: NavigationHistoryService, useValue: { canGoBack: () => false, back: () => {} } },
-        { provide: ChatTasksService, useValue: { list: vi.fn().mockResolvedValue([]), act: vi.fn(), get: vi.fn() } },
         { provide: ChangeDetectorRef, useValue: { detectChanges: vi.fn(), markForCheck: vi.fn() } }
       ]
     });

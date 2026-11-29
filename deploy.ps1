@@ -13,6 +13,8 @@
 
 .EXAMPLE
     .\deploy.ps1                      # Interactive menu
+    .\deploy.ps1 -Preview             # What changed since the server release (changes nothing)
+    .\deploy.ps1 -Release Full        # Local checks, then build, bundle, prepare, pull backup, activate
     .\deploy.ps1 -Update              # Build, bundle, prepare, pull pre-update backup, activate
     .\deploy.ps1 -AddModule warehouse # Add the warehouse module (verified backup first)
     .\deploy.ps1 -PullBackups -NonInteractive
@@ -25,6 +27,9 @@
 param(
     [switch]$Setup,
     [switch]$Update,
+    [switch]$Preview,
+    [ValidateSet('Quick', 'Full')]
+    [string]$Release,
     [switch]$Backup,
     [switch]$PullBackups,
     [switch]$PruneBackups,
@@ -1090,7 +1095,13 @@ function Receive-RemoteFile($Config, [string]$RelativePath, [string]$LocalPartPa
         Write-Warn "Removing stale partial download: $LocalPartPath"
         Remove-Item -LiteralPath $LocalPartPath -Force
     }
-    $r = Invoke-RemoteRootScript -Config $Config -Gateway 'read-backup' -ArgumentList @($RelativePath) -StdoutFile $LocalPartPath
+    # Read-only, so a dropped SSH connection (exit 255, seen on soft 18 Nov 2026) is retried.
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        $r = Invoke-RemoteRootScript -Config $Config -Gateway 'read-backup' -ArgumentList @($RelativePath) -StdoutFile $LocalPartPath
+        if ($r.ExitCode -ne 255 -or $attempt -eq 3) { break }
+        Write-Warn "SSH connection dropped while downloading $RelativePath (attempt $attempt of 3); retrying in 10 seconds..."
+        Start-Sleep -Seconds 10
+    }
     if ($r.ExitCode -ne 0) {
         if (Test-Path -LiteralPath $LocalPartPath) { Remove-Item -LiteralPath $LocalPartPath -Force }
         throw "Download of $RemoteBackupDir/$RelativePath failed (exit $($r.ExitCode))."
@@ -1101,7 +1112,12 @@ function Get-RemoteSha256($Config, [string[]]$RelativePaths) {
     $result = @{}
     for ($i = 0; $i -lt $RelativePaths.Count; $i += 100) {
         $batch = @($RelativePaths[$i..([math]::Min($i + 99, $RelativePaths.Count - 1))])
-        $r = Invoke-RemoteRootScript -Config $Config -Gateway 'sha256sum' -ArgumentList $batch -Capture -Quiet
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            $r = Invoke-RemoteRootScript -Config $Config -Gateway 'sha256sum' -ArgumentList $batch -Capture -Quiet
+            if ($r.ExitCode -ne 255 -or $attempt -eq 3) { break }
+            Write-Warn "SSH connection dropped during remote sha256sum (attempt $attempt of 3); retrying in 10 seconds..."
+            Start-Sleep -Seconds 10
+        }
         if ($r.ExitCode -ne 0) { throw "Remote sha256sum failed (exit $($r.ExitCode))." }
         foreach ($line in $r.Output) {
             if ($line -match '^([0-9a-f]{64})  (.+)$') { $result[$Matches[2]] = $Matches[1] }
@@ -2059,6 +2075,10 @@ function Invoke-PrepareAndPullBackup($Config, [string]$Sha, $Bundle, [string]$St
 }
 
 function Invoke-UpdateMode {
+    # -BeforeBuild (release modes): called with (config, sha) after the commit check and before the build;
+    # a non-zero result stops the update before anything is built or sent.
+    param([scriptblock]$BeforeBuild)
+    $script:LastUpdateResult = $null
     Test-LocalTool 'git', 'tar', 'npm'
     $config = Connect-Server -ForBuild
     # Update never changes the installed modules: -AddModule adds one, and none is ever removed.
@@ -2079,6 +2099,10 @@ function Invoke-UpdateMode {
         $prepareExtra = @('--modules', $serverModules)
     }
     $sha = Get-DeployCommit
+    if ($BeforeBuild) {
+        $gate = ConvertTo-ExitCode (& $BeforeBuild $config $sha)
+        if ($gate -ne 0) { return $gate }
+    }
     $front = Build-IsolatedFrontend $sha $config
     $bundle = New-DeploymentBundle $sha $front $config.Modules
     $stage = $null
@@ -2100,6 +2124,7 @@ function Invoke-UpdateMode {
         if ($stage) { Remove-RemoteStage $config $stage }
         Remove-LocalBundle $bundle
     }
+    $script:LastUpdateResult = [pscustomobject]@{ Sha = $sha; Release = $prepared.Release; Backup = $prepared.Backup }
     Write-Success "Update deployed: https://$($config.Domain)/"
     return 0
 }
@@ -2125,6 +2150,11 @@ function Invoke-AddModuleMode([string]$Code) {
     }
     $newModules = ConvertTo-CanonicalModuleList "$serverModules,$Code"
     Write-Info "Modules: $serverModules -> $newModules"
+    $script:ReleaseState = $null
+    $script:LastUpdateResult = $null
+    $sha = Get-DeployCommit
+    $gate = ConvertTo-ExitCode (Invoke-AddModuleGate $config $sha $Code $newModules)
+    if ($gate -ne 0) { return $gate }
 
     # The backup is stored off-server and verified before anything changes.
     $backup = Invoke-RemoteBackup $config 'pre_module'
@@ -2133,7 +2163,6 @@ function Invoke-AddModuleMode([string]$Code) {
     Write-Step "Building frontend with updated module list ($newModules) and deploying release..."
     $newConfig = $config.PSObject.Copy()
     $newConfig.Modules = $newModules
-    $sha = Get-DeployCommit
     $front = Build-IsolatedFrontend $sha $newConfig
     $bundle = New-DeploymentBundle $sha $front $newModules
     $stage = $null
@@ -2171,6 +2200,8 @@ function Invoke-AddModuleMode([string]$Code) {
         Write-Warn "Module added, but Modules=$newModules could not be written to the configuration: $($_.Exception.Message). Set it by hand before the next Update."
     }
     Write-Success "Module $Code added; the server runs $newModules (configuration updated, previous copy in .bak-<timestamp>)."
+    $script:LastUpdateResult = [pscustomobject]@{ Sha = $sha; Release = $prepared.Release; Backup = $backup.Name }
+    if ($script:ReleaseState) { Show-ReleaseSummary }
     return 0
 }
 
@@ -2896,54 +2927,370 @@ function Invoke-RemoveLegacyDomainMode([string]$LegacyDomain) {
     return 0
 }
 
-$MenuItems = @(
-    @('Setup', 'Initial server provisioning and first deployment'),
-    @('InstallKey', 'Install SSH public key on the server'),
-    @('CreateAdmin', 'Create a Django superuser interactively'),
-    @('ResetLockout', 'Reset login lockouts and failed attempts (django-axes)'),
-    @('IssueCert', "Issue the Let's Encrypt certificate (HTTP-01 or DNS-01 by CertMode)"),
-    @('InstallCert', 'Install a Cloudflare Origin or Custom TLS certificate'),
-    @('SetSecret', 'Set an allowed secret in shared/.env'),
-    @('RegisterPullTask', 'Register the scheduled backup pull task'),
-    @('GoLive', 'Run the go-live checklist and set GO_LIVE'),
-    @('Status', 'Server and off-server backup status'),
-    @('Update', 'Two-phase update (prepare, pull backup, activate)'),
-    @('Restart', 'Restart services and reload Nginx'),
-    @('Logs', 'Stream service logs'),
-    @('AddModule', 'Add a module (warehouse or accounting)'),
-    @('Backup', 'Create a manual server backup and pull it'),
-    @('PullBackups', 'Pull and verify all server backups'),
-    @('PruneBackups', 'Prune server dumps verified off-server'),
-    @('Restore', 'Restore the database from a server dump'),
-    @('RestoreDrill', 'Restore drill of the newest local dump (Docker)'),
-    @('Rollback', 'Roll back to the previous release'),
-    @('ChangeDomain', 'Change primary domain (new domain active, old in transition)'),
-    @('FinishDomainChange', 'Finish domain change (convert transition domains to 301 redirect)'),
-    @('RemoveLegacyDomain', 'Remove legacy domain redirect (archives TLS to shared/retired)'),
-    @('ResetServer', 'Recreate the database empty (before GO_LIVE only)')
+# ==============================================================================
+# Release modes: change preview against the server, Quick/Full release gate, summary
+# ==============================================================================
+# A Quick release (no local checks) is closed when any of these change; a Full release is required.
+$ReleaseSensitiveRules = @(
+    @('Database migrations', '(^|/)migrations/(?!__init__\.py$)[^/]+\.py$'),
+    @('Offline queue / sync / service worker', '^frontend/src/app/core/(services/(offline|sync-|photo-upload-queue|network-status|server-reachability)|interceptors/)|^frontend/ngsw-config\.json$|^frontend/tools/patch-ngsw'),
+    @('Permissions / tenant scope', '^backend/.*(permission|scope)[^/]*\.py$|^backend/modules/[^/]+/module\.py$|^frontend/src/app/core/guards/|^frontend/src/app/.*permission[^/]*\.ts$'),
+    @('Server tooling / settings / dependencies', '^deploy\.ps1$|^scripts/deploy/|^backend/config/|(^|/)requirements[^/]*\.txt$')
 )
+$ReleaseTestFilePattern = '(^|/)tests?/|(^|/)test_[^/]*\.py$|\.spec\.ts$'
+# Migration operations that can change or remove existing data: the release asks for a typed MIGRATE.
+$ReleaseRiskyMigrationOps = @('RemoveField', 'DeleteModel', 'RenameField', 'RenameModel', 'AlterModelTable', 'RunSQL', 'RunPython')
+# Fast static guardians of a Full release (scripts/e2e/guardian_NN_*.py).
+$ReleaseGuardians = @('guardian_52_', 'guardian_53_', 'guardian_56_', 'guardian_57_', 'guardian_58_')
+
+function Get-ServerReleaseCommit($Config) {
+    $r = Invoke-RemoteRootScript -Config $Config -Gateway 'status' -ArgumentList @($Config.Domain) -Capture -Quiet -SuppressStdErr
+    $commits = @($r.Output | ForEach-Object { if ($_ -match '^COMMIT=([0-9a-f]{40})\s*$') { $Matches[1] } })
+    if ($commits.Count -ge 1) { return $commits[0] }
+    return $null
+}
+
+function Get-ReleaseChanges($Config, [string]$Sha) {
+    Write-Step 'Comparing this commit with the release on the server...'
+    $c = [pscustomobject]@{
+        Sha = $Sha; ServerSha = $null; Known = $false; Diverged = $false; Note = ''
+        Commits = @(); Files = @(); Sensitive = [ordered]@{}; RiskyMigrations = @(); BackendApps = @(); BackendModules = @()
+    }
+    $c.ServerSha = Get-ServerReleaseCommit $Config
+    if (-not $c.ServerSha) { $c.Note = 'The server reports no release commit.'; return $c }
+    if ((Invoke-Git @('cat-file', '-e', "$($c.ServerSha)^{commit}")).ExitCode -ne 0) {
+        $c.Note = "The server commit $($c.ServerSha.Substring(0, 12)) is not in this repository."
+        return $c
+    }
+    $c.Known = $true
+    $c.Diverged = (Invoke-Git @('merge-base', '--is-ancestor', $c.ServerSha, $Sha)).ExitCode -ne 0
+
+    $log = Invoke-Git @('-c', 'core.quotepath=false', 'log', '--no-decorate', '--format=%h %s', "$($c.ServerSha)..$Sha")
+    $c.Commits = @([string]$log.Output -split "[\r\n]+" | Where-Object { $_ })
+    $diff = Invoke-Git @('-c', 'core.quotepath=false', 'diff', '--name-status', '--no-renames', '-z', $c.ServerSha, $Sha)
+    if ($diff.ExitCode -ne 0) { throw 'git diff against the server commit failed.' }
+    $tokens = @(([string]$diff.Output).Split([char]0) | ForEach-Object { $_.Trim("`r", "`n") } | Where-Object { $_ })
+    $c.Files = @(for ($i = 0; $i + 1 -lt $tokens.Count; $i += 2) {
+            [pscustomobject]@{ Status = $tokens[$i].Substring(0, 1); Path = $tokens[$i + 1] }
+        })
+
+    foreach ($rule in $ReleaseSensitiveRules) {
+        $hits = @($c.Files | Where-Object { $_.Path -match $rule[1] -and $_.Path -notmatch $ReleaseTestFilePattern } | ForEach-Object { $_.Path })
+        if ($hits.Count -gt 0) { $c.Sensitive[$rule[0]] = $hits }
+    }
+
+    $opsPattern = 'migrations\.(' + ($ReleaseRiskyMigrationOps -join '|') + ')\b'
+    $c.RiskyMigrations = @(foreach ($f in $c.Files) {
+            if ($f.Path -notmatch $ReleaseSensitiveRules[0][1]) { continue }
+            if ($f.Status -eq 'D') { [pscustomobject]@{ Path = $f.Path; Ops = 'migration file deleted' }; continue }
+            $body = [string](Invoke-Git @('show', "${Sha}:$($f.Path)")).Output
+            $ops = @([regex]::Matches($body, $opsPattern) | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+            if ($ops.Count -gt 0) { [pscustomobject]@{ Path = $f.Path; Ops = ($ops -join ', ') } }
+        })
+
+    # Django apps with changed files (tested by a Full release) and the modules they belong to.
+    $apps = @{}
+    $mods = @{}
+    foreach ($f in $c.Files) {
+        $dir = $null
+        if ($f.Path -match '^(backend/core/[^/]+)/') { $dir = $Matches[1] }
+        elseif ($f.Path -match '^(backend/modules/([^/]+)/[^/]+)/') { $dir = $Matches[1]; $mods[$Matches[2]] = $true }
+        if ($dir -and (Test-Path -LiteralPath (Join-Path $ScriptRoot "$dir/apps.py") -PathType Leaf)) { $apps[(Split-Path $dir -Leaf)] = $true }
+    }
+    $c.BackendApps = @($apps.Keys | Sort-Object)
+    $c.BackendModules = @($mods.Keys | Sort-Object)
+    return $c
+}
+
+function Test-ReleaseNeedsFull($Changes) {
+    return (-not $Changes.Known -or $Changes.Diverged -or $Changes.Sensitive.Count -gt 0)
+}
+
+function Show-ReleaseChanges($Changes, [switch]$NoVerdict) {
+    $c = $Changes
+    Write-Host "`n=== Changes since the server release ===" -ForegroundColor Cyan
+    Write-Info "This commit   : $($c.Sha.Substring(0, 12))"
+    if ($c.ServerSha) { Write-Info "On the server : $($c.ServerSha.Substring(0, 12))" } else { Write-Warn 'On the server : unknown' }
+    if (-not $c.Known) {
+        Write-Warn "$($c.Note) Changes and migrations cannot be listed; only a Full release is allowed."
+        return
+    }
+    if ($c.Diverged) { Write-Warn 'The server commit is not an ancestor of this commit: older or different code would replace it.' }
+    Write-Info "Commits: $($c.Commits.Count), changed files: $($c.Files.Count)"
+    $c.Commits | Select-Object -First 25 | ForEach-Object { Write-Host "    $_" }
+    if ($c.Commits.Count -gt 25) { Write-Host "    ... and $($c.Commits.Count - 25) more" }
+    foreach ($k in $c.Sensitive.Keys) {
+        Write-Warn "$k ($($c.Sensitive[$k].Count) files):"
+        $c.Sensitive[$k] | Select-Object -First 10 | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow }
+        if ($c.Sensitive[$k].Count -gt 10) { Write-Host "    ... and $($c.Sensitive[$k].Count - 10) more" -ForegroundColor Yellow }
+    }
+    if ($c.RiskyMigrations.Count -gt 0) {
+        Write-Warn 'Migrations that can change or remove existing data:'
+        $c.RiskyMigrations | ForEach-Object { Write-Host "    $($_.Path): $($_.Ops)" -ForegroundColor Red }
+    }
+    if ($c.BackendApps.Count -gt 0) { Write-Info "Backend apps tested by a Full release: $($c.BackendApps -join ', ')" }
+    if ($NoVerdict) { return }
+    if (Test-ReleaseNeedsFull $c) { Write-Warn 'Quick release is closed for these changes; use Full release.' }
+    else { Write-Success 'Quick release is allowed for these changes.' }
+}
+
+function Invoke-ReleaseChecks($Changes, [string]$ServerModules) {
+    # Fast local checks of a Full release, run on this working tree with the console inherited.
+    $c = $Changes
+    $py = Join-Path $ScriptRoot 'backend\venv\Scripts\python.exe'
+    if (-not (Test-Path -LiteralPath $py -PathType Leaf)) { throw "Backend virtualenv python not found: $py" }
+    $backendDir = Join-Path $ScriptRoot 'backend'
+    $steps = [System.Collections.Generic.List[object]]::new()
+    $steps.Add(@('Django system check', @('manage.py', 'check'), $backendDir))
+    foreach ($prefix in $ReleaseGuardians) {
+        $g = Get-ChildItem -LiteralPath (Join-Path $ScriptRoot 'scripts\e2e') -Filter "$prefix*.py" -File | Select-Object -First 1
+        if (-not $g) { Write-Warn "Guardian $prefix* not found; skipped."; continue }
+        $argv = @($g.FullName)
+        if ($g.Name -like 'guardian_56_*' -and $c.Known) { $argv += @('--base', $c.ServerSha, '--head', $c.Sha) }
+        $steps.Add(@($g.BaseName, $argv, $ScriptRoot))
+    }
+    if ($c.BackendApps.Count -gt 0) {
+        $steps.Add(@("Backend tests ($($c.BackendApps -join ' '))", (@('manage.py', 'test') + $c.BackendApps + @('--keepdb', '--noinput')), $backendDir))
+    }
+    # The server's modules plus every module with changed code, so each changed app is installed.
+    $modules = (@(@($ServerModules -split ',') + $c.BackendModules | Where-Object { $_ } | Sort-Object -Unique)) -join ','
+    $saved = @{ PYTHONUTF8 = $env:PYTHONUTF8; WH_MODULES = $env:WH_MODULES }
+    $env:PYTHONUTF8 = '1'
+    $env:WH_MODULES = $modules
+    $results = [System.Collections.Generic.List[object]]::new()
+    try {
+        Write-Info "Local checks run with WH_MODULES=$modules."
+        foreach ($s in $steps) {
+            Write-Step "Check: $($s[0])..."
+            $code = Invoke-Native -FilePath $py -ArgumentList $s[1] -WorkingDirectory $s[2]
+            $results.Add([pscustomobject]@{ Name = $s[0]; Ok = ($code -eq 0) })
+            if ($code -eq 0) { Write-Success "$($s[0]) passed." } else { Write-Err "$($s[0]) failed (exit $code)." }
+        }
+    } finally {
+        foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
+    }
+    return , $results.ToArray()
+}
+
+function Invoke-ReleaseGate($Config, [string]$Sha, [bool]$Full) {
+    # Runs inside Update after the commit check and before the build. Non-zero stops the release.
+    $c = Get-ReleaseChanges $Config $Sha
+    Show-ReleaseChanges $c
+    $script:ReleaseState = [pscustomobject]@{ Config = $Config; Changes = $c; Mode = $(if ($Full) { 'Full' } else { 'Quick' }); Full = $Full; Checks = @() }
+    if ($c.Known -and $c.Files.Count -eq 0) {
+        Write-Warn 'Nothing changed since the server release.'
+        if (-not $NonInteractive -and -not (Read-YesNo 'Release the same code again?' $false)) {
+            Write-Warn 'Release cancelled; nothing was built or sent.'
+            return 1
+        }
+    }
+    if (-not $Full -and (Test-ReleaseNeedsFull $c)) {
+        Write-Err 'Quick release is closed for these changes (see the list above).'
+        if ($NonInteractive -or -not (Read-YesNo 'Run a Full release (local checks first) instead?' $true)) {
+            Write-Warn 'Release cancelled; nothing was built or sent.'
+            return 1
+        }
+        $Full = $true
+        $script:ReleaseState.Full = $true
+        $script:ReleaseState.Mode = 'Full'
+    }
+    if (-not (Confirm-ReleaseMigrations $c)) { return 1 }
+    if ($Full) { return (Invoke-ReleaseChecksGate $c $Config.Modules) }
+    return 0
+}
+
+function Confirm-ReleaseMigrations($Changes, [object[]]$ExtraRisky = @()) {
+    # Risky (or unchecked) migrations need a typed MIGRATE. Returns $true to continue.
+    $c = $Changes
+    if ($c.RiskyMigrations.Count -eq 0 -and $ExtraRisky.Count -eq 0 -and $c.Known) { return $true }
+    if (-not $c.Known) { Write-Warn 'The migrations of this release could not be checked against the server.' }
+    if ($c.RiskyMigrations.Count -gt 0 -or $ExtraRisky.Count -gt 0) { Write-Warn 'This release runs migrations that can change or remove existing data (listed above).' }
+    Write-Info 'A backup is taken and verified off-server before anything changes on the server either way.'
+    if (Confirm-TypedWord 'MIGRATE' 'Type MIGRATE to continue (anything else cancels)') { return $true }
+    Write-Warn 'Release cancelled; nothing was built or sent.'
+    return $false
+}
+
+function Invoke-ReleaseChecksGate($Changes, [string]$Modules) {
+    # Runs the local checks and records them for the summary; a failure stops unless IGNORE is typed.
+    $checks = Invoke-ReleaseChecks $Changes $Modules
+    $script:ReleaseState.Checks = $checks
+    $failed = @($checks | Where-Object { -not $_.Ok })
+    if ($failed.Count -eq 0) { return 0 }
+    Write-Err "Failed checks: $(($failed | ForEach-Object { $_.Name }) -join ', ')"
+    if ($NonInteractive -or -not (Confirm-TypedWord 'IGNORE' 'Type IGNORE to release anyway (anything else stops here)')) {
+        Write-Warn 'Release stopped; nothing was built or sent.'
+        return 1
+    }
+    Write-Warn 'Releasing although checks failed (confirmed with IGNORE).'
+    return 0
+}
+
+function Get-ModuleRiskyMigrations([string]$Sha, [string]$Code) {
+    # Every migration of a module that is being added runs on the server for the first time.
+    $r = Invoke-Git @('ls-tree', '-r', '--name-only', $Sha, "$BundleBackendDir/modules/$Code/")
+    $opsPattern = 'migrations\.(' + ($ReleaseRiskyMigrationOps -join '|') + ')\b'
+    return @(foreach ($path in @([string]$r.Output -split "[\r\n]+" | Where-Object { $_ -match $ReleaseSensitiveRules[0][1] })) {
+            $body = [string](Invoke-Git @('show', "${Sha}:$path")).Output
+            $ops = @([regex]::Matches($body, $opsPattern) | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+            if ($ops.Count -gt 0) { [pscustomobject]@{ Path = $path; Ops = ($ops -join ', ') } }
+        })
+}
+
+function Invoke-AddModuleGate($Config, [string]$Sha, [string]$Code, [string]$NewModules) {
+    # Before the backup and build of AddModule: change preview, risky migrations of the changes and of the
+    # new module, then the local checks with the new module installed (always, as in a Full release).
+    $c = Get-ReleaseChanges $Config $Sha
+    Show-ReleaseChanges $c -NoVerdict
+    $script:ReleaseState = [pscustomobject]@{ Config = $Config; Changes = $c; Mode = "Add module $Code"; Full = $true; Checks = @() }
+    $moduleRisky = @(Get-ModuleRiskyMigrations $Sha $Code)
+    if ($moduleRisky.Count -gt 0) {
+        Write-Warn "Migrations of module $Code that can change or remove existing data:"
+        $moduleRisky | ForEach-Object { Write-Host "    $($_.Path): $($_.Ops)" -ForegroundColor Red }
+    }
+    if (-not (Confirm-ReleaseMigrations $c $moduleRisky)) { return 1 }
+    $apps = @(Get-ChildItem -LiteralPath (Join-Path $ScriptRoot "backend\modules\$Code") -Directory -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'apps.py') -PathType Leaf } | ForEach-Object { $_.Name })
+    $checkChanges = $c.PSObject.Copy()
+    $checkChanges.BackendApps = @(@($c.BackendApps) + $apps | Sort-Object -Unique)
+    $checkChanges.BackendModules = @(@($c.BackendModules) + $Code | Sort-Object -Unique)
+    return (Invoke-ReleaseChecksGate $checkChanges $NewModules)
+}
+
+function Show-ReleaseSummary {
+    $st = $script:ReleaseState
+    $u = $script:LastUpdateResult
+    $c = $st.Changes
+    Write-Host "`n=== Release summary ===" -ForegroundColor Cyan
+    Write-Info "Mode          : $($st.Mode)"
+    Write-Info "Commit        : $($u.Sha.Substring(0, 12)) (server had $(if ($c.ServerSha) { $c.ServerSha.Substring(0, 12) } else { 'unknown' }))"
+    if ($c.Known) { Write-Info "Changes       : $($c.Commits.Count) commits, $($c.Files.Count) files" }
+    Write-Info "Release       : $($u.Release)"
+    Write-Info "Backup        : $($u.Backup) (verified copy in $LocalBackupRoot)"
+    if ($st.Full) {
+        foreach ($k in $st.Checks) {
+            if ($k.Ok) { Write-Success "Check passed  : $($k.Name)" } else { Write-Warn "Check FAILED  : $($k.Name) (released with IGNORE)" }
+        }
+    } else {
+        Write-Info 'Local checks  : skipped (Quick release)'
+    }
+    try {
+        Write-Step 'Server state after the release...'
+        $r = Invoke-RemoteRootScript -Config $st.Config -Gateway 'status' -ArgumentList @($st.Config.Domain) -Capture -Quiet -SuppressStdErr
+        foreach ($line in $r.Output) {
+            if ($line -match '^=== \[4\]') { break }
+            if ($line -match '\[WARNING\]|\s(inactive|failed|activating|deactivating|unknown)\s*$') { Write-Warn $line } else { Write-Host $line }
+        }
+    } catch {
+        Write-Warn "Could not read the server state: $($_.Exception.Message). Run deploy.ps1 -Status."
+    }
+}
+
+function Invoke-ReleaseMode([bool]$Full) {
+    $script:ReleaseState = $null
+    $script:ReleaseFull = $Full
+    $code = Invoke-UpdateMode -BeforeBuild { param($Config, $Sha) Invoke-ReleaseGate $Config $Sha $script:ReleaseFull }
+    if ($code -eq 0 -and $script:LastUpdateResult -and $script:ReleaseState) { Show-ReleaseSummary }
+    return $code
+}
+
+function Invoke-PreviewMode {
+    Test-LocalTool 'git', 'ssh'
+    $config = Connect-Server
+    if (-not [string]::IsNullOrWhiteSpace([string](Invoke-Git @('status', '--porcelain')).Output)) {
+        Write-Warn 'The working tree has uncommitted changes; a release deploys HEAD only, so they are not listed below.'
+    }
+    $sha = ([string](Invoke-Git @('rev-parse', '--verify', 'HEAD^{commit}')).Output).Trim()
+    if ($sha -cnotmatch '^[0-9a-f]{40}$') { throw 'Could not resolve the HEAD commit.' }
+    Show-ReleaseChanges (Get-ReleaseChanges $config $sha)
+    return 0
+}
+
+# Menu groups: each item is (mode, label, command line).
+$MenuGroups = @(
+    [pscustomobject]@{ Title = 'Release'; Items = @(
+            @('Preview', 'Preview what changed since the server release (changes nothing)', '-Preview'),
+            @('QuickRelease', 'Quick release: no local checks (backup and health check stay)', '-Release Quick'),
+            @('FullRelease', 'Full release: local checks first, then release', '-Release Full'),
+            @('Rollback', 'Roll back to the previous release', '-Rollback')
+        )
+    },
+    [pscustomobject]@{ Title = 'Backup and restore'; Items = @(
+            @('Backup', 'Create a manual server backup and pull it', '-Backup'),
+            @('PullBackups', 'Pull and verify all server backups', '-PullBackups'),
+            @('PruneBackups', 'Prune server dumps verified off-server', '-PruneBackups'),
+            @('RegisterPullTask', 'Register the scheduled backup pull task', '-RegisterPullTask'),
+            @('RestoreDrill', 'Restore drill of the newest local dump (Docker)', '-RestoreDrill'),
+            @('Restore', 'Restore the database from a server dump', '-Restore')
+        )
+    },
+    [pscustomobject]@{ Title = 'Status and logs'; Items = @(
+            @('Status', 'Server and off-server backup status', '-Status'),
+            @('Logs', 'Stream service logs', '-Logs'),
+            @('Restart', 'Restart services and reload Nginx', '-Restart')
+        )
+    },
+    [pscustomobject]@{ Title = 'Domain and certificate'; Items = @(
+            @('IssueCert', "Issue the Let's Encrypt certificate (HTTP-01 or DNS-01 by CertMode)", '-IssueCert'),
+            @('InstallCert', 'Install a Cloudflare Origin or Custom TLS certificate', '-InstallCert'),
+            @('ChangeDomain', 'Change primary domain (new domain active, old in transition)', '-ChangeDomain'),
+            @('FinishDomainChange', 'Finish domain change (transition domains to 301 redirect)', '-FinishDomainChange'),
+            @('RemoveLegacyDomain', 'Remove legacy domain redirect (archives TLS to shared/retired)', '-RemoveLegacyDomain')
+        )
+    },
+    [pscustomobject]@{ Title = 'Server setup and administration'; Items = @(
+            @('Setup', 'Initial server provisioning and first deployment', '-Setup'),
+            @('InstallKey', 'Install SSH public key on the server', '-InstallKey'),
+            @('CreateAdmin', 'Create a Django superuser interactively', '-CreateAdmin'),
+            @('ResetLockout', 'Reset login lockouts and failed attempts (django-axes)', '-ResetLockout'),
+            @('SetSecret', 'Set an allowed secret in shared/.env', '-SetSecret'),
+            @('GoLive', 'Run the go-live checklist and set GO_LIVE', '-GoLive'),
+            @('AddModule', 'Add a module (warehouse or accounting)', '-AddModule'),
+            @('Update', 'Plain update without the change check (prefer Release)', '-Update'),
+            @('ResetServer', 'Recreate the database empty (before GO_LIVE only)', '-ResetServer')
+        )
+    }
+)
+
+function Read-MenuNumber([string]$Prompt, [int]$Max) {
+    $choice = ([string](Read-Host -Prompt "$Prompt [1-$Max]")).Trim()
+    $n = 0
+    if (-not [int]::TryParse($choice, [ref]$n) -or $n -lt 1 -or $n -gt $Max) {
+        Write-Warn 'Invalid selection.'
+        return 0
+    }
+    return $n
+}
 
 function Show-Menu {
     while ($true) {
         Write-Host '======================================================================' -ForegroundColor Cyan
         Write-Host '  Warehouse Management System - Server Operations' -ForegroundColor White
         Write-Host '======================================================================' -ForegroundColor Cyan
-        for ($i = 0; $i -lt $MenuItems.Count; $i++) {
-            Write-Host ('{0,2}) {1,-50} (-{2})' -f ($i + 1), $MenuItems[$i][1], $MenuItems[$i][0])
+        for ($i = 0; $i -lt $MenuGroups.Count; $i++) {
+            Write-Host ('{0,2}) {1}' -f ($i + 1), $MenuGroups[$i].Title)
         }
-        Write-Host ('{0,2}) Exit' -f ($MenuItems.Count + 1))
-        $choice = ([string](Read-Host -Prompt "Select an option [1-$($MenuItems.Count + 1)]")).Trim()
-        $n = 0
-        if (-not [int]::TryParse($choice, [ref]$n) -or $n -lt 1 -or $n -gt $MenuItems.Count + 1) {
-            Write-Warn 'Invalid selection.'
-            continue
+        Write-Host ('{0,2}) Exit' -f ($MenuGroups.Count + 1))
+        $n = Read-MenuNumber 'Select a group' ($MenuGroups.Count + 1)
+        if ($n -eq 0) { continue }
+        if ($n -eq $MenuGroups.Count + 1) { return 0 }
+        $group = $MenuGroups[$n - 1]
+        while ($true) {
+            Write-Host "`n--- $($group.Title) ---" -ForegroundColor Cyan
+            for ($i = 0; $i -lt $group.Items.Count; $i++) {
+                Write-Host ('{0,2}) {1,-68} ({2})' -f ($i + 1), $group.Items[$i][1], $group.Items[$i][2])
+            }
+            Write-Host ('{0,2}) Back' -f ($group.Items.Count + 1))
+            $m = Read-MenuNumber 'Select an option' ($group.Items.Count + 1)
+            if ($m -eq 0) { continue }
+            if ($m -eq $group.Items.Count + 1) { break }
+            $code = Invoke-Mode $group.Items[$m - 1][0]
+            Write-Info "Finished with exit code $code."
+            Wait-Console 'Press Enter to return to the menu...'
         }
-        if ($n -eq $MenuItems.Count + 1) { return 0 }
-        $code = Invoke-Mode $MenuItems[$n - 1][0]
-        Write-Info "Finished with exit code $code."
-        Wait-Console 'Press Enter to return to the menu...'
     }
 }
+
 
 function Show-Help {
     Write-Host @'
@@ -2966,8 +3313,16 @@ Modes (exactly one):
   -RegisterPullTask  Register the daily backup pull task (use -Force to re-register)
   -GoLive            Run the go-live checklist, then set the GO_LIVE flag
   -Status            Server state, heartbeats, disk, certificate and off-server copies
+  -Preview           Show commits, changed files, sensitive areas and risky migrations since the
+                     server release; says whether a Quick release is allowed (changes nothing)
+  -Release Quick     Preview, then Update without local checks; closed (Full offered) when migrations,
+                     the offline queue, permissions/scope or server tooling changed; risky
+                     migrations need a typed MIGRATE; ends with a summary and the server state
+  -Release Full      As Quick, but first runs manage.py check, guardians 52/53/56/57/58 and the
+                     backend tests of the changed apps; a failure stops (or typed IGNORE)
   -Update            Build HEAD, upload, prepare, pull the pre-update backup, activate
-                     (never changes the installed modules; Modules must match the server)
+                     (never changes the installed modules; Modules must match the server;
+                     no change check: prefer -Release)
   -Restart           Restart application services and reload Nginx
   -Logs              Stream the service journal
   -AddModule <code>  Add the warehouse or accounting module: verified backup, migrate, restart, health
@@ -3000,11 +3355,14 @@ Options:
 function Invoke-Mode([string]$Name) {
     $lock = $null
     try {
-        if ($Name -notin @('Help', 'Status', 'Logs')) { $lock = Enter-DeployLock }
+        if ($Name -notin @('Help', 'Status', 'Logs', 'Preview')) { $lock = Enter-DeployLock }
         $result = switch ($Name) {
             'InstallKey' { Invoke-InstallKeyMode }
             'Setup' { Invoke-SetupMode }
             'Update' { Invoke-UpdateMode }
+            'Preview' { Invoke-PreviewMode }
+            'QuickRelease' { Invoke-ReleaseMode $false }
+            'FullRelease' { Invoke-ReleaseMode $true }
             'AddModule' { Invoke-AddModuleMode $AddModule }
             'ResetServer' { Invoke-ResetServerMode }
             'Backup' { Invoke-BackupMode }
@@ -3045,6 +3403,7 @@ function Invoke-Main {
         if ($RollbackRelease -and -not $Rollback) { $Rollback = $true }
         $flags = [ordered]@{
             InstallKey = [bool]$InstallKey; Setup = [bool]$Setup; Update = [bool]$Update; Backup = [bool]$Backup
+            Preview = [bool]$Preview; Release = -not [string]::IsNullOrEmpty($Release)
             PullBackups = [bool]$PullBackups; PruneBackups = [bool]$PruneBackups; Restore = [bool]$Restore
             RestoreDrill = [bool]$RestoreDrill; Rollback = [bool]$Rollback; GoLive = [bool]$GoLive
             CreateAdmin = [bool]$CreateAdmin; ResetLockout = [bool]$ResetLockout; SetSecret = -not [string]::IsNullOrEmpty($SetSecret)
@@ -3067,7 +3426,8 @@ function Invoke-Main {
             }
             return (ConvertTo-ExitCode (Show-Menu))
         }
-        $code = Invoke-Mode $chosen[0]
+        $mode = if ($chosen[0] -eq 'Release') { "$($Release)Release" } else { $chosen[0] }
+        $code = Invoke-Mode $mode
         if ($chosen[0] -notin @('Help', 'Logs')) { Wait-Console }
         return $code
     } catch {

@@ -3,15 +3,12 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     ConversationViewSet, MessageViewSet, GenericCommentViewSet, ChatContactsListView, ChatAttachmentDownloadView,
     ChatCapabilitiesView, ChatUserPolicyView, ChatCompanyPolicyView,
-    ChatReminderViewSet, ChatTaskViewSet,
 )
 
 router = DefaultRouter()
 router.register(r'conversations', ConversationViewSet, basename='conversation')
 router.register(r'messages', MessageViewSet, basename='message')
 router.register(r'comments', GenericCommentViewSet, basename='comment')
-router.register(r'reminders', ChatReminderViewSet, basename='chat-reminder')
-router.register(r'chat-tasks', ChatTaskViewSet, basename='chat-task')
 
 urlpatterns = [
     path('', include(router.urls)),

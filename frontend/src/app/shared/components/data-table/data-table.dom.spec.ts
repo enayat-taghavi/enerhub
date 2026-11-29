@@ -13,6 +13,10 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 
 import { DataTableComponent, TableColumnDirective, SortState, PageEvent } from './data-table.component';
 import { TableViewApiService, TableViewState } from '../../../core/api/table-view-api.service';
+import { AuthService } from '../../../core/auth/auth.service';
+import {
+  clearAllTableViewStates, readTableViewState, tableViewStateKey, writeTableViewState,
+} from '../../../core/utils/table-view-memory';
 
 /** تایپ یک تاریخ شمسی کامل در خانهٔ `app-date-input` (همان مسیر انتخاب از تقویم برای مدل) */
 function dtPickDate(host: Element, shamsi: string): void {
@@ -262,6 +266,27 @@ class MobilePlainCardHostComponent {
     { id: 1, _offlinePending: true },
     { id: 2, _offlinePending: false },
   ]);
+}
+
+@Component({
+  standalone: true,
+  imports: [CommonModule, DataTableComponent, TableColumnDirective],
+  template: `
+    <app-data-table [data]="data()" storageKey="spec_more">
+      <ng-template appTableCol="id" label="شناسه" let-value="value">
+        <span>{{ value }}</span>
+      </ng-template>
+      <ng-template #mobileCard let-row>
+        <div class="test-more-card">کارت {{ row.id }}</div>
+      </ng-template>
+      <ng-template #mobileMore let-row>
+        <div class="test-more-body">جزئیات {{ row.id }}</div>
+      </ng-template>
+    </app-data-table>
+  `,
+})
+class MobileMoreHostComponent {
+  data = signal<any[]>([{ id: 1 }, { id: 2 }]);
 }
 
 @Component({
@@ -737,6 +762,7 @@ describe('DataTableComponent DOM Suite', () => {
         RowExtraOnlyHostComponent,
         MobileCardHostComponent,
         MobilePlainCardHostComponent,
+        MobileMoreHostComponent,
         ControlledSortHostComponent,
         NoticeHostComponent,
         ExpandableHostComponent,
@@ -1055,6 +1081,41 @@ describe('DataTableComponent DOM Suite', () => {
     const wrapper = el.querySelector('div.hidden.md\\:block');
     expect(wrapper).toBeTruthy();
     expect(wrapper?.querySelector('table')).toBeTruthy();
+  });
+
+  it('mobileMore: per-row «بیشتر», global open/close all, remembered with storageKey', () => {
+    localStorage.removeItem('dt:spec_more:mobileMore');
+    const fx = TestBed.createComponent(MobileMoreHostComponent);
+    fx.detectChanges();
+    const el = fx.nativeElement as HTMLElement;
+    const cards = () => Array.from(el.querySelectorAll('ul.md\\:hidden > li')) as HTMLElement[];
+    const bodies = () => el.querySelectorAll('.test-more-body').length;
+    expect(bodies()).toBe(0);
+    // سه‌نقطه کنار آخرین خط کارت است، نه در ردیف جدای پایین کارت
+    expect(cards()[0].querySelector('[data-table-inline-buttons] button[data-table-more]')).not.toBeNull();
+    expect(cards()[0].querySelector('.border-t.pt-2.flex-wrap')).toBeNull();
+
+    (cards()[1].querySelector('button[data-table-more]') as HTMLButtonElement).click();
+    fx.detectChanges();
+    expect(cards()[1].querySelector('.test-more-body')?.textContent).toContain('جزئیات 2');
+    expect(bodies()).toBe(1);
+
+    const all = el.querySelector('[data-table-more-all] button') as HTMLButtonElement;
+    all.click();
+    fx.detectChanges();
+    expect(bodies()).toBe(2);
+    expect(all.getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('dt:spec_more:mobileMore')).toBe('1');
+
+    // بستن یک ردیف وقتی همه باز است
+    (cards()[0].querySelector('button[data-table-more]') as HTMLButtonElement).click();
+    fx.detectChanges();
+    expect(bodies()).toBe(1);
+
+    const fx2 = TestBed.createComponent(MobileMoreHostComponent);
+    fx2.detectChanges();
+    expect((fx2.nativeElement as HTMLElement).querySelectorAll('.test-more-body').length).toBe(2);
+    localStorage.removeItem('dt:spec_more:mobileMore');
   });
 
   it('without mobileCard there is no such ul', () => {
@@ -1463,6 +1524,80 @@ describe('DataTableComponent DOM Suite', () => {
         localStorage.removeItem(`dt:${k}:columns`);
       });
     }
+  });
+
+  it('view memory: sort, filter and search come back on a fresh table with the same storageKey and page; not when shown twice; cleared on logout', async () => {
+    const key = 'spec-view-memory';
+    const stateKey = tableViewStateKey(key, window.location.pathname);
+    sessionStorage.clear();
+    const f1 = TestBed.createComponent(StorageHostComponent);
+    f1.componentInstance.storageKey.set(key);
+    f1.detectChanges();
+    await Promise.resolve();
+    const dt1 = f1.debugElement.children[0].componentInstance as DataTableComponent;
+    dt1.handleSort('name');
+    dt1.filterChanged.emit({ code: 'A1', bogus: 'x' });
+    dt1.searchChanged.emit('آیتم');
+    expect(readTableViewState(stateKey)).toEqual({
+      filters: { code: 'A1', bogus: 'x' },
+      sort: { key: 'name', direction: 'asc' },
+      search: 'آیتم',
+    });
+    f1.destroy();
+
+    const f2 = TestBed.createComponent(StorageHostComponent);
+    f2.componentInstance.storageKey.set(key);
+    f2.detectChanges();
+    await Promise.resolve();
+    const dt2 = f2.debugElement.children[0].componentInstance as DataTableComponent;
+    expect(f2.componentInstance.sortEvents).toEqual([{ key: 'name', direction: 'asc' }]);
+    expect(dt2.sort).toEqual({ key: 'name', direction: 'asc' });
+    // کلید ستون ناشناخته برنمی‌گردد
+    expect(dt2.filters).toEqual({ code: 'A1' });
+    expect(dt2.globalSearch).toBe('آیتم');
+
+    // همان جدول دو بار روی یک صفحه: هیچ‌کدام چیزی برنمی‌گرداند
+    const f3 = TestBed.createComponent(StorageHostComponent);
+    f3.componentInstance.storageKey.set(key);
+    f3.detectChanges();
+    await Promise.resolve();
+    expect(f3.componentInstance.sortEvents).toEqual([]);
+    f2.destroy();
+    f3.destroy();
+
+    // «پاک کردن فیلترها» حافظه را هم پاک می‌کند
+    const f4 = TestBed.createComponent(StorageHostComponent);
+    f4.componentInstance.storageKey.set(key);
+    f4.detectChanges();
+    await Promise.resolve();
+    (f4.debugElement.children[0].componentInstance as DataTableComponent).clearAllFilters();
+    expect(readTableViewState(stateKey)).toBeNull();
+    f4.destroy();
+
+    writeTableViewState(stateKey, { search: 'x' });
+    clearAllTableViewStates();
+    expect(readTableViewState(stateKey)).toBeNull();
+  });
+
+  it('view memory: waits for the first load before restoring, so an unfiltered reply never lands after the filtered one', async () => {
+    const key = 'spec-view-memory-load';
+    const stateKey = tableViewStateKey(key, window.location.pathname);
+    sessionStorage.clear();
+    writeTableViewState(stateKey, { filters: { title: 'x' } });
+    const f = TestBed.createComponent(TestHostComponent);
+    const dt = () => f.debugElement.query(By.directive(DataTableComponent)).componentInstance as DataTableComponent;
+    f.componentInstance.isLoading.set(true);
+    f.detectChanges();
+    dt().storageKey = key;
+    (dt() as any).initViewState();
+    await Promise.resolve();
+    expect(dt().filters).toEqual({});
+    f.componentInstance.isLoading.set(false);
+    f.detectChanges();
+    await Promise.resolve();
+    expect(dt().filters).toEqual({ title: 'x' });
+    f.destroy();
+    sessionStorage.clear();
   });
 
   it('local view persistence: with storageKey empty localStorage.setItem is never called', () => {
@@ -1928,7 +2063,9 @@ describe('DataTableComponent DOM Suite', () => {
     // Expand button placed FIRST before #rowActions in both desktop and mobile
     const desktopActionContainer = el.querySelector('tbody tr td:last-child > div') as HTMLElement;
     expect(desktopActionContainer.children[0].getAttribute('title')).toBe('جزئیات');
-    expect(desktopActionContainer.children[1].classList.contains('exp-custom-action')).toBe(true);
+    // #rowActions now sits inside app-row-actions (4 visible + "more"), still right after the expand button
+    expect(desktopActionContainer.children[1].tagName).toBe('APP-ROW-ACTIONS');
+    expect(desktopActionContainer.children[1].querySelector('.exp-custom-action')).not.toBeNull();
 
     const mobileFirstLi = el.querySelector('ul > li') as HTMLElement;
     const mobileBtns = Array.from(mobileFirstLi.querySelectorAll('button')) as HTMLButtonElement[];
@@ -2968,6 +3105,79 @@ describe('DataTableComponent DOM Suite', () => {
       expect(dataRows(f).map(r => r.querySelector('[data-name]')!.textContent!.trim())).toEqual(['a', 'c']);
     });
   });
+
+  describe('fixed column-filter panel position', () => {
+    const dtOf = () => fixture.debugElement.query(By.directive(DataTableComponent)).componentInstance as DataTableComponent;
+    const fakeEvent = (rect: Partial<DOMRect>) => {
+      const btn = document.createElement('button');
+      btn.getBoundingClientRect = () => ({ width: 40, height: 20, top: 0, left: 0, x: 0, y: 0, toJSON: () => ({}), ...rect } as DOMRect);
+      return { currentTarget: btn, target: btn } as unknown as MouseEvent;
+    };
+    let widthSpy: { mockRestore(): void }, heightSpy: { mockRestore(): void };
+
+    beforeEach(() => {
+      widthSpy = vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1000);
+      heightSpy = vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(800);
+    });
+    afterEach(() => { widthSpy.mockRestore(); heightSpy.mockRestore(); });
+
+    it('the scroll wrapper is not a container (no containing block for fixed panels)', () => {
+      const wrap = element.querySelector('table')!.parentElement!;
+      expect(wrap.className).not.toContain('container-type');
+    });
+
+    it('places the panel under the button in viewport px at zoom 1', () => {
+      const dt = dtOf();
+      dt.zoomScale = 1;
+      dt.toggleFilterDropdown('title', fakeEvent({ bottom: 100, right: 900 }));
+      expect(dt.filterDropdownTop).toBe(104);
+      expect(dt.filterDropdownRight).toBe(100);
+    });
+
+    it('divides top/right by the zoom factor when the table is zoomed', () => {
+      const dt = dtOf();
+      dt.zoomScale = 2;
+      dt.toggleFilterDropdown('title', fakeEvent({ bottom: 100, right: 900 }));
+      expect(dt.filterDropdownTop).toBe(52);
+      expect(dt.filterDropdownRight).toBe(50);
+    });
+
+    it('keeps the absolute fallback when the button has no rect (jsdom)', () => {
+      const dt = dtOf();
+      dt.toggleFilterDropdown('title', fakeEvent({ width: 0, height: 0 }));
+      expect(dt.activeFilterDropdown).toBe('title');
+      expect(dt.filterDropdownTop).toBeNull();
+    });
+
+    it('closes an open fixed panel on window scroll and resize, not on scroll inside the panel', () => {
+      const dt = dtOf();
+      dt.toggleFilterDropdown('title', fakeEvent({ bottom: 100, right: 900 }));
+      const inside = document.createElement('div');
+      inside.setAttribute('data-filter-panel', '');
+      document.body.appendChild(inside);
+      inside.dispatchEvent(new Event('scroll'));
+      window.dispatchEvent(new Event('scroll'));
+      inside.remove();
+      // رویداد scroll پنجره target=window دارد؛ پنل بسته می‌شود
+      expect(dt.activeFilterDropdown).toBeNull();
+
+      dt.toggleFilterDropdown('title', fakeEvent({ bottom: 100, right: 900 }));
+      expect(dt.activeFilterDropdown).toBe('title');
+      window.dispatchEvent(new Event('resize'));
+      expect(dt.activeFilterDropdown).toBeNull();
+    });
+
+    it('does not close on scroll that starts inside the panel', () => {
+      const dt = dtOf();
+      dt.toggleFilterDropdown('title', fakeEvent({ bottom: 100, right: 900 }));
+      const inside = document.createElement('div');
+      inside.setAttribute('data-filter-panel', '');
+      document.body.appendChild(inside);
+      inside.dispatchEvent(new Event('scroll', { bubbles: false }));
+      inside.remove();
+      expect(dt.activeFilterDropdown).toBe('title');
+    });
+  });
 });
 
 @Component({
@@ -3032,3 +3242,108 @@ class FrameAlignHostComponent {
   clicked: number[] = [];
   headTicks = 0;
 }
+
+@Component({
+  standalone: true,
+  imports: [CommonModule, DataTableComponent, TableColumnDirective],
+  template: `
+    <app-data-table [data]="data()" [tableName]="tableName()">
+      <ng-template appTableCol="name" label="نام" [editable]="editable()" let-value="value">
+        <span>{{ value }}</span>
+      </ng-template>
+    </app-data-table>
+  `,
+})
+class InlineDraftHostComponent {
+  data = signal<any[]>([{ id: 1, name: 'اول' }, { id: 2, name: 'دوم' }]);
+  tableName = signal('draft_tbl');
+  editable = signal(true);
+}
+
+describe('DataTableComponent inline-edit draft (no beforeunload prompt)', () => {
+  const fresh = () => [{ id: 1, name: 'اول' }, { id: 2, name: 'دوم' }];
+
+  beforeEach(async () => {
+    Object.defineProperty(globalThis, 'localStorage', { value: createStorageMock(), configurable: true, writable: true });
+    await TestBed.configureTestingModule({
+      imports: [InlineDraftHostComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: TableViewApiService, useValue: { getAll: vi.fn().mockReturnValue(of([])) } },
+        { provide: AuthService, useValue: { user: () => ({ id: 7 }) } },
+      ],
+    }).compileComponents();
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  function open(setup?: (h: InlineDraftHostComponent) => void) {
+    const f = TestBed.createComponent(InlineDraftHostComponent);
+    setup?.(f.componentInstance);
+    f.detectChanges();
+    const dt = f.debugElement.query(By.directive(DataTableComponent)).componentInstance as DataTableComponent;
+    return { f, dt };
+  }
+
+  it('an unsaved cell edit comes back on the fresh rows after leaving the page', () => {
+    const a = open();
+    expect((a.dt as any).unloadNotification).toBeUndefined();
+    a.dt.onCellChange(a.dt.data[0], 'name', 'ویرایش‌شده');
+    a.f.destroy();
+
+    const b = open();
+    expect(b.dt.data[0].name).toBe('ویرایش‌شده');
+    expect(b.dt.pendingChanges.size).toBe(1);
+    expect(b.dt.editDraft?.restored()).toBe(true);
+    b.dt.undo();
+    expect(b.dt.data[0].name).toBe('اول');
+  });
+
+  it('an edit on a row not loaded yet waits until that row arrives', () => {
+    const a = open();
+    a.dt.onCellChange(a.dt.data[1], 'name', 'دوم تازه');
+    a.f.destroy();
+
+    const b = open(h => h.data.set([{ id: 1, name: 'اول' }]));
+    expect(b.dt.pendingChanges.size).toBe(0);
+    b.f.componentInstance.data.set(fresh());
+    b.f.detectChanges();
+    expect(b.dt.data[1].name).toBe('دوم تازه');
+    expect(b.dt.pendingChanges.size).toBe(1);
+  });
+
+  it('saved edits leave no draft behind once the server accepted them', () => {
+    const a = open();
+    a.dt.onCellChange(a.dt.data[0], 'name', 'ثبت‌شده');
+    a.dt.confirmUpdate();
+    a.dt.bulkUpdateSaved();
+    a.f.destroy();
+
+    const b = open();
+    expect(b.dt.data[0].name).toBe('اول');
+    expect(b.dt.pendingChanges.size).toBe(0);
+    expect(b.dt.editDraft?.restored()).toBe(false);
+  });
+
+  it('a failed save keeps the edits in the draft and marks the rows unsaved again', () => {
+    const a = open();
+    a.dt.onCellChange(a.dt.data[0], 'name', 'ثبت‌نشده');
+    a.dt.confirmUpdate();
+    expect(a.dt.pendingChanges.size).toBe(0);
+    a.dt.bulkUpdateFailed();
+    expect(a.dt.pendingChanges.size).toBe(1);
+    a.f.destroy();
+
+    const b = open();
+    expect(b.dt.data[0].name).toBe('ثبت‌نشده');
+    expect(b.dt.pendingChanges.size).toBe(1);
+    expect(b.dt.editDraft?.restored()).toBe(true);
+  });
+
+  it('a table without inline edit or without tableName keeps no draft', () => {
+    expect(open(h => h.editable.set(false)).dt.editDraft).toBeNull();
+    expect(open(h => h.tableName.set('')).dt.editDraft).toBeNull();
+  });
+});

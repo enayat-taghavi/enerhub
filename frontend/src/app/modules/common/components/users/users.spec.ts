@@ -27,6 +27,21 @@ try {
   getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 } catch {}
 
+/** حافظهٔ ساختگی localStorage برای پیش‌نویس فرم (مثل core/utils/form-draft.spec.ts) */
+function useMemoryLocalStorage(): void {
+  let store: Record<string, string> = {};
+  const mem = {
+    getItem: (k: string) => store[k] ?? null,
+    setItem: (k: string, v: string) => { store[k] = String(v); },
+    removeItem: (k: string) => { delete store[k]; },
+    clear: () => { store = {}; },
+    get length() { return Object.keys(store).length; },
+    key: (i: number) => Object.keys(store)[i] ?? null,
+  } as Storage;
+  Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true, writable: true });
+  Object.defineProperty(window, 'localStorage', { value: mem, configurable: true, writable: true });
+}
+
 describe('Users & Roles Management Comprehensive Tests (Tab 1: Users & Tab 2: Roles)', () => {
   let component: Users;
   let fixture: ComponentFixture<Users>;
@@ -779,21 +794,52 @@ describe('Users & Roles Management Comprehensive Tests (Tab 1: Users & Tab 2: Ro
       expect(component.userFieldMessages['username']).toBeUndefined();
     });
 
-    it('بستن پنجرهٔ کاربر با تغییر ذخیره‌نشده می‌پرسد و بدون تغییر مستقیم می‌بندد', async () => {
-      component.openUserModal(2);
-      mockConfirmDialog.open.mockClear();
-      await component.requestCloseUserModal();
-      expect(mockConfirmDialog.open).not.toHaveBeenCalled();
-      expect(component.isUserModalOpen).toBe(false);
-      component.openUserModal(2);
-      component.userForm.first_name = 'تغییر';
-      mockConfirmDialog.open.mockResolvedValueOnce(false);
-      await component.requestCloseUserModal();
-      expect(component.isUserModalOpen).toBe(true);
-      expect(mockConfirmDialog.open.mock.calls[0][0].message).toContain('تغییرات ذخیره‌نشده‌اند');
-      mockConfirmDialog.open.mockResolvedValueOnce(true);
-      await component.requestCloseUserModal();
-      expect(component.isUserModalOpen).toBe(false);
+    it('بستن پنجرهٔ کاربر با تغییر ذخیره‌نشده نمی‌پرسد و نوشته‌ها با باز کردن دوباره برمی‌گردد', async () => {
+      useMemoryLocalStorage();
+      sessionStorage.setItem('wh_user_profile', JSON.stringify({ id: 1 }));
+      try {
+        component.openUserModal(2);
+        mockConfirmDialog.open.mockClear();
+        component.userForm.first_name = 'تغییر';
+        component.userForm.password = 'Secret123';
+        component.onDraftActivity();
+        await component.requestCloseUserModal();
+        expect(mockConfirmDialog.open).not.toHaveBeenCalled();
+        expect(component.isUserModalOpen).toBe(false);
+
+        // نمونهٔ تازهٔ صفحه (خروج و برگشت)
+        fixture.destroy();
+        const f2 = TestBed.createComponent(Users);
+        const c2 = f2.componentInstance;
+        c2.openUserModal(2);
+        expect(c2.userForm.first_name).toBe('تغییر');
+        expect(c2.userForm.password).toBe('');
+        expect(c2.userDraft.restored()).toBe(true);
+        c2.userDraft.finish();
+        f2.destroy();
+      } finally {
+        sessionStorage.removeItem('wh_user_profile');
+      }
+    });
+
+    it('بستن پنجرهٔ نقش نمی‌پرسد و پیش‌نویس نقش برمی‌گردد', () => {
+      useMemoryLocalStorage();
+      sessionStorage.setItem('wh_user_profile', JSON.stringify({ id: 1 }));
+      try {
+        component.openRoleModal(10);
+        mockConfirmDialog.open.mockClear();
+        component.roleForm.title = 'مدیر تازه';
+        component.onDraftActivity();
+        component.requestCloseRoleModal();
+        expect(mockConfirmDialog.open).not.toHaveBeenCalled();
+        expect(component.isRoleModalOpen).toBe(false);
+        component.openRoleModal(10);
+        expect(component.roleForm.title).toBe('مدیر تازه');
+        expect(component.roleDraft.restored()).toBe(true);
+        component.roleDraft.finish();
+      } finally {
+        sessionStorage.removeItem('wh_user_profile');
+      }
     });
 
     it('پنجره‌ها role=dialog و aria-modal دارند و Escape بالاترین را می‌بندد (رمز یک‌بارمصرف با Escape بسته نمی‌شود)', async () => {
@@ -1381,20 +1427,22 @@ describe('Users & Roles Management Comprehensive Tests (Tab 1: Users & Tab 2: Ro
       expect(groupsErr.textContent).toContain('انتخاب حداقل یک نقش الزامی است');
     });
 
-    it('متد openUserAssignments(5) روی فرم تغییریافته (dirty) ابتدا دیالوگ تایید را باز کرده و در صورت پاسخ منفی ناوبری نمی‌کند', async () => {
+    it('متد openUserAssignments(5) روی فرم تغییریافته بی پرسش می‌رود (نوشته‌ها در پیش‌نویس می‌مانند)؛ فقط جا نشدن تصویر می‌پرسد', async () => {
       component.openUserModal(2);
       component.userForm.first_name = 'تغییر نام';
       mockConfirmDialog.open.mockClear();
       mockRouter.navigate.mockClear();
 
+      vi.spyOn(component.userDraft, 'flush').mockResolvedValueOnce(false);
       mockConfirmDialog.open.mockResolvedValueOnce(false);
       await component.openUserAssignments(5);
-      expect(mockConfirmDialog.open).toHaveBeenCalled();
+      expect(mockConfirmDialog.open).toHaveBeenCalledWith(expect.objectContaining({ title: 'فایل‌ها جا نشدند' }));
       expect(mockRouter.navigate).not.toHaveBeenCalled();
       expect(component.isUserModalOpen).toBe(true);
 
-      mockConfirmDialog.open.mockResolvedValueOnce(true);
+      mockConfirmDialog.open.mockClear();
       await component.openUserAssignments(5);
+      expect(mockConfirmDialog.open).not.toHaveBeenCalled();
       expect(mockRouter.navigate).toHaveBeenCalledWith(['/app/companies', 5], { queryParams: { tab: 'projects' } });
       expect(component.isUserModalOpen).toBe(false);
     });

@@ -12,7 +12,6 @@ import { PermissionService } from '../../../../core/services/permission.service'
 import { ToastService } from '../../../../shared/components/toast/toast.component';
 import { CommunicationService } from '../../../../core/services/communication.service';
 import { NavigationHistoryService } from '../../../../core/services/navigation-history.service';
-import { ChatTasksService } from '../../../../core/services/chat-tasks.service';
 import { ModuleRegistryService } from '../../../../core/modules/module-registry.service';
 import { WorkflowTaskCard } from '../../../../core/models/workflow.model';
 
@@ -47,7 +46,6 @@ describe('MyTasksComponent — group cards from extensions.myTasks.taskGroups', 
         { provide: ToastService, useValue: { success: vi.fn(), info: vi.fn(), warning: vi.fn(), error: vi.fn() } },
         { provide: CommunicationService, useValue: { isChatDrawerOpen: signal(false), isChatAvailable: signal(false) } },
         { provide: NavigationHistoryService, useValue: { canGoBack: () => false, back: () => {} } },
-        { provide: ChatTasksService, useValue: { list: vi.fn().mockResolvedValue([]), act: vi.fn(), get: vi.fn() } },
         { provide: ChangeDetectorRef, useValue: { detectChanges: vi.fn(), markForCheck: vi.fn() } },
         { provide: ModuleRegistryService, useValue: { getExtensions: () => [{ moduleCode: 'demo', extension: { taskGroups: [{
           kind: 'demo_group', groupWhen: (t: WorkflowTaskCard) => t.step_key !== 'step_pay', loadComponent: loader,
@@ -76,12 +74,14 @@ describe('MyTasksComponent — group cards from extensions.myTasks.taskGroups', 
     expect(shape()).toEqual(['G[1,2]', 'G[3,4]', 'T5', 'T6', 'T7']);
   });
 
-  it('an unknown group kind (module not installed) stays single, and the company filter applies before grouping', () => {
+  it('an unknown group kind (module not installed) stays single, and cards of every company stay visible', () => {
     tasks.set([inGroup(1, 7), inGroup(2, 7, { company: { id: 2, name: 'دیگر' } }), inGroup(3, 7),
       task(4, { summary: { title: 'x', task_group: { kind: 'other', id: 1 } } }), task(5, { summary: { title: 'y', task_group: { kind: 'other', id: 1 } } })]);
     expect(shape()).toEqual(['G[1,3]', 'T2', 'T4', 'T5']);
-    component.selectedCompany = '2';
-    expect(shape()).toEqual(['T2']);
+    // فهرست همهٔ شرکت‌هاست (تصمیم کاربر ۲۲ نوامبر ۲۰۲۶): شرکت فعال آن را محدود نمی‌کند
+    (component as any).activeCompany = { activeCompanyId: 2 };
+    tasks.set([...tasks()]);
+    expect(shape()).toEqual(['G[1,3]', 'T2', 'T4', 'T5']);
   });
 
   it('the group component is loaded lazily once per kind', async () => {

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 import { WorkflowOriginStep, WorkflowTaskOrigin } from '../../../core/models/workflow.model';
 import { SvgIconDirective } from '../../icons/svg-icon.directive';
+import { faNumber } from '../../../core/utils/fa-number';
 
 interface ReasonLine {
   who: string;
@@ -71,7 +72,7 @@ export class TaskOriginComponent {
   @Input({ required: true }) set origins(value: ReadonlyArray<WorkflowTaskOrigin | null | undefined> | null) {
     const list = (value ?? []).filter((o): o is WorkflowTaskOrigin => !!o);
     const sources = new Set(list.map(originSourceText));
-    this.source = sources.size === 1 ? [...sources][0] : sources.size > 1 ? `${sources.size.toLocaleString('fa-IR')} مبدأ` : '';
+    this.source = sources.size === 1 ? [...sources][0] : sources.size > 1 ? `${faNumber(sources.size)} مبدأ` : '';
     this.returned = distinctLines(list.filter(o => o.returned));
     this.priorReturns = distinctLines(list.map(o => o.prior_return).filter((p): p is WorkflowOriginStep => !!p));
   }

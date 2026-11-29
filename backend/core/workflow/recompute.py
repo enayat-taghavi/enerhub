@@ -77,7 +77,7 @@ def _skip_lost(spec, instance, task, holders, bundles, now, stats, policy=None) 
     except WorkflowError:
         logger.warning('[workflow] entity missing, task %s left waiting', task.pk)
         return False
-    ctx = _Ctx(spec, obj, instance.section, instance.company_id)
+    ctx = _Ctx(spec, obj, instance.section, instance.company_id, project=instance.project)
     ctx._bundles = bundles
     ctx._policy = policy
     try:
@@ -110,7 +110,7 @@ def recompute_open_tasks(*, company_ids=None, user_ids=None, all_tasks=False, wo
         open_referrals = WorkflowTask.objects.filter(is_open=True, track=WorkflowTask.TRACK_REFERRAL).values('instance_id')
         instances = {
             inst.pk: inst for inst in WorkflowInstance.objects.select_for_update(of=('self',))
-            .select_related('section__project')
+            .select_related('section__project', 'project')
             .filter(Q(status=WorkflowInstance.IN_PROGRESS) | Q(pk__in=open_referrals), pk__in=instance_ids)
             .order_by('pk')
         }
@@ -154,7 +154,7 @@ def recompute_open_tasks(*, company_ids=None, user_ids=None, all_tasks=False, wo
                 target = 0  # کار اجباری بی نفر انتخاب‌شده: هرگز دارندگان نقش
             step_specs[task.pk] = step
             policy = policies.get((inst.company_id, inst.workflow_key))
-            items.append((task.pk, scope_triplet(inst.section, inst.company_id), task.role, task.permission,
+            items.append((task.pk, scope_triplet(inst.section, inst.company_id, project=inst.project), task.role, task.permission,
                           inst.created_by_id, target, inst.allow_substitute,
                           step is not None and (step.creator_may_act or bool(
                               policy is not None and policy.creator_may_approve_own))))

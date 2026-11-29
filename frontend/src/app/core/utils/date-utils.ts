@@ -21,9 +21,10 @@ const RE_STANDARD_DATE = /^\s*(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[T\s](\d{1,2})
 const RE_SEPARATORS = /[^0-9]+/;
 
 /**
- * تبدیل ارقام فارسی (۰-۹) و عربی (٠-٩) به ارقام استاندارد لاتین
+ * تبدیل ارقام فارسی (۰-۹) و عربی (٠-٩) به ارقام استاندارد لاتین (و حذف فاصلهٔ دو سر).
+ * تنها نسخهٔ این تبدیل در برنامه است؛ کپی محلی نسازید.
  */
-export function normalizeDigits(val: string): string {
+export function normalizeDigits(val: string | null | undefined): string {
   if (!val) return '';
   return String(val)
     .trim()

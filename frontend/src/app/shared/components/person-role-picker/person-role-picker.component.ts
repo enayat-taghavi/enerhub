@@ -17,6 +17,7 @@ import { environment } from '../../../../environments/environment';
 import { SKIP_GLOBAL_ERROR_TOAST } from '../../../core/error/error.interceptor';
 import { NetworkStatusService } from '../../../core/services/network-status.service';
 import { SvgIconDirective } from '../../icons/svg-icon.directive';
+import { faNumber } from '../../../core/utils/fa-number';
 
 export type PersonRoleValue = { type: 'user' | 'role'; id: number | string; label: string };
 
@@ -154,7 +155,7 @@ export class PersonRolePickerComponent implements ControlValueAccessor {
     const m = this.max();
     return m !== null && m > 0 && this.value().length >= m;
   });
-  readonly maxFa = computed(() => new Intl.NumberFormat('fa-IR').format(this.max() ?? 0));
+  readonly maxFa = computed(() => faNumber(this.max() ?? 0));
   readonly activeId = computed(() => {
     const i = this.activeIndex();
     return this.open() && i >= 0 && i < this.options().length ? this.optionId(i) : null;

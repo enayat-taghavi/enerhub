@@ -1,4 +1,5 @@
 import { OfflineDatabase, getAllOfflineDbs } from '../offline-db';
+import { faNumber } from '../../utils/fa-number';
 
 /**
  * یادآوری کار ماندهٔ صندوق خروجی (طرح ۳.۱۰ اندروید، گام ۱۲): اگر کاری بیش از ۶ ساعت در صف مانده باشد
@@ -69,7 +70,7 @@ export async function remindStaleOutbox(
  * وگرنه پیام درون برنامه. افزونهٔ بومی اعلان محلی نصب نیست (تصمیم گام ۱۲).
  */
 export async function showStaleOutboxReminder(count: number, inApp: (message: string) => void): Promise<void> {
-  const fa = count.toLocaleString('fa-IR');
+  const fa = faNumber(count);
   const message = `${fa} کار ارسال‌نشده بیش از ۶ ساعت مانده است؛ صندوق خروجی را ببینید`;
   try {
     const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';

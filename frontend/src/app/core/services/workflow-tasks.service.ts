@@ -17,6 +17,8 @@ import {
 import { OfflineSyncService } from './offline-sync.service';
 import { SyncErrorEntry, getCurrentActiveAppScope } from './offline-db';
 import { isServerUnreachable } from './server-reachability';
+import { ModuleRegistryService } from '../modules/module-registry.service';
+import { taskCardCount } from '../utils/workflow-task-groups';
 
 /** کلید نگه‌داری محلی هر کاربر؛ هرگز پاک نمی‌شود، فقط با پاسخ تازهٔ سرور جایگزین می‌شود */
 export const WORKFLOW_TASKS_STORAGE_KEY = (userId: number) => `wh_workflow_tasks_u${userId}`;
@@ -112,8 +114,13 @@ export class WorkflowTasksService {
 
   /** کارهای باز کاربر (حداکثر ۱۰۰ کارت؛ شمارهٔ کل در `count`) */
   readonly tasks = this._tasks.asReadonly();
-  /** شمارهٔ کارهای باز؛ برای شمارندهٔ منو */
-  readonly count = this._count.asReadonly();
+  private readonly moduleRegistry = inject(ModuleRegistryService, { optional: true });
+  /**
+   * شمارهٔ کارهای باز برای شمارنده‌ها؛ هر کارت گروه (مثل یک دستور پرداخت گروهی) یک کار است، همان‌طور که
+   * «کارهای من» نشان می‌دهد. شمارهٔ خام سرور (هر دستور یک کار) فقط برای کارهای بیرون از صفحهٔ بارشده می‌ماند.
+   */
+  readonly count = computed(() => taskCardCount(this._count(), this._tasks(),
+    (this.moduleRegistry?.getExtensions('myTasks') ?? []).flatMap(e => e.extension.taskGroups || [])));
   /** زمان آخرین پاسخ موفق سرور (میلی‌ثانیه) یا null */
   readonly cachedAt = this._cachedAt.asReadonly();
   /** دادهٔ نمایش‌داده از حافظهٔ دستگاه است و تأیید تازهٔ سرور ندارد */

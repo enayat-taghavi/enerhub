@@ -1,0 +1,209 @@
+<div
+  class="reminders-list-page w-full flex flex-col gap-4 min-w-0"
+  dir="rtl"
+  data-testid="reminders-list-page"
+>
+  @if (!isOnline) {
+    <div role="status" class="rounded-2xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-bold px-3 py-2.5 flex items-center gap-2" data-testid="reminders-offline">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="wifi-off" class="shrink-0 text-amber-600" aria-hidden="true"></svg>
+      <span>آفلاین هستید؛ یادآوری‌های ذخیره‌شده نمایش داده می‌شوند و تغییرات تازه در صف ارسال می‌مانند.</span>
+    </div>
+  }
+
+  <div class="bg-surface rounded-2xl border border-line p-2.5 sm:p-3 shadow-sm flex items-center justify-between gap-3 min-w-0">
+    <app-tab-bar
+      [tabs]="tabs"
+      [active]="activeTab"
+      idPrefix="reminders"
+      (activeChange)="onTabChange($event)"
+    />
+  </div>
+
+  @if (actionError) {
+    <div role="alert" class="rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-bold text-rose-700" data-testid="reminders-action-error">
+      {{ actionError }}
+    </div>
+  }
+
+  @if (loading && rows.length === 0 && visiblePendingCreates.length === 0) {
+    <div role="status" aria-busy="true" data-testid="reminders-loading">
+      <app-loading-skeleton type="card" [count]="3" />
+      <span class="sr-only">در حال بارگذاری یادآوری‌ها</span>
+    </div>
+  } @else if (errorMessage && rows.length === 0 && visiblePendingCreates.length === 0) {
+    <div role="alert" class="bg-rose-50 border border-rose-200/90 rounded-2xl p-6 text-center flex flex-col items-center gap-3 shadow-sm" data-testid="reminders-error">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" class="text-rose-600" aria-hidden="true"></svg>
+      <p class="text-xs sm:text-sm font-bold text-rose-700">{{ errorMessage }}</p>
+      <button type="button" appAction="refresh" label="تلاش دوباره" display="label" size="sm" (click)="refresh()" data-testid="reminders-retry-btn"></button>
+    </div>
+  } @else {
+    @if (errorMessage) {
+      <div role="alert" class="bg-rose-50 border border-rose-200/90 rounded-2xl px-3 py-2.5 flex items-center justify-between gap-2 text-xs" data-testid="reminders-error-banner">
+        <span class="font-bold text-rose-700">{{ errorMessage }}</span>
+        <button type="button" appAction="refresh" label="تلاش دوباره" display="label" size="sm" (click)="refresh()"></button>
+      </div>
+    }
+
+    @if (isEmpty) {
+      <div class="bg-surface rounded-2xl border border-line p-8 text-center flex flex-col items-center gap-2 shadow-sm" data-testid="reminders-empty">
+        <div class="w-12 h-12 rounded-full bg-surface-muted flex items-center justify-center text-fg-muted">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="bell" aria-hidden="true"></svg>
+        </div>
+        <h2 class="text-sm font-black text-fg">
+          {{ activeTab === 'open' ? 'یادآوری پیش‌رویی نیست' : 'یادآوری گذشته‌ای نیست' }}
+        </h2>
+      </div>
+    } @else {
+      <div class="flex flex-col gap-2.5" [id]="'reminders-panel-' + activeTab" role="tabpanel" [attr.aria-labelledby]="'reminders-tab-' + activeTab">
+        @for (pending of visiblePendingCreates; track pending.entitySyncId) {
+          <article
+            aria-disabled="true"
+            class="rounded-2xl border border-dashed border-amber-300 bg-amber-50/40 p-3.5 sm:p-4 flex flex-col gap-2 opacity-85 select-none"
+            data-testid="reminders-pending-row"
+          >
+            <div class="flex items-start justify-between gap-2 flex-wrap">
+              <div class="flex flex-col gap-1 min-w-0">
+                <span class="text-xs sm:text-sm font-black text-fg break-words">{{ pendingDisplayTitle(pending) }}</span>
+                @if (pending.title && pending.note) {
+                  <p class="text-xs text-fg-muted whitespace-pre-wrap break-words">{{ pending.note }}</p>
+                }
+              </div>
+              <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap" data-testid="reminders-pending-badge">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="cloud-upload" aria-hidden="true"></svg>
+                <span>در صف ارسال</span>
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-[11px] text-fg-muted">
+              @if (formatPendingTime(pending.remindAt); as shamsiTime) {
+                <span class="inline-flex items-center gap-1 tabular-nums">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="clock" aria-hidden="true"></svg>
+                  <bdi>{{ shamsiTime }}</bdi>
+                </span>
+              }
+              @if (pending.recurrence !== 'none') {
+                <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80">
+                  {{ recurrenceLabel(pending.recurrence) }}
+                </span>
+              }
+            </div>
+          </article>
+        }
+
+        @for (row of rows; track row.id) {
+          <article
+            class="rounded-2xl border border-line bg-surface p-3.5 sm:p-4 shadow-sm flex flex-col gap-2.5 min-w-0"
+            data-testid="reminders-row"
+          >
+            <div class="flex items-start justify-between gap-2 flex-wrap">
+              <div class="flex flex-col gap-1 min-w-0 flex-1">
+                <div class="flex items-center gap-2 flex-wrap min-w-0">
+                  <h2 class="text-xs sm:text-sm font-black text-fg break-words" data-testid="reminders-row-title">{{ displayTitle(row) }}</h2>
+                  @if (row.recurrence !== 'none') {
+                    <span
+                      class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 whitespace-nowrap"
+                      data-testid="reminders-recurrence-badge"
+                    >
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="rotate-ccw" aria-hidden="true"></svg>
+                      <span>{{ recurrenceLabel(row.recurrence, row.recurrence_fa) }}</span>
+                    </span>
+                  }
+                  @if (isPendingRow(row.id)) {
+                    <span
+                      class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap"
+                      data-testid="reminders-pending-badge"
+                    >
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="cloud-upload" aria-hidden="true"></svg>
+                      <span>در صف ارسال</span>
+                    </span>
+                  }
+                </div>
+
+                @if (row.title && row.note) {
+                  <p class="text-xs text-fg-muted whitespace-pre-wrap break-words">{{ row.note }}</p>
+                }
+                @if (row.message_text && (row.title || row.note)) {
+                  <p class="text-[11px] text-fg-muted bg-surface-muted rounded-xl px-2.5 py-1.5 border border-line/70 line-clamp-2">
+                    @if (row.sender_name) {
+                      <span class="font-bold text-fg">{{ row.sender_name }}: </span>
+                    }
+                    <span>{{ row.message_text }}</span>
+                  </p>
+                }
+              </div>
+
+              @if (row.remind_at_shamsi) {
+                <span class="inline-flex items-center gap-1 text-[11px] font-bold text-fg-muted tabular-nums shrink-0" data-testid="reminders-row-time">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="clock" aria-hidden="true"></svg>
+                  <bdi>{{ row.remind_at_shamsi }}</bdi>
+                </span>
+              }
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-line/60">
+              <div class="flex flex-wrap items-center gap-2 min-w-0">
+                @if (row.task_id) {
+                  <button
+                    type="button"
+                    (click)="openTask(row.task_id)"
+                    title="باز کردن کار مرتبط"
+                    aria-label="باز کردن کار مرتبط"
+                    data-testid="reminders-task-link"
+                    class="min-h-[40px] sm:min-h-[32px] px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer max-w-full"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="check-square" class="shrink-0" aria-hidden="true"></svg>
+                    <span class="truncate">{{ row.task_title || 'کار مرتبط' }}</span>
+                  </button>
+                }
+                @if (row.message_id && row.conversation_id) {
+                  <button
+                    type="button"
+                    (click)="openMessage(row)"
+                    title="باز کردن پیام"
+                    aria-label="باز کردن پیام"
+                    data-testid="reminders-message-link"
+                    class="min-h-[40px] sm:min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="message-square" class="shrink-0" aria-hidden="true"></svg>
+                    <span>باز کردن پیام</span>
+                  </button>
+                }
+              </div>
+
+              @if (row.is_open) {
+                <div class="flex flex-wrap items-center gap-2 ms-auto">
+                  <button
+                    type="button"
+                    appAction="edit"
+                    label="ویرایش"
+                    display="label"
+                    size="sm"
+                    title="ویرایش یادآوری"
+                    aria-label="ویرایش یادآوری"
+                    [disabled]="isPendingRow(row.id) || busyId === row.id"
+                    (click)="editReminder(row)"
+                    data-testid="reminders-edit-btn"
+                  ></button>
+                  <button
+                    type="button"
+                    appAction="close"
+                    tone="rose"
+                    label="لغو یادآوری"
+                    display="label"
+                    size="sm"
+                    title="لغو یادآوری"
+                    aria-label="لغو یادآوری"
+                    [confirmGuarded]="true"
+                    [busy]="busyId === row.id"
+                    [disabled]="isPendingRow(row.id) || busyId === row.id"
+                    (click)="cancelReminder(row)"
+                    data-testid="reminders-cancel-btn"
+                  ></button>
+                </div>
+              }
+            </div>
+          </article>
+        }
+      </div>
+    }
+  }
+</div>

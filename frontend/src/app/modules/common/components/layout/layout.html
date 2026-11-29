@@ -23,7 +23,7 @@
 
     <nav class="flex-1 p-3 overflow-y-auto overflow-x-hidden flex flex-col" [ngClass]="{'md:px-1.5': isDesktopSidebarCollapsed}" id="sidebar-nav">
       <!-- دکمهٔ ثابت «کار من» در منوی اصلی کاربر -->
-      <div class="space-y-0.5 shrink-0" [ngClass]="(isCompaniesShell || store.isWarehouseContext() || primaryNavItems().length > 0) ? 'pb-3 mb-3 border-b border-slate-800/60' : ''">
+      <div class="space-y-0.5 shrink-0" [ngClass]="(showCompaniesLink || store.isWarehouseContext() || primaryNavItems().length > 0) ? 'pb-3 mb-3 border-b border-slate-800/60' : ''">
         <button
           type="button"
           data-testid="sidebar-my-tasks"
@@ -65,14 +65,14 @@
         </button>
       </div>
 
-      <!-- پوستهٔ «شرکت‌ها» (حالت محدود استودیو): منوی کناری فقط شرکت‌ها و بایگانی مجاز -->
-      @if (isCompaniesShell) {
+      <!-- تنها پیوند شرکت: استودیوی شرکت (مدارک و پروژه‌ها تب‌های همان صفحه‌اند) -->
+      @if (showCompaniesLink) {
         <div class="space-y-0.5 shrink-0">
           <button
             type="button"
             (click)="openCompaniesList()"
-            [attr.aria-current]="isCompanyDocumentsActive() ? null : 'page'"
-            [class.active]="!isCompanyDocumentsActive()"
+            [attr.aria-current]="isCompaniesShell ? 'page' : null"
+            [class.active]="isCompaniesShell"
             [class.md:flex-col]="isDesktopSidebarCollapsed"
             [class.md:justify-center]="isDesktopSidebarCollapsed"
             [class.md:gap-1]="isDesktopSidebarCollapsed"
@@ -112,17 +112,34 @@
         </button>
       </div>
 
-      <!-- منوی شخصی مستقل از نقش (مثل «تن‌خواه من») -->
+      <!-- منوی شخصی مستقل از نقش (مثل «کارها» و «تن‌خواه من») -->
       @if (!store.isWarehouseContext() && personalNavItems().length > 0) {
         <div class="mt-3 pt-3 border-t border-slate-800/60 space-y-0.5 shrink-0">
           @for (item of personalNavItems(); track item.id) {
-            <button type="button" (click)="switchTab(item.id)" [class.active]="currentTab === item.id" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" [class.md:py-2]="isDesktopSidebarCollapsed" [attr.aria-current]="currentTab === item.id ? 'page' : null" class="sidebar-link w-full min-h-[40px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all group cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/80" [title]="item.label" [attr.aria-label]="item.label">
-              <span class="shrink-0">@if (menuIcon(item.icon); as icon) {<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="icon"></svg>}</span>
+            <button type="button" (click)="switchTab(item.id)" [attr.data-testid]="'sidebar-personal-' + item.id" [class.active]="currentTab === item.id" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" [class.md:py-2]="isDesktopSidebarCollapsed" [attr.aria-current]="currentTab === item.id ? 'page' : null" class="sidebar-link w-full min-h-[40px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all group cursor-pointer text-slate-400 hover:text-white hover:bg-slate-800/80" [title]="item.label" [attr.aria-label]="personalItemBadge(item) > 0 ? item.label + '، ' + personalItemBadge(item) + ' مورد' : item.label">
+              <span class="relative shrink-0 flex items-center justify-center">
+                @if (menuIcon(item.icon); as icon) {<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="icon" aria-hidden="true"></svg>}
+                @if (isDesktopSidebarCollapsed && personalItemBadge(item) > 0) {
+                  <span data-testid="personal-nav-badge-collapsed" class="hidden md:flex absolute -top-1.5 -end-2 min-w-[18px] h-[18px] text-white text-[10px] font-mono font-black tabular-nums rounded-full items-center justify-center px-1 bg-rose-600 border border-slate-900 shadow-sm" aria-hidden="true">
+                    {{ personalItemBadge(item) > 99 ? '+99' : personalItemBadge(item) }}
+                  </span>
+                }
+              </span>
               @if (isDesktopSidebarCollapsed) {
                 <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">{{ item.shortLabel || item.label }}</span>
-                <span class="md:hidden">{{item.label}}</span>
+                <span class="md:hidden truncate flex-1 text-start">{{item.label}}</span>
+                @if (personalItemBadge(item) > 0) {
+                  <span data-testid="personal-nav-badge" class="md:hidden text-[10px] font-mono font-black tabular-nums px-1.5 py-0.5 rounded-full bg-rose-600 text-white min-w-[20px] text-center shrink-0" aria-hidden="true">
+                    {{ personalItemBadge(item) > 99 ? '+99' : personalItemBadge(item) }}
+                  </span>
+                }
               } @else {
-                <span>{{item.label}}</span>
+                <span class="truncate flex-1 text-start">{{item.label}}</span>
+                @if (personalItemBadge(item) > 0) {
+                  <span data-testid="personal-nav-badge" class="text-[10px] font-mono font-black tabular-nums px-1.5 py-0.5 rounded-full bg-rose-600 text-white min-w-[20px] text-center shrink-0" aria-hidden="true">
+                    {{ personalItemBadge(item) > 99 ? '+99' : personalItemBadge(item) }}
+                  </span>
+                }
               }
             </button>
           }
@@ -130,35 +147,6 @@
       }
 
       }
-
-      <!-- Dedicated Standalone Company Documents Archive Link (دسترسی مستقل و فارغ از شغل به اسناد شرکت‌های مجاز) -->
-      <div *ngIf="(isCompaniesShell || !store.isWarehouseContext()) && isCompanyDocumentsArchiveSupported && hasCompanyDocumentsAccess" class="mt-2 pt-2 border-t border-slate-800/70 shrink-0">
-        <button
-          type="button"
-          (click)="openCompanyDocuments()"
-          [attr.aria-current]="isCompanyDocumentsActive() ? 'page' : null"
-          [class.active]="isCompanyDocumentsActive()"
-          [class.md:flex-col]="isDesktopSidebarCollapsed"
-          [class.md:justify-center]="isDesktopSidebarCollapsed"
-          [class.md:gap-1]="isDesktopSidebarCollapsed"
-          [class.md:px-1]="isDesktopSidebarCollapsed"
-          [class.md:py-2]="isDesktopSidebarCollapsed"
-          class="sidebar-link w-full min-h-[40px] flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all group cursor-pointer text-slate-300 hover:text-white hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          title="بایگانی اسناد و مدارک رسمی شرکت‌ها">
-          <div class="flex items-center gap-3" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:w-full]="isDesktopSidebarCollapsed">
-            <span class="shrink-0 text-indigo-400"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="file-text"></svg></span>
-            @if (isDesktopSidebarCollapsed) {
-              <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">اسناد شرکت‌ها</span>
-              <span class="md:hidden">بایگانی اسناد شرکت‌ها</span>
-            } @else {
-              <span>بایگانی اسناد شرکت‌ها</span>
-            }
-          </div>
-          <span [class.md:hidden]="isDesktopSidebarCollapsed" class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-            حقوقی
-          </span>
-        </button>
-      </div>
 
       @if (!isCompaniesOnlyShell) {
       <!-- Dedicated Collapsible Org Admin Section (منوی راهبر تشکیلات - ساختار سازمانی) -->
@@ -409,18 +397,33 @@
 
       <!-- بخش اختصاصی سامانه‌های دیگر (ماژول‌های نصب‌شدهٔ فاقد سوییچر انبار) -->
       @if (!store.isWarehouseContext() && otherModuleNavSections().length > 0) {
+        @for (sec of otherModuleNavSections(); track sec.module.code) {
         <div class="mt-3 pt-3 border-t border-slate-800/60 shrink-0">
-          <div [class.md:hidden]="isDesktopSidebarCollapsed" class="px-3 py-1.5 text-[10px] font-black tracking-wider text-slate-400 uppercase flex items-center justify-between">
-            <span>سامانه‌های دیگر</span>
-            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
-              {{ otherModuleTotalItemsCount.toLocaleString('fa-IR') }}
-            </span>
-          </div>
-          <div class="mt-1 space-y-0.5">
-            @for (sec of otherModuleNavSections(); track sec.module.code) {
-              @if (otherModuleNavSections().length > 1) {
-                <div [class.md:hidden]="isDesktopSidebarCollapsed" class="px-3 pt-2 pb-1 text-[10px] font-bold text-slate-500 truncate">{{ sec.module.titleFa }}</div>
+          <!-- سرعنوان باز/بسته (مثل منوی راهبر تشکیلات) -->
+          <button type="button" (click)="toggleModuleNavSection(sec.module.code, $event)" [attr.aria-expanded]="isModuleNavSectionOpen(sec.module.code)" [attr.data-testid]="'module-nav-toggle-' + sec.module.code" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:justify-center]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:px-1]="isDesktopSidebarCollapsed" class="w-full min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 transition-all cursor-pointer group select-none" [title]="'باز/بسته کردن ' + sec.module.titleFa">
+            <div class="flex items-center gap-2.5 min-w-0" [class.md:flex-col]="isDesktopSidebarCollapsed" [class.md:gap-1]="isDesktopSidebarCollapsed" [class.md:w-full]="isDesktopSidebarCollapsed">
+              <span class="text-sky-400 text-xs flex items-center justify-center w-6 h-6 rounded-lg bg-sky-950/70 border border-sky-800/60 shadow-sm shrink-0 group-hover:border-sky-600 transition-colors">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="menuIcon(sec.module.icon, 'folder')" aria-hidden="true"></svg>
+              </span>
+              @if (isDesktopSidebarCollapsed) {
+                <span class="hidden md:inline-flex items-center justify-center gap-0.5 text-[10px] font-black tracking-tight text-slate-200 group-hover:text-white leading-tight">
+                  <span class="truncate">{{ sec.module.titleFa }}</span>
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform duration-200 text-slate-400" [class.rotate-180]="isModuleNavSectionOpen(sec.module.code)" appIcon="chevron-down" aria-hidden="true"></svg>
+                </span>
+                <span class="md:hidden truncate text-[11px] font-black tracking-tight text-slate-200 group-hover:text-white">{{ sec.module.titleFa }}</span>
+              } @else {
+                <span class="truncate text-[11px] font-black tracking-tight text-slate-200 group-hover:text-white">{{ sec.module.titleFa }}</span>
               }
+            </div>
+            <div [class.md:hidden]="isDesktopSidebarCollapsed" class="flex items-center gap-1.5 shrink-0">
+              <span class="text-[10px] font-mono font-black px-1.5 py-0.5 rounded-md bg-slate-800/90 text-slate-400 group-hover:text-sky-300 border border-slate-700/80">
+                {{ sec.items.length | faNumber }}
+              </span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="transition-transform duration-200 text-slate-500 group-hover:text-slate-300" [class.rotate-180]="isModuleNavSectionOpen(sec.module.code)" appIcon="chevron-down" aria-hidden="true"></svg>
+            </div>
+          </button>
+          @if (isModuleNavSectionOpen(sec.module.code)) {
+          <div [class.md:ps-0]="isDesktopSidebarCollapsed" [class.md:ms-0]="isDesktopSidebarCollapsed" [class.md:border-s-0]="isDesktopSidebarCollapsed" class="mt-1 space-y-0.5 ps-2.5 border-s-2 border-sky-500/40 ms-3">
               @for (item of sec.items; track item.id) {
                 <button
                   type="button"
@@ -448,9 +451,10 @@
                   }
                 </button>
               }
-            }
           </div>
+          }
         </div>
+        }
       }
 
       <div *ngIf="store.isWarehouseContext()" class="mt-6 pt-4 border-t border-slate-800/60 flex flex-col gap-3 shrink-0">

@@ -8,6 +8,7 @@ import {
   SimpleChanges,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { BodyPortalDirective } from '../../directives/body-portal.directive';
 import { SvgIconDirective } from '../../icons/svg-icon.directive';
 import {
   ExportColumnDef,
@@ -19,6 +20,7 @@ import {
 
 @Component({
   selector: 'app-export-dialog',
+  hostDirectives: [BodyPortalDirective],
   standalone: true,
   imports: [CommonModule, SvgIconDirective],
   templateUrl: './export-dialog.component.html',

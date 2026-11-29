@@ -24,7 +24,7 @@ EVENT_TYPE = 'workflow_task'
 
 # کلیدهای رویداد که به کلاینت می‌روند؛ user_ids هرگز
 PUBLIC_KEYS = ('task_id', 'instance_id', 'workflow_key', 'entity_kind', 'entity_id', 'step_key', 'company_id',
-               'section_id', 'actor_id')
+               'project_id', 'section_id', 'actor_id')
 
 MESSAGES_FA = {
     events.RECEIVED: 'کار تازه‌ای در کارتابل شما رسید',

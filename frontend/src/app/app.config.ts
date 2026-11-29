@@ -11,6 +11,7 @@ import { errorInterceptor } from './core/error/error.interceptor';
 import { GlobalErrorHandler } from './core/error/global-error-handler';
 import { offlineInterceptor } from './core/interceptors/offline.interceptor';
 import { apiOriginInterceptor } from './core/interceptors/api-origin.interceptor';
+import { uploadPhotoInterceptor } from './core/interceptors/upload-photo.interceptor';
 import { CustomRouteReuseStrategy } from './core/strategies/custom-route-reuse-strategy';
 import { OfflineSyncService } from './core/services/offline-sync.service';
 import { CacheWarmupService } from './core/services/cache-warmup.service';
@@ -45,7 +46,7 @@ export const appConfig: ApplicationConfig = {
       }),
     ),
     provideHttpClient(
-      withInterceptors([authInterceptor, errorInterceptor, offlineInterceptor, apiOriginInterceptor])
+      withInterceptors([authInterceptor, errorInterceptor, uploadPhotoInterceptor, offlineInterceptor, apiOriginInterceptor])
     ),
     ...(isNativePlatform()
       ? [

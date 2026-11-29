@@ -48,6 +48,7 @@ def build_payload(kind, instance, task, user_ids, actor_id=None, step_key=None) 
         'user_ids': sorted({int(u) for u in user_ids if u}),
         'actor_id': actor_id,
         'company_id': instance.company_id,
+        'project_id': instance.project_id,
         'section_id': instance.section_id,
     }
 

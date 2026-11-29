@@ -325,6 +325,9 @@ describe('CompanyWorkflowTabComponent', () => {
     const dialog = mockConfirmDialog.open.mock.calls[0][0];
     expect(dialog.message).toContain('۳ سند جلو می‌رود');
     expect(dialog.message).toContain('۱ سند گیرنده‌اش عوض می‌شود');
+    expect(dialog.details).toContain('نمونه:');
+    expect(dialog.details).toContain('• فاکتور ۵');
+    expect(dialog.extraText).toBeUndefined();
     expect(mockWorkflowApi.saveCompanyPolicy).toHaveBeenCalledWith(1, '', expect.any(Object), 'tok-1');
     expect(mockToast.show).toHaveBeenCalledWith('success', 'تنظیم ذخیره شد.');
     expect(component.savingPolicyKey).toBeNull();

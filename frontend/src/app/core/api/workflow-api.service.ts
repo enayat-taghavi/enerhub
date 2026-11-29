@@ -51,6 +51,11 @@ export class WorkflowApiService {
     return this.api.post<WorkflowInstanceState>(`${WF}/tasks/${taskId}/action`, body, WorkflowApiService.direct());
   }
 
+  /** «حذف» سند از کارت «کارهای من» (فقط آنلاین؛ قاعده‌ها و نسخهٔ ممیزی با ماژول سند) */
+  deleteTaskDocument(taskId: number): Observable<{ message: string }> {
+    return this.api.post<{ message: string }>(`${WF}/tasks/${taskId}/delete-document`, {}, WorkflowApiService.direct());
+  }
+
   /** علامت خواندن کارت ارجاع؛ ناهمسان و تکرارپذیر */
   markTaskRead(taskId: number): Observable<{ read: boolean }> {
     return this.api.post<{ read: boolean }>(`${WF}/tasks/${taskId}/read`, {}, WorkflowApiService.direct());

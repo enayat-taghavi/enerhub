@@ -2,13 +2,12 @@ import { Component, ElementRef, effect, inject, OnDestroy } from '@angular/core'
 import { CommonModule } from '@angular/common';
 import { SvgIconDirective } from '../../icons/svg-icon.directive';
 import { DomainMigrationService } from '../../../core/services/domain-migration.service';
-
-const faNumber = new Intl.NumberFormat('fa-IR');
+import { FaNumberPipe } from '../../pipes/fa-number.pipe';
 
 @Component({
   selector: 'app-domain-migration-banner',
   standalone: true,
-  imports: [CommonModule, SvgIconDirective],
+  imports: [FaNumberPipe, CommonModule, SvgIconDirective],
   host: { class: 'block' },
   template: `
     @if (migration.showBanner()) {
@@ -33,12 +32,12 @@ const faNumber = new Intl.NumberFormat('fa-IR');
                 @case ('pending') {
                   @if (migration.pendingSyncCount() + migration.pendingPhotoCount() > 0) {
                     <p class="font-bold">
-                      {{ fa(migration.pendingSyncCount() + migration.pendingPhotoCount()) }} تغییر یا عکس هنوز به سرور نرسیده است. برای حفظ داده‌ها، انتقال پس از ارسال آن‌ها انجام می‌شود؛ اتصال اینترنت را برقرار نگه دارید.
+                      {{ migration.pendingSyncCount() + migration.pendingPhotoCount() | faNumber }} تغییر یا عکس هنوز به سرور نرسیده است. برای حفظ داده‌ها، انتقال پس از ارسال آن‌ها انجام می‌شود؛ اتصال اینترنت را برقرار نگه دارید.
                     </p>
                   }
                   @if (migration.pendingDraftCount() > 0) {
                     <p class="font-bold">
-                      {{ fa(migration.pendingDraftCount()) }} پیش‌نویس محلی پرسنل در این مرورگر هست؛ آن را ثبت یا حذف کنید تا انتقال انجام شود.
+                      {{ migration.pendingDraftCount() | faNumber }} پیش‌نویس محلی پرسنل در این مرورگر هست؛ آن را ثبت یا حذف کنید تا انتقال انجام شود.
                     </p>
                   }
                 }
@@ -106,9 +105,6 @@ export class DomainMigrationBannerComponent implements OnDestroy {
     });
   }
 
-  protected fa(n: number): string {
-    return faNumber.format(n);
-  }
 
   protected onMove(): void {
     if (this.migration.isChecking()) return;

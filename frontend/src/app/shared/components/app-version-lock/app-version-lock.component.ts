@@ -6,14 +6,15 @@ import { AppVersionService } from '../../../core/platform/app-version.service';
 import { OfflineSyncService } from '../../../core/services/offline-sync.service';
 import { openExternal } from '../../../core/platform/external-link';
 import { ModalFocus } from '../../../core/utils/modal-focus';
+import { faNumber } from '../../../core/utils/fa-number';
+import { FaNumberPipe } from '../../pipes/fa-number.pipe';
 
-const faNumber = new Intl.NumberFormat('fa-IR');
 export const EMERGENCY_SEND_ERROR_TEXT = 'خطا در ارسال اطلاعات به سرور؛ دوباره تلاش کنید';
 
 @Component({
   selector: 'app-version-lock',
   standalone: true,
-  imports: [CommonModule, SvgIconDirective],
+  imports: [FaNumberPipe, CommonModule, SvgIconDirective],
   template: `
     @if (versionService.state() === 'locked') {
       <div
@@ -54,7 +55,7 @@ export const EMERGENCY_SEND_ERROR_TEXT = 'خطا در ارسال اطلاعات 
               </span>
               <div class="text-xs text-amber-900 leading-relaxed font-bold">
                 @if (unsentCount() > 0) {
-                  <span>شما دارای {{ fa(unsentCount()) }} رکورد ذخیره‌نشده در صف محلی هستید.</span>
+                  <span>شما دارای {{ unsentCount() | faNumber }} رکورد ذخیره‌نشده در صف محلی هستید.</span>
                 } @else {
                   <span>تمام اطلاعات محلی قبلاً به سرور منتقل شده است.</span>
                 }
@@ -230,9 +231,6 @@ export class AppVersionLockComponent implements OnInit, OnDestroy {
     }
   }
 
-  public fa(n: number): string {
-    return faNumber.format(n);
-  }
 
   public focusUpdateButton(): void {
     if (typeof document === 'undefined') return;
@@ -280,7 +278,7 @@ export class AppVersionLockComponent implements OnInit, OnDestroy {
       if (count === 0) {
         this.emergencyStatusMessage.set('ارسال با موفقیت انجام شد.');
       } else {
-        this.emergencyStatusMessage.set(`هنوز ${this.fa(count)} رکورد ارسال نشده است؛ دوباره تلاش کنید`);
+        this.emergencyStatusMessage.set(`هنوز ${faNumber(count)} رکورد ارسال نشده است؛ دوباره تلاش کنید`);
       }
     } catch {
       this.emergencyStatusMessage.set(EMERGENCY_SEND_ERROR_TEXT);

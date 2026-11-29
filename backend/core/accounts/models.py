@@ -192,6 +192,7 @@ AUDIT_MODULES = {
     'settings': 'تنظیمات سیستم و انبار',
     'system': 'رویدادهای سیستمی',
     'workflow': 'گردش کار (سقف، تنظیمات و جانشین)',
+    'integrations': 'سامانه‌های خارجی',
 }
 
 
@@ -339,6 +340,8 @@ class UserDeviceSession(models.Model):
     pending_queue_count = models.PositiveIntegerField(default=0, verbose_name="تعداد تراکنش‌های معلق صف")
     conflict_count = models.PositiveIntegerField(default=0, verbose_name="تعداد تداخل‌های حل‌نشده")
     is_revoked = models.BooleanField(default=False, db_index=True, verbose_name="آیا نشست ابطال شده است؟")
+    # HMAC شناسهٔ پنهان مرورگر (login_alerts.device_key)؛ با «پایان نشست» ورودهای همین کلید ناآشنا می‌شوند
+    device_key = models.CharField(max_length=40, blank=True, default='', verbose_name="کلید دستگاه")
     last_heartbeat = models.DateTimeField(auto_now=True, db_index=True, verbose_name="آخرین پالس زنده")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="زمان شروع نشست")
 

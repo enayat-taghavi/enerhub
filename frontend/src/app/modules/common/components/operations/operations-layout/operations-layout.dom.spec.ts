@@ -356,7 +356,7 @@ describe('OperationsLayoutComponent DOM & Modular Navigation Tests', () => {
       expect(opComp.isMobileMenuOpen()).toBe(true);
     });
 
-    it('دکمه «کار من» در سایدبار و هدر مرکز عملیات رندر می‌شود و openMyTasks به /app/my-tasks می‌رود', async () => {
+    it('دکمه «کار من» در سایدبار و هدر مرکز عملیات رندر می‌شود و openMyTasks به /app/tasks می‌رود', async () => {
       mockRouter.navigateByUrl = vi.fn();
       TestBed.overrideComponent(OperationsLayoutComponent, {
         set: {
@@ -393,7 +393,7 @@ describe('OperationsLayoutComponent DOM & Modular Navigation Tests', () => {
       expect(sidebarBtn.textContent).toContain('کار من');
 
       sidebarBtn.click();
-      expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('/app/my-tasks');
+      expect(mockRouter.navigateByUrl).toHaveBeenCalledWith('/app/tasks');
     });
   });
 });

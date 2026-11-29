@@ -40,7 +40,7 @@
             <div class="flex flex-wrap gap-x-3 text-[10px] text-fg-muted">
               <span data-testid="my-device-last-seen" [ngClass]="d.is_online ? 'text-emerald-700 font-bold' : ''">{{ lastSeen(d) }}</span>
               @if (d.ip_address) { <span>نشانی <bdi class="font-mono">{{ d.ip_address }}</bdi></span> }
-              @if (d.tab_count > 1) { <span>{{ d.tab_count.toLocaleString('fa-IR') }} پنجره</span> }
+              @if (d.tab_count > 1) { <span>{{ d.tab_count | faNumber }} پنجره</span> }
             </div>
           </div>
           @if (!d.is_current) {

@@ -4,6 +4,7 @@ import { SvgIconDirective } from '../../icons/svg-icon.directive';
 import { PwaUpdateService } from '../../../core/services/pwa-update.service';
 import { OfflineSyncService } from '../../../core/services/offline-sync.service';
 import { applyLiveUpdateNow, liveUpdateReady } from '../../../core/platform/live-update';
+import { faNumber } from '../../../core/utils/fa-number';
 
 /**
  * نوار ماندگار پایین صفحه برای «نسخهٔ تازه آماده است» (طرح ۲.۵ ص۷).
@@ -136,7 +137,7 @@ export class UpdateBarComponent {
   /** درصد دریافت با رقم فارسی (۴۵٪)؛ تا معلوم نشدن درصد خالی است */
   public readonly progressLabel = computed(() => {
     const p = this.pwaUpdate.updateProgress();
-    return p === null ? '' : `${p.toLocaleString('fa-IR')}٪`;
+    return p === null ? '' : `${faNumber(p)}٪`;
   });
 
   private readonly offlineSync = OfflineSyncService.getInstance();

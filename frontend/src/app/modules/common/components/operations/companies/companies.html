@@ -12,7 +12,7 @@
         <div class="flex items-center gap-x-2 gap-y-1 flex-wrap">
           <h1 class="text-sm md:text-base font-black text-slate-800">{{ isRestricted ? 'شرکت‌های من' : 'مدیریت شرکت‌ها و هلدینگ' }}</h1>
           <span class="whitespace-nowrap tabular-nums text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">
-            {{ fa(companies.length) }} شرکت
+            {{ companies.length | faNumber }} شرکت
           </span>
           <span *ngIf="!isOnline" class="whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1">
             <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
@@ -35,7 +35,7 @@
       @if (canImportExcel) {
         <button type="button" appAction="import-excel" label="ورود شرکت‌ها از اکسل" (click)="isExcelModalOpen = true"></button>
       }
-      <button type="button" appAction="refresh" label="به‌روزرسانی داده‌ها" [busy]="isLoading" (click)="loadCompanies()"></button>
+      <button type="button" appAction="refresh" live label="به‌روزرسانی داده‌ها" [busy]="isLoading" (click)="loadCompanies()"></button>
       @if (!isRestricted) {
         <div class="h-6 w-px bg-slate-200 mx-1" aria-hidden="true"></div>
         <button type="button" appAction="create" label="ثبت شرکت جدید" (click)="openCreateModal()"></button>
@@ -55,7 +55,7 @@
       <div class="flex items-center gap-2">
         <span class="text-xs font-black text-slate-700">فهرست شرکت‌های ثبت‌شده</span>
         <span class="whitespace-nowrap tabular-nums text-[10px] text-slate-500 font-bold bg-slate-200/70 px-2 py-0.5 rounded-full">
-          {{ fa(filteredCompanies.length) }} مورد
+          {{ filteredCompanies.length | faNumber }} مورد
         </span>
       </div>
 
@@ -129,7 +129,7 @@
           </tr>
 
           <tr *ngFor="let company of filteredCompanies; let i = index" class="hover:bg-indigo-50/20 transition-colors">
-            <td class="py-3 px-3.5 text-center tabular-nums text-slate-400">{{ fa(i + 1) }}</td>
+            <td class="py-3 px-3.5 text-center tabular-nums text-slate-400">{{ i + 1 | faNumber }}</td>
             <td class="py-3 px-3.5">
               <span dir="ltr" class="font-mono font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md text-[11px]">
                 {{ company.code }}
@@ -430,6 +430,8 @@
 
         <ng-container *ngIf="!studioLoading && !studioLoadError">
 
+        <app-draft-restored-bar [draft]="draft" />
+
         <!-- ═════════════════════════════════════════════════════════════════════ -->
         <!-- تب ۱: مشخصات هویتی و ثبتی                                          -->
         <!-- ═════════════════════════════════════════════════════════════════════ -->
@@ -696,14 +698,13 @@
                 <span class="sr-only">حذف لوگو</span>
               </button>
 
-              <label 
-                class="w-10 h-10 lg:w-8 lg:h-8 rounded-xl border border-slate-200 hover:border-indigo-400 bg-white hover:bg-indigo-50/50 text-slate-600 flex items-center justify-center transition-all cursor-pointer shadow-sm focus-within:ring-2 focus-within:ring-indigo-500"
+              <button type="button" appFilePick="image/*" (filePicked)="onLogoFileSelected($event)"
+                class="w-10 h-10 lg:w-8 lg:h-8 rounded-xl border border-slate-200 hover:border-indigo-400 bg-white hover:bg-indigo-50/50 text-slate-600 flex items-center justify-center transition-all cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 title="انتخاب یا بارگذاری تصویر لوگو"
                 aria-label="انتخاب تصویر">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-camera" aria-hidden="true"></svg>
                 <span class="sr-only">انتخاب تصویر</span>
-                <input type="file" accept="image/*" (change)="onLogoFileSelected($event)" class="sr-only" aria-label="انتخاب تصویر لوگو" />
-              </label>
+              </button>
             </div>
           </div>
 
@@ -803,16 +804,16 @@
                   </div>
                   <span *ngIf="!companyModal.data.articles_of_association" class="text-[11px] text-slate-400">هنوز فایلی ثبت نشده است</span>
 
-                  <label
+                  <button type="button"
                     *ngIf="canWriteSection('founding_docs')"
-                    class="w-10 h-10 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center bg-white border border-slate-200 hover:bg-slate-50 hover:border-indigo-300 text-slate-700 cursor-pointer shadow-sm transition-all focus-within:ring-2 focus-within:ring-indigo-500"
+                    appFilePick=".pdf,image/*" [disabled]="uploadingCoreDoc['articles_of_association']" (filePicked)="onCoreDocSelected($event, 'articles_of_association')"
+                    class="w-10 h-10 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center bg-white border border-slate-200 hover:bg-slate-50 hover:border-indigo-300 text-slate-700 cursor-pointer shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                     [title]="companyModal.data.articles_of_association ? 'جایگزینی فایل اساسنامه' : 'بارگذاری فایل اساسنامه'"
                     aria-label="بارگذاری فایل اساسنامه">
                     <span *ngIf="uploadingCoreDoc['articles_of_association']" class="w-3.5 h-3.5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>
                     <svg *ngIf="!uploadingCoreDoc['articles_of_association']" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-upload" aria-hidden="true"></svg>
                     <span class="sr-only" role="status">{{ uploadingCoreDoc['articles_of_association'] ? 'در حال ارسال فایل' : '' }}</span>
-                    <input type="file" accept=".pdf,image/*" [disabled]="uploadingCoreDoc['articles_of_association']" (change)="onCoreDocSelected($event, 'articles_of_association')" class="sr-only" aria-label="بارگذاری فایل اساسنامه" />
-                  </label>
+                  </button>
                 </div>
               </div>
 
@@ -856,16 +857,16 @@
                   </div>
                   <span *ngIf="!companyModal.data.latest_gazette" class="text-[11px] text-slate-400">هنوز فایلی ثبت نشده است</span>
 
-                  <label
+                  <button type="button"
                     *ngIf="canWriteSection('founding_docs')"
-                    class="w-10 h-10 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center bg-white border border-slate-200 hover:bg-slate-50 hover:border-emerald-300 text-slate-700 cursor-pointer shadow-sm transition-all focus-within:ring-2 focus-within:ring-indigo-500"
+                    appFilePick=".pdf,image/*" [disabled]="uploadingCoreDoc['latest_gazette']" (filePicked)="onCoreDocSelected($event, 'latest_gazette')"
+                    class="w-10 h-10 lg:w-8 lg:h-8 rounded-lg flex items-center justify-center bg-white border border-slate-200 hover:bg-slate-50 hover:border-emerald-300 text-slate-700 cursor-pointer shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                     [title]="companyModal.data.latest_gazette ? 'جایگزینی فایل روزنامه رسمی' : 'بارگذاری فایل روزنامه رسمی'"
                     aria-label="بارگذاری فایل روزنامه رسمی">
                     <span *ngIf="uploadingCoreDoc['latest_gazette']" class="w-3.5 h-3.5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>
                     <svg *ngIf="!uploadingCoreDoc['latest_gazette']" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-upload" aria-hidden="true"></svg>
                     <span class="sr-only" role="status">{{ uploadingCoreDoc['latest_gazette'] ? 'در حال ارسال فایل' : '' }}</span>
-                    <input type="file" accept=".pdf,image/*" [disabled]="uploadingCoreDoc['latest_gazette']" (change)="onCoreDocSelected($event, 'latest_gazette')" class="sr-only" aria-label="بارگذاری فایل روزنامه رسمی" />
-                  </label>
+                  </button>
                 </div>
               </div>
 
@@ -888,6 +889,7 @@
           </div>
 
           <div *ngIf="companyModal.data.id" class="space-y-4">
+            <app-draft-restored-bar [draft]="accessDraft" />
             <!-- فرم افزودن کاربر به شرکت -->
             <div *ngIf="actorLevelsLoading" role="status" aria-busy="true" aria-label="در حال دریافت مجوزهای شما">
               <app-loading-skeleton type="text" [lines]="2"></app-loading-skeleton>
@@ -1007,160 +1009,156 @@
               </div>
             </div>
 
-            <!-- اعضای خودکار شرکت (فقط نمایش؛ عضویت از انتساب بخش یا انبار می‌آید) -->
-            <section class="p-3 bg-white border border-slate-200 rounded-2xl space-y-2" aria-labelledby="co-members-title">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h4 id="co-members-title" class="text-xs font-black text-slate-800">اعضای فضای کاری (خودکار)</h4>
-                <span *ngIf="!membersLoading && !permissionExtrasError" class="whitespace-nowrap tabular-nums text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full">{{ fa(companyMembers.length) }} عضو</span>
-              </div>
-              <p class="text-[11px] text-slate-500 leading-relaxed">عضویت دستی نیست: کاربر با انتساب در سطح این شرکت، یکی از پروژه‌ها یا بخش‌های آن، یا با انتساب به یکی از انبارهای آن عضو می‌شود.</p>
-              <div *ngIf="permissionExtrasError" class="py-3 text-center space-y-2 border border-dashed border-rose-200 rounded-xl bg-rose-50/40" role="alert">
-                <div class="text-[11px] font-bold text-slate-600">{{ permissionExtrasOffline ? 'اتصال برقرار نیست؛ اعضا و حوزه‌های اطلاعات شرکت دریافت نشد.' : 'دریافت اعضا یا حوزه‌های اطلاعات شرکت انجام نشد.' }}</div>
+            <!-- کاربران این شرکت: یک ردیف برای هر کاربر (عضویت خودکار از انتساب‌ها + مجوز حوزه‌ها) -->
+            <section class="space-y-2" aria-labelledby="co-people-title">
+              <h4 id="co-people-title" class="text-xs font-black text-slate-800">کاربران این شرکت</h4>
+              <p class="text-[11px] text-slate-500 leading-relaxed">عضویت با انتساب به شرکت، پروژه، بخش یا انبار آن خودکار است؛ مجوز حوزه‌ها با «تخصیص دسترسی» داده می‌شود.</p>
+              <div *ngIf="permissionExtrasError" class="p-2 flex flex-wrap items-center justify-between gap-2 border border-dashed border-rose-200 rounded-xl bg-rose-50/40" role="alert">
+                <span class="text-[11px] font-bold text-slate-600">{{ permissionExtrasOffline ? 'اتصال برقرار نیست؛ اعضای خودکار و حوزه‌های مجوز دریافت نشد.' : 'دریافت اعضای خودکار یا حوزه‌های مجوز انجام نشد.' }}</span>
                 <button type="button" appAction="refresh" display="label" label="تلاش دوباره" (click)="retryTab('access')"></button>
               </div>
-              <div *ngIf="membersLoading" role="status" aria-busy="true" aria-label="در حال دریافت اعضا">
-                <app-loading-skeleton type="text" [lines]="2"></app-loading-skeleton>
-              </div>
-              <div *ngIf="!membersLoading && !permissionExtrasError && companyMembers.length === 0" class="py-3 text-center text-[11px] text-slate-500 border border-dashed border-slate-200 rounded-xl">هنوز عضوی ندارد.</div>
-              <ul *ngIf="!membersLoading && companyMembers.length > 0" class="divide-y divide-slate-100" aria-label="اعضای فضای کاری">
-                <li *ngFor="let m of companyMembers" class="py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-                  <span class="text-xs font-bold text-slate-800"><bdi>{{ m.user_full_name || m.username }}</bdi> <span dir="ltr" class="text-[10px] text-slate-500 font-mono">{{ m.username }}</span></span>
-                  <span class="flex flex-wrap gap-1">
-                    <span *ngFor="let src of m.sources" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-bold"><bdi>{{ src }}</bdi></span>
+
+              <app-data-table #peopleTable
+                [data]="peopleView.rows"
+                [totalCount]="peopleView.count"
+                itemLabel="کاربر"
+                trackByKey="key"
+                [showRowNumber]="true"
+                [showColumnToggle]="true"
+                [showFilters]="true"
+                [showFilterChips]="false"
+                [showGlobalSearch]="false"
+                [showPagination]="false"
+                [stickyActions]="true"
+                [isLoading]="isLoadingStudioAccesses || membersLoading"
+                [errorMessage]="tabLoadError['access'] ? 'دریافت فهرست دسترسی‌ها انجام نشد.' : null"
+                [isOffline]="!isOnline"
+                (retry)="retryTab('access')"
+                emptyMessage="هنوز کاربری به این شرکت پیوند ندارد."
+                storageKey="company-studio-people"
+                [zoomMin]="0.75"
+                [zoomMax]="1.2"
+                [zoomStep]="0.05"
+                [resetIncludesZoom]="false"
+                [minVisibleColumns]="['full_name', 'permissions']"
+                [sort]="peopleView.sort"
+                [filters]="peopleView.filters"
+                (sortChanged)="peopleView.onSort($event)"
+                (filterChanged)="peopleView.onFilter($event)"
+                (rowExpandedChange)="onPeopleRowExpanded($event)"
+                tableHeightClass="">
+                <ng-template appTableCol="full_name" label="نام" filterType="text" let-r>
+                  <span class="inline-flex items-center gap-1.5 font-bold text-slate-800">
+                    <bdi>{{ r.full_name }}</bdi>
+                    <app-offline-pending-badge *ngIf="r.access && isPendingRecord(r.access)"></app-offline-pending-badge>
                   </span>
-                </li>
-              </ul>
-            </section>
+                </ng-template>
+                <ng-template appTableCol="username" label="نام کاربری" filterType="text" let-r>
+                  <span dir="ltr" class="font-mono text-slate-600">{{ r.username }}</span>
+                </ng-template>
+                <ng-template appTableCol="membership" label="عضویت" filterType="checkbox" [filterOptions]="peopleView.options('membership')" let-r>
+                  <span class="text-[10px] px-2 py-0.5 rounded-full font-bold whitespace-nowrap"
+                    [ngClass]="r.sources.length ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'"
+                    [appFilterCell]="peopleView" filterKey="membership" [filterRow]="r" filterHint="منبع‌ها در جزئیات ردیف">{{ membershipLabel(r) }}</span>
+                </ng-template>
+                <ng-template appTableCol="permissions" label="مجوز حوزه‌ها" filterType="checkbox" [filterOptions]="peopleView.options('permissions')" let-r>
+                  <span class="text-[10px] px-2 py-0.5 rounded-full border font-bold whitespace-nowrap"
+                    [ngClass]="r.access ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-slate-50 text-slate-500 border-slate-200'"
+                    [appFilterCell]="peopleView" filterKey="permissions" [filterRow]="r">{{ personAccessSummary(r) }}</span>
+                </ng-template>
+                <ng-template appTableCol="role" label="سمت در شرکت" filterType="checkbox_text" [filterOptions]="peopleView.options('role')" let-r>
+                  <span class="text-slate-600" [appFilterCell]="peopleView" filterKey="role" [filterRow]="r">{{ r.access?.role_in_company || '—' }}</span>
+                </ng-template>
+                <ng-template appTableCol="is_default" label="پیش‌فرض" align="center" filterType="checkbox" [filterOptions]="peopleView.options('is_default')" let-r>
+                  <ng-container *ngIf="r.access; else noAccessDash">
+                    <ng-container *ngTemplateOutlet="accessDefaultBadge; context: { acc: r.access }"></ng-container>
+                  </ng-container>
+                </ng-template>
+                <ng-template appTableCol="created_at" label="تاریخ انتساب" align="center" [filterable]="false" firstSortDirection="desc" let-r>
+                  <span class="tabular-nums text-[11px] text-slate-500">{{ r.access?.created_at ? (r.access.created_at | persianDate:'short') : '—' }}</span>
+                </ng-template>
 
-            <!-- فهرست کاربران مجاز این شرکت -->
-            <div>
-              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <h4 class="text-xs font-black text-slate-800">مجوز کاربران در حوزه‌های اطلاعات شرکت</h4>
-                <span class="whitespace-nowrap tabular-nums text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
-                  {{ fa(studioAccesses.length) }} کاربر
-                </span>
-              </div>
-
-              <div *ngIf="tabLoadError['access']" class="py-6 text-center space-y-2 border border-dashed border-rose-200 rounded-2xl bg-rose-50/40" role="alert">
-                <div class="text-xs font-bold text-slate-600">دریافت فهرست دسترسی‌ها انجام نشد.</div>
-                <button type="button" appAction="refresh" display="label" label="تلاش دوباره" (click)="retryTab('access')"></button>
-              </div>
-              <div *ngIf="isLoadingStudioAccesses" role="status" aria-busy="true" aria-label="در حال دریافت فهرست دسترسی‌ها">
-                <app-loading-skeleton type="text" [lines]="3"></app-loading-skeleton>
-              </div>
-
-              <div *ngIf="!isLoadingStudioAccesses && !tabLoadError['access'] && studioAccesses.length === 0" class="py-8 px-3 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-2xl">
-                هنوز مجوز حوزه‌ای برای کاربری ثبت نشده است؛ اعضای خودکار در قسمت بالا دیده می‌شوند.
-              </div>
-
-              <!-- دسکتاپ: جدول -->
-              <div *ngIf="!isLoadingStudioAccesses && studioAccesses.length > 0" class="hidden xl:block overflow-x-auto rounded-2xl border border-slate-200">
-                <table class="w-full text-right text-xs">
-                  <thead class="bg-slate-100/80 text-slate-600 font-bold border-b border-slate-200">
-                    <tr>
-                      <th class="py-2.5 px-3 w-10 text-center">ردیف</th>
-                      <th class="py-2.5 px-3">نام و نام خانوادگی</th>
-                      <th class="py-2.5 px-3">نام کاربری</th>
-                      <th class="py-2.5 px-3">مجوز حوزه‌ها</th>
-                      <th class="py-2.5 px-3">سمت در شرکت</th>
-                      <th class="py-2.5 px-3 text-center">وضعیت پیش‌فرض</th>
-                      <th class="py-2.5 px-3 text-center">تاریخ انتساب</th>
-                      <th class="py-2.5 px-3 text-center w-20">عملیات</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-slate-100">
-                    <ng-container *ngFor="let acc of studioAccesses; let idx = index">
-                    <tr class="hover:bg-slate-50 transition-colors">
-                      <td class="py-2.5 px-3 text-center tabular-nums text-slate-400">{{ fa(idx + 1) }}</td>
-                      <td class="py-2.5 px-3 font-bold text-slate-800">
-                        <span>{{ acc.user_full_name || 'کاربر سیستم' }}</span>
-                        <app-offline-pending-badge *ngIf="isPendingRecord(acc)" class="ms-1.5"></app-offline-pending-badge>
-                      </td>
-                      <td class="py-2.5 px-3 font-mono text-slate-600" dir="ltr">{{ acc.username }}</td>
-                      <td class="py-2.5 px-3">
-                        <div class="flex items-center gap-2">
-                          <span class="text-[10px] px-2 py-0.5 rounded-full border font-bold whitespace-nowrap bg-indigo-50 text-indigo-700 border-indigo-200">{{ accessSummary(acc) }}</span>
-                          <button type="button" appAction="edit" size="sm" label="ویرایش مجوزها" [attr.aria-expanded]="editingAccessId === acc.id" [attr.data-edit-access]="acc.id" [disabled]="!canEditAccessRow(acc)" [hint]="accessRowLockReason(acc) ?? undefined" (click)="startEditLevels(acc)"></button>
-                        </div>
-                      </td>
-                      <td class="py-2.5 px-3 text-slate-600 font-medium">{{ acc.role_in_company || '—' }}</td>
-                      <td class="py-2.5 px-3 text-center">
-                        <ng-container *ngTemplateOutlet="accessDefaultBadge; context: { acc: acc }"></ng-container>
-                      </td>
-                      <td class="py-2.5 px-3 text-center tabular-nums text-[11px] text-slate-500">{{ acc.created_at | persianDate:'short' }}</td>
-                      <td class="py-2.5 px-3 text-center">
-                        <button
-                          type="button"
-                          (click)="removeStudioAccess(acc.id)"
-                          [disabled]="!canEditAccessRow(acc)"
-                          class="w-8 h-8 rounded-lg flex items-center justify-center text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                          [title]="accessRowLockReason(acc) ?? 'لغو دسترسی کاربر'"
-                          aria-label="لغو دسترسی">
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-delete" aria-hidden="true"></svg>
-                        </button>
-                      </td>
-                    </tr>
-                    <tr *ngIf="editingAccessId === acc.id">
-                      <td colspan="8" class="p-3 bg-slate-50">
-                        <ng-container *ngTemplateOutlet="sectionLevelsEditor; context: { acc: acc, place: 'd' }"></ng-container>
-                      </td>
-                    </tr>
+                <ng-template #mobileCard let-r>
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-xs font-black text-slate-800"><bdi>{{ r.full_name }}</bdi></span>
+                    <app-offline-pending-badge *ngIf="r.access && isPendingRecord(r.access)"></app-offline-pending-badge>
+                  </div>
+                  <div dir="ltr" class="text-[11px] text-slate-500 font-mono text-end truncate">{{ r.username }}</div>
+                  <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    <span class="text-[10px] px-2 py-0.5 rounded-full border font-bold"
+                      [ngClass]="r.access ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-slate-50 text-slate-500 border-slate-200'">{{ personAccessSummary(r) }}</span>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full font-bold"
+                      [ngClass]="r.sources.length ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'">{{ membershipLabel(r) }}</span>
+                    <ng-container *ngIf="r.access">
+                      <ng-container *ngTemplateOutlet="accessDefaultBadge; context: { acc: r.access }"></ng-container>
+                      <span *ngIf="r.access.created_at" class="text-[10px] text-slate-500 tabular-nums">{{ r.access.created_at | persianDate:'short' }}</span>
                     </ng-container>
-                  </tbody>
-                </table>
-              </div>
+                  </div>
+                </ng-template>
 
-              <!-- موبایل: کارت (B3) -->
-              <ul *ngIf="!isLoadingStudioAccesses && studioAccesses.length > 0" class="xl:hidden space-y-2" aria-label="کاربران دارای دسترسی">
-                <li *ngFor="let acc of studioAccesses" class="p-3 bg-white rounded-2xl border border-slate-200 space-y-2">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0">
-                      <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="text-xs font-black text-slate-800 truncate">{{ acc.user_full_name || 'کاربر سیستم' }}</span>
-                        <app-offline-pending-badge *ngIf="isPendingRecord(acc)"></app-offline-pending-badge>
-                      </div>
-                      <div dir="ltr" class="text-[11px] text-slate-500 font-mono text-end truncate">{{ acc.username }}</div>
-                    </div>
-                    <button
-                      type="button"
-                      (click)="removeStudioAccess(acc.id)"
-                      [disabled]="!canEditAccessRow(acc)"
-                      class="w-10 h-10 rounded-xl flex items-center justify-center text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-100 transition-colors cursor-pointer shrink-0 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                      [title]="accessRowLockReason(acc) ?? 'لغو دسترسی کاربر'"
-                      aria-label="لغو دسترسی">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-delete" aria-hidden="true"></svg>
-                    </button>
-                  </div>
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-[10px] px-2 py-0.5 rounded-full border font-bold bg-indigo-50 text-indigo-700 border-indigo-200">{{ accessSummary(acc) }}</span>
-                    <button type="button" appAction="edit" label="ویرایش مجوزها" [attr.aria-expanded]="editingAccessId === acc.id" [attr.data-edit-access]="acc.id" [disabled]="!canEditAccessRow(acc)" [hint]="accessRowLockReason(acc) ?? undefined" (click)="startEditLevels(acc)"></button>
-                    <ng-container *ngTemplateOutlet="accessDefaultBadge; context: { acc: acc }"></ng-container>
-                  </div>
-                  <p *ngIf="!isPendingRecord(acc) && accessRowLockReason(acc) as lock" class="text-[11px] text-slate-500">{{ lock }}</p>
-                  <dl class="grid grid-cols-2 gap-2 text-[11px] bg-slate-50/70 p-2 rounded-xl border border-slate-100">
-                    <div class="min-w-0">
-                      <dt class="text-slate-500 text-[10px]">سمت در شرکت</dt>
-                      <dd class="text-slate-700 font-bold truncate">{{ acc.role_in_company || '—' }}</dd>
-                    </div>
+                <ng-template #rowActions let-r>
+                  @if (r.access) {
+                    <button type="button" appAction="edit" size="sm" label="ویرایش مجوزها" labelFrom="lg"
+                      [attr.aria-expanded]="editingAccessId === r.access.id" [attr.data-edit-access]="r.access.id"
+                      [disabled]="!canEditAccessRow(r.access)" [hint]="accessRowLockReason(r.access) ?? undefined"
+                      (click)="editPersonAccess(r, peopleTable)"></button>
+                    <button type="button" appAction="delete" size="sm" label="لغو دسترسی"
+                      [disabled]="!canEditAccessRow(r.access)" [hint]="accessRowLockReason(r.access) ?? undefined"
+                      (click)="removeStudioAccess(r.access.id)"></button>
+                  } @else if (canWriteAccess) {
+                    <button type="button" appAction="create" size="sm" label="تخصیص دسترسی" labelFrom="lg"
+                      [hint]="'تخصیص دسترسی به ' + r.full_name" (click)="grantAccessTo(r)"></button>
+                  }
+                </ng-template>
+
+                <ng-template #rowDetail let-r>
+                  <div class="space-y-3">
                     <div>
-                      <dt class="text-slate-500 text-[10px]">تاریخ انتساب</dt>
-                      <dd class="text-slate-700 font-bold tabular-nums">{{ acc.created_at | persianDate:'short' }}</dd>
+                      <div class="text-[11px] font-bold text-slate-700 mb-1">عضویت از</div>
+                      @if (r.sources.length) {
+                        <div class="flex flex-wrap gap-1">
+                          @for (src of r.sources; track src) {
+                            <span class="text-[10px] px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600 font-bold"><bdi>{{ src }}</bdi></span>
+                          }
+                        </div>
+                      } @else {
+                        <p class="text-[11px] text-slate-500">عضو خودکار نیست؛ فقط از راه دسترسی ثبت‌شده به این شرکت پیوند دارد.</p>
+                      }
                     </div>
-                  </dl>
-                  <div *ngIf="editingAccessId === acc.id">
-                    <ng-container *ngTemplateOutlet="sectionLevelsEditor; context: { acc: acc, place: 'm' }"></ng-container>
+                    @if (r.access) {
+                      @if (editingAccessId === r.access.id) {
+                        <ng-container *ngTemplateOutlet="sectionLevelsEditor; context: { acc: r.access }"></ng-container>
+                      } @else {
+                        <div>
+                          <div class="text-[11px] font-bold text-slate-700 mb-1">مجوز حوزه‌ها</div>
+                          @if (grantedSectionLabels(r.access); as granted) {
+                            @if (granted.length) {
+                              <div class="flex flex-wrap gap-1">
+                                @for (g of granted; track g) {
+                                  <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 font-bold">{{ g }}</span>
+                                }
+                              </div>
+                            } @else {
+                              <p class="text-[11px] text-slate-500">{{ accessSummary(r.access) }}</p>
+                            }
+                          }
+                          <p *ngIf="!isPendingRecord(r.access) && accessRowLockReason(r.access) as lock" class="mt-1 text-[11px] text-slate-500">{{ lock }}</p>
+                        </div>
+                      }
+                    }
                   </div>
-                </li>
-              </ul>
+                </ng-template>
+              </app-data-table>
 
+              <ng-template #noAccessDash><span class="text-[10px] text-slate-400">—</span></ng-template>
               <ng-template #accessDefaultBadge let-acc="acc">
                 <span *ngIf="acc.is_default" class="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 whitespace-nowrap">
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-confirm" aria-hidden="true"></svg>
                   <span>پیش‌فرض</span>
                 </span>
-                <span *ngIf="!acc.is_default" class="text-[10px] text-slate-400 hidden xl:inline">—</span>
+                <span *ngIf="!acc.is_default" class="text-[10px] text-slate-400 hidden md:inline">—</span>
               </ng-template>
-            </div>
+            </section>
 
           </div>
         </div>
@@ -1337,33 +1335,31 @@
 </div>
 
 <!-- ویرایشگر سطح حوزه‌های اطلاعات شرکت (طرح مجوزهای شرکت، گام ۱۰) -->
-<ng-template #sectionLevelsEditor let-acc="acc" let-place="place">
+<ng-template #sectionLevelsEditor let-acc="acc">
   <div class="space-y-3" role="group" [attr.aria-label]="'مجوز حوزه‌های ' + (acc.user_full_name || acc.username)">
-    <div class="flex flex-col sm:flex-row sm:items-end gap-2">
-      <div class="flex-1">
-        <label [for]="'tpl_' + place + acc.id" class="block text-[11px] font-bold text-slate-700 mb-1">اعمال قالب</label>
-        <select [id]="'tpl_' + place + acc.id" #tplSel (change)="applyTemplateToEditing(tplSel.value, tplSel)"
-          class="w-full min-h-[40px] px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white font-bold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-          <option value="">انتخاب قالب…</option>
-          <option *ngFor="let t of permissionTemplates" [value]="t.key">{{ t.label_fa }}</option>
-        </select>
-      </div>
-    </div>
+    <label class="block">
+      <span class="block text-[11px] font-bold text-slate-700 mb-1">اعمال قالب</span>
+      <select [attr.data-tpl-access]="acc.id" #tplSel (change)="applyTemplateToEditing(tplSel.value, tplSel)"
+        class="w-full min-h-[40px] px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white font-bold text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+        <option value="">انتخاب قالب…</option>
+        <option *ngFor="let t of permissionTemplates" [value]="t.key">{{ t.label_fa }}</option>
+      </select>
+    </label>
     <p class="text-[11px] text-slate-500 leading-relaxed">قالب همهٔ خانه‌ها جز کارهای حساس را جایگزین می‌کند.<ng-container *ngIf="!isSuperuserActor"> گزینه‌های بالاتر از سطح خودتان غیرفعال‌اند.</ng-container></p>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-      <div *ngFor="let sec of permissionSections" class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-2 rounded-xl border"
+      <label *ngFor="let sec of permissionSections" class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-2 rounded-xl border"
         [ngClass]="sec.sensitive ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-white'">
-        <label [for]="'lvl_' + place + acc.id + '_' + sec.key" class="text-[11px] font-bold text-slate-700 min-w-0">
+        <span class="text-[11px] font-bold text-slate-700 min-w-0">
           {{ sec.label_fa }}
           <span *ngIf="sec.sensitive" class="ms-1 text-[10px] text-rose-700">(حساس{{ isSuperuserActor ? '' : '؛ فقط مدیر کل' }})</span>
-        </label>
-        <select [id]="'lvl_' + place + acc.id + '_' + sec.key"
+        </span>
+        <select
           [ngModel]="editingLevels[sec.key] || 'none'" (ngModelChange)="setEditingLevel(sec.key, $event)"
           [disabled]="!canEditSection(sec)"
           class="w-full sm:w-auto min-h-[40px] px-2 py-1 text-xs border border-slate-200 rounded-lg bg-white font-bold text-slate-800 disabled:opacity-60 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
           <option *ngFor="let o of levelOptions(sec)" [value]="o.value" [disabled]="isLevelAboveActor(sec.key, o.value)">{{ o.label }}</option>
         </select>
-      </div>
+      </label>
     </div>
     <div class="flex flex-wrap justify-end gap-2">
       <button type="button" appAction="close" display="label" label="انصراف" (click)="cancelEditLevels()"></button>

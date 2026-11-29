@@ -10,19 +10,20 @@ API موتور گردش کار (۲.۳-ب)، زیر api/workflow/. همهٔ نم�
 - سقف و تنظیمات: بی‌مجوز 403 یکسان برای شرکت ناموجود و ناعضو؛ حذف سقفِ نادیدنی 404.
 هیچ نمایی رویداد وب‌سوکت شرکت یا عمومی نمی‌فرستد؛ رویدادهای کار فقط از موتور (events.py) می‌آیند.
 """
+from datetime import datetime, time
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
+from django.utils.dateparse import parse_date, parse_datetime
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.audit_utils import log_audit_event
 from accounts.permission_admin import member_company_ids
-from accounts.scoped_permissions import can, can_at_company_level
+from accounts.scoped_permissions import can, can_at_company_level, can_at_project_level
 from companies.models import Company, ProjectSection
 from platform_core.registry import contributions, entity_view_decision
 
@@ -42,6 +43,7 @@ THRESHOLD_PERMISSION = 'accounts.perm_workflow_thresholds'
 MAX_HOURS = 720
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
+MSG_USE_MODULE_PAGE = 'این کار را از صفحهٔ خودش انجام دهید.'
 
 
 def error_response(exc: WorkflowError) -> Response:
@@ -87,7 +89,7 @@ def _paged(request, qs, count):
     page, size = _page_params(request)
     start = (page - 1) * size
     now = timezone.now()
-    results = [ser.task_card(t, now) for t in qs[start:start + size]]
+    results = [ser.task_card(t, now, user=request.user) for t in qs[start:start + size]]
     return Response({'count': count, 'results': results, 'page': page, 'page_size': size})
 
 
@@ -175,6 +177,23 @@ def _visible_task(user, task_id):
     return task
 
 
+class TaskDeleteDocumentView(WorkflowAPIView):
+    """
+    «حذف» از کارت «کارهای من»: فقط گیرندهٔ کار باز همین کاربر (نه مدیر کل نگاه‌کننده) و فقط وقتی قلاب ماژول اجازه
+    بدهد؛ حذف با قاعده‌ها و نسخهٔ ممیزی خود ماژول (delete_document).
+    """
+    def post(self, request, task_id):
+        task = _visible_task(request.user, task_id)
+        if not task.is_open or not tasks_for_user(request.user).filter(pk=task.pk).exists():
+            raise _not_found('کار یافت نشد')
+        spec = workflow_specs().get(task.instance.workflow_key)
+        if spec is None or spec.delete_document is None or not ser._can_delete_document(spec, task, request.user):
+            raise WorkflowError('delete_not_allowed', 'این سند از این‌جا حذف نمی‌شود.', 403)
+        with transaction.atomic():
+            spec.delete_document(request, task.instance.entity_id)
+        return Response({'message': 'سند حذف شد.'})
+
+
 class TaskActionView(WorkflowAPIView):
     STEP_ACTIONS = ('act', 'return', 'reject', 'send_back')
     REFERRAL_ACTIONS = (WorkflowStep.DONE, WorkflowStep.SEEN)
@@ -193,6 +212,8 @@ class TaskActionView(WorkflowAPIView):
             # کار بسته: همان 409 موتور، بی‌اجرای موتور (هم‌سان‌سازی نسخه فقط برای کسی که اجازهٔ اقدام دارد)
             raise TaskAlreadyDone()
         if action in self.REFERRAL_ACTIONS:
+            if engine.referral_owned_by_module(task):
+                return Response({'error': MSG_USE_MODULE_PAGE, 'code': 'use_module_page'}, status=403)
             # ر۷: موتور کار مرحله را با action_not_allowed رد می‌کند (و act روی کار ارجاع را هم)
             closed = engine.complete_referral(request.user, task, action=action, reply=reason, revision=revision)
             return Response({**ser.instance_state(closed.instance), 'task_id': closed.pk, 'outcome': closed.outcome})
@@ -234,15 +255,20 @@ def visible_instances(user, instances, kind, entity_id) -> list:
         spec = specs.get(inst.workflow_key)
         if spec is None or not spec.view_permission:
             continue
-        # سند سطح شرکت (ص۷ طرح ۳.۶): مجوز دیدن فقط از انتساب سطح همان شرکت
-        if (can(user, spec.view_permission, inst.section) if inst.section_id
-                else can_at_company_level(user, spec.view_permission, inst.company_id)):
+        # سند سطح شرکت (ص۷ طرح ۳.۶): مجوز دیدن از سطح همان شرکت؛ سطح پروژه: پروژه یا شرکت؛ بخش‌دار: بخش
+        if inst.section_id:
+            allowed = can(user, spec.view_permission, inst.section)
+        elif inst.project_id:
+            allowed = can_at_project_level(user, spec.view_permission, inst.project)
+        else:
+            allowed = can_at_company_level(user, spec.view_permission, inst.company_id)
+        if allowed:
             out.append(inst)
     return out
 
 
 def _instances_of(kind, entity_id, pk=None):
-    qs = WorkflowInstance.objects.select_related('created_by', 'company', 'section').prefetch_related(
+    qs = WorkflowInstance.objects.select_related('created_by', 'company', 'project', 'section').prefetch_related(
         Prefetch('steps', queryset=WorkflowStep.objects.select_related('actor', 'on_behalf_of').order_by('at', 'id')))
     if pk is not None:
         return list(qs.filter(pk=pk))
@@ -284,14 +310,24 @@ class TaskReadView(WorkflowAPIView):
 def _parse_due_at(value):
     if value in (None, ''):
         return None
-    try:
-        parsed = parse_datetime(str(value))
-    except ValueError:
-        parsed = None
+    raw = str(value).strip()
+    parsed = None
+    if len(raw) == 10:
+        try:
+            parsed_date = parse_date(raw)
+        except ValueError:
+            parsed_date = None
+        if parsed_date is not None:
+            parsed = datetime.combine(parsed_date, time(23, 59, 59))
+    if parsed is None:
+        try:
+            parsed = parse_datetime(raw)
+        except ValueError:
+            parsed = None
     if parsed is None:
         raise _bad('invalid_due_at', 'مهلت نامعتبر است')
     if timezone.is_naive(parsed):
-        parsed = timezone.make_aware(parsed)
+        parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
     return parsed
 
 
@@ -303,6 +339,20 @@ class InstanceReferView(WorkflowAPIView):
         if inst is None or not getattr(user, 'is_active', False) or not (
                 visible_instances(user, [inst], inst.entity_kind, inst.entity_id)
                 or engine._hook_allows_refer(user, inst)):
+            raise _not_found('گردش یافت نشد')
+        if engine.kind_has_module_owner(inst.entity_kind):
+            can_refer_here = (
+                not user.is_superuser
+                and (user.pk, inst.company_id) in company_member_pairs([user.pk], [inst.company_id])
+                and (
+                    WorkflowTaskRecipient.objects.filter(
+                        user_id=user.pk, task__instance=inst, task__is_open=True,
+                    ).filter(valid_rows_q(timezone.localdate())).exists()
+                    or engine._hook_allows_refer(user, inst)
+                )
+            )
+            if can_refer_here:
+                return Response({'error': MSG_USE_MODULE_PAGE, 'code': 'use_module_page'}, status=403)
             raise _not_found('گردش یافت نشد')
         data = request.data
         if not hasattr(data, 'get'):

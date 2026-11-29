@@ -1,7 +1,7 @@
 {
   "_readme": "One-way core sync from comanager (CLAUDE.md hard rule 6). Used by scripts/core_sync/core_sync.py. source_commit is the comanager commit the core here was last synced to. differences is the 'difference from core' list: every core file changed here, with the reason; the sync stops when comanager changes one of them. removed_here are core paths deleted here on purpose; the sync skips them.",
   "source_repo": "E:/comanager",
-  "source_commit": "84702965343d8bb824fb60b9f8f11958a0179233",
+  "source_commit": "0c9c4e9faa0db3c5d03addae65f9e4f64057a289",
   "core_paths": [
     ".gitattributes",
     "deploy.ps1",
@@ -98,7 +98,8 @@
     "scripts/e2e/guardian_49_users_backend_n1.py",
     "backend/integration_tests/test_cors_and_hosts.py",
     "backend/integration_tests/test_module_spec_auth_fields.py",
-    "backend/integration_tests/test_report_entities_registry.py"
+    "backend/integration_tests/test_report_entities_registry.py",
+    "scripts/e2e/test_letters_browser.js"
   ],
   "differences": [
     {
@@ -119,7 +120,11 @@
     },
     {
       "path": "frontend/package.json",
-      "reason": "Removed the build:accounting and build:warehouse scripts."
+      "reason": "Removed the build:accounting and build:warehouse scripts; kept local build:portal and start:portal scripts."
+    },
+    {
+      "path": "frontend/angular.json",
+      "reason": "Second Angular project portal (subscriber portal: its own build, budgets, strict CSP index)."
     },
     {
       "path": "frontend/tsconfig.json",

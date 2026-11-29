@@ -32,10 +32,3 @@ class CommunicationsConfig(AppConfig):
 
     def ready(self):
         checks.register(check_channel_layer_configuration, checks.Tags.compatibility)
-        # یادآوری پیام (چ۴): یک قدم در زمان‌بند هسته از راه نقطهٔ توسعه، نه وابستگی مستقیم
-        from platform_core.registry import contribute
-        from .reminders import scheduler_step
-        contribute('workflow_scheduler_steps', ('chat_reminders', scheduler_step))
-        # کار از پیام (چ۶): گردش «فقط ارجاع» و قلاب‌هایش
-        from .chat_tasks import register as register_chat_tasks
-        register_chat_tasks()

@@ -406,3 +406,73 @@ class DeclarationTests(TestCase):
         # قالب قدیم برای مصرف‌کننده‌های موجود
         self.assertEqual(mc.MODULE_PERMISSIONS.get('warehouse', ()),
                          tuple((s['code'], s['label_fa']) for s in mc.MODULE_PERMISSION_SPECS.get('warehouse', ())))
+
+
+class ProjectLevelPermissionTests(ScopedPermissionBase):
+    def test_project_and_company_cover_project_not_section_only(self):
+        self.assign('employee', section=self.sa1)
+        u = self.fresh()
+        self.assertFalse(sp.can_at_project_level(u, 'zz_invoice', self.pa))
+        self.assertEqual(set(sp.projects_where(u, 'zz_invoice').values_list('id', flat=True)), set())
+
+        self.assign('employee', project=self.pa)
+        u = self.fresh()
+        self.assertTrue(sp.can_at_project_level(u, 'zz_invoice', self.pa))
+        self.assertTrue(sp.can_at_project_level(u, 'zz_invoice', self.pa.id))
+        self.assertFalse(sp.can_at_project_level(u, 'zz_invoice', self.pa2))
+        self.assertFalse(sp.can_at_project_level(u, 'zz_invoice', self.pb))
+        self.assertFalse(sp.can_at_project_level(u, 'zz_petty', self.pa))
+        self.assertEqual(set(sp.projects_where(u, 'zz_invoice').values_list('id', flat=True)), {self.pa.id})
+
+        self.assign('accountant', company=self.a)
+        u = self.fresh()
+        self.assertTrue(sp.can_at_project_level(u, 'zz_petty', self.pa2))
+        self.assertFalse(sp.can_at_project_level(u, 'zz_petty', self.pb))
+        self.assertEqual(set(sp.projects_where(u, 'zz_petty').values_list('id', flat=True)), {self.pa.id, self.pa2.id})
+
+    def test_override_applies_to_project_level(self):
+        self.assign('employee', project=self.pa)
+        self.override('zz_extra', 'add', company=self.a)
+        self.override('zz_invoice', 'remove', company=self.a)
+        u = self.fresh()
+        self.assertTrue(sp.can_at_project_level(u, 'zz_extra', self.pa))
+        self.assertFalse(sp.can_at_project_level(u, 'zz_invoice', self.pa))
+        self.assertEqual(set(sp.projects_where(u, 'zz_extra').values_list('id', flat=True)), {self.pa.id})
+        self.assertEqual(set(sp.projects_where(u, 'zz_invoice').values_list('id', flat=True)), set())
+
+
+class ImpliedPermissionTests(ScopedPermissionBase):
+    specs = {
+        **BASE_SPECS,
+        'zz_master': {**_spec('zz_master'), 'implies': ('zz_invoice', 'zz_petty', 'perm_rollback_data', 'zz_sys')},
+    }
+
+    def test_master_permission_implies_same_scope_non_sensitive_in_same_company(self):
+        self.assign('employee', company=self.a)
+        u = self.fresh()
+        self.assertFalse(sp.can(u, 'zz_petty', self.sa1))
+
+        self.override('zz_master', 'add', company=self.a)
+        u = self.fresh()
+        self.assertTrue(sp.can(u, 'zz_master', self.sa1))
+        self.assertTrue(sp.can(u, 'zz_invoice', self.sa1))
+        self.assertTrue(sp.can(u, 'zz_petty', self.sa1))
+        self.assertFalse(sp.can(u, 'zz_petty', self.sb1))
+        self.assertIn('zz_petty', sp.codes_in_company(u, self.a.pk))
+        self.assertIn('zz_petty', sp.user_permission_map(u)['all'])
+        self.assertIn('accounts.zz_petty', sp.all_permission_names(u))
+        # مجوز حساس و مجوز هم‌سطح‌نبوده (سامانه‌ای) هرگز ضمنی نمی‌شوند
+        self.assertFalse(sp.can(u, 'perm_rollback_data', self.sa1))
+        self.assertFalse(sp.can(u, 'zz_sys'))
+
+        holders = sp.section_permission_holders({self.sa1.pk: (self.pa.pk, self.a.pk)}, ['zz_petty'])
+        self.assertEqual(holders[(self.sa1.pk, 'zz_petty')], {u.pk})
+
+        UserPermissionOverride.objects.filter(user=u, company=self.a, permission=self.perms['zz_master']).delete()
+        u = self.fresh()
+        self.assertFalse(sp.can(u, 'zz_petty', self.sa1))
+        self.assertNotIn('zz_petty', sp.codes_in_company(u, self.a.pk))
+
+    def test_implies_validation_rejects_string(self):
+        with self.assertRaises(ValueError):
+            mc._normalize_permissions('m', ({'code': 'x', 'label_fa': 'x', 'scope': 'section', 'implies': 'y'},), ())

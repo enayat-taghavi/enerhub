@@ -1,0 +1,13 @@
+{
+  "refresh_buttons": {
+    "modules/accounting/components/finance/profiles/profile-form-page/profile-form-page.html": "«بازنشانی فرم»: فرم را به حالت اول برمی‌گرداند و داده را دوباره نمی‌خواند",
+    "modules/common/components/my-devices/my-devices-page.html": "دستگاه‌های من: دادهٔ شخصی همین کاربر، نه دادهٔ مشترک",
+    "modules/common/components/settings/settings.html": "تنظیمات سراسری سامانه: رویداد زنده ندارد و با ETag از بازنویسی محافظت می‌شود",
+    "modules/common/components/settings/tabs/settings-label-tab/settings-label-tab.html": "طراح برچسب: ویرایشگر است، نه فهرست دادهٔ مشترک",
+    "modules/warehouse/components/reports/reports.html": "گزارش‌ساز: نتیجه را کاربر خودش اجرا می‌کند؛ دکمه فهرست موجودیت‌ها و قالب‌ها را دوباره می‌خواند",
+    "modules/warehouse/components/dynamic-fields/dynamic-fields.html": "تعریف فیلدهای پویا: تنظیم مدیر، رویداد زنده ندارد"
+  },
+  "global_group": {
+    "modules/warehouse/warehouses/services.py": "انبار بی‌شرکت داده‌ای سراسری است؛ پی‌لود فقط شناسه و نوع تغییر (بی نام)"
+  }
+}

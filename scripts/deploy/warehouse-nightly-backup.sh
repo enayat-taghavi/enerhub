@@ -185,7 +185,38 @@ fi
 trap - EXIT INT TERM
 
 # 5. Backup Retention Policy
-# Per user decision (Section 1.2, 4.2), ZERO automatic deletion is performed.
+# User decision 19 Nov 2026 (replaces the earlier zero-deletion rule): a nightly run, and only after
+# its own backup succeeded, keeps the newest KEEP nightly DB dumps, media snapshots and .env copies.
+# manual, pre_restore, pre_module and pre_update dumps are never deleted here. Media snapshots are
+# rsync hardlinks, so removing an old one frees only files that no newer snapshot still holds.
+if [[ "$PREFIX" == "nightly" ]]; then
+    KEEP="${WAREHOUSE_BACKUP_KEEP:-30}"
+    if ! [[ "$KEEP" =~ ^[0-9]+$ ]] || [ "$KEEP" -lt 7 ]; then KEEP=30; fi
+    LATEST_TARGET=$(readlink -f -- "${BACKUP_DIR}/latest_media" 2>/dev/null || true)
+
+    # $1 = exact name regex (one entry per backup); names carry the timestamp, so a C sort is oldest first.
+    prune_oldest() {
+        local pattern="$1" names=() n p excess i
+        while IFS= read -r n; do names+=("$n"); done < <(
+            find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -printf '%f\n' | grep -E "$pattern" | LC_ALL=C sort || true)
+        excess=$(( ${#names[@]} - KEEP ))
+        for (( i = 0; i < excess; i++ )); do
+            p="${BACKUP_DIR}/${names[$i]}"
+            if [[ -L "$p" || "$p" == "$DB_DUMP_FILE" || "$p" == "$LATEST_TARGET" ]]; then continue; fi
+            if [[ -d "$p" ]]; then
+                rm -rf -- "$p"
+            elif [[ -f "$p" ]]; then
+                rm -f -- "$p" "${p}.sha256"
+            fi
+            echo "[INFO] Retention: removed old backup ${names[$i]}"
+        done
+    }
+    prune_oldest '^db_nightly_[0-9]{8}_[0-9]{6}\.dump$' || echo "[WARNING] Retention step failed; backups kept." >&2
+    prune_oldest '^media_daily_[0-9]{8}_[0-9]{6}$' || echo "[WARNING] Retention step failed; backups kept." >&2
+    prune_oldest '^\.env\.soft-[0-9]{8}_[0-9]{6}$' || echo "[WARNING] Retention step failed; backups kept." >&2
+    echo "[INFO] Retention: keeping the newest ${KEEP} nightly backups of each kind."
+fi
+
 echo "=== [5/5] Backup Completed Successfully at $(date) ==="
 echo "[BACKUP_DB] $(basename "$DB_DUMP_FILE")"
 echo "[BACKUP_DB_SHA256] ${DB_DUMP_SHA256}"

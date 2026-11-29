@@ -9,6 +9,7 @@ import { isNativePlatform } from '../../../core/platform/platform';
 import { SvgIconDirective } from '../../icons/svg-icon.directive';
 import { ServerUrlPipe } from '../../pipes/server-url.pipe';
 import { OverflowMenuComponent } from '../overflow-menu/overflow-menu.component';
+import { FaNumberPipe } from '../../pipes/fa-number.pipe';
 
 let nextPreviewId = 0;
 
@@ -36,7 +37,7 @@ export interface DocumentPreviewSource {
 @Component({
   selector: 'app-document-preview',
   standalone: true,
-  imports: [CommonModule, SvgIconDirective, ServerUrlPipe, OverflowMenuComponent],
+  imports: [FaNumberPipe, CommonModule, SvgIconDirective, ServerUrlPipe, OverflowMenuComponent],
   templateUrl: './document-preview.component.html'
 })
 export class DocumentPreviewComponent implements OnDestroy {
@@ -604,10 +605,6 @@ export class DocumentPreviewComponent implements OnDestroy {
     }
   }
 
-  /** رقم فارسی برای شمارهٔ صفحه، درصد و درجه */
-  fa(value: number): string {
-    return new Intl.NumberFormat('fa-IR', { useGrouping: false }).format(value);
-  }
 
   downloadFile(url?: string | null, filename?: string): void {
     if (url) {

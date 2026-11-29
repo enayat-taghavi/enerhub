@@ -54,7 +54,7 @@ class StepSpec:
     permission: str
     kind: str
     actions: tuple = DEFAULT_ACTIONS
-    # ص۸ طرح ۳.۶: قلاب اختیاری required(obj) -> bool برای مرحلهٔ «تأیید» یا «اجرا»؛ False یعنی رد شدن هنگام ارسال
+    # ص۸ طرح ۳.۶: قلاب اختیاری required(obj) -> bool برای مرحلهٔ «تأیید»، «اجرا» یا «بررسی» پس از پرداخت؛ False یعنی رد شدن هنگام ارسال
     # (مرحلهٔ پرداختِ ردشده با این قلاب پرداخت بیرون از سامانه نیست؛ گردش بی آن تمام می‌شود)
     required: object = None
     # فقط «بررسی» و «اجرا»: رد شدن هنگام رسیدن وقتی تنها دارندهٔ نقش مرحله ثبت‌کننده است (مثل قاعدهٔ ۳ ت۶؛
@@ -103,7 +103,8 @@ class WorkflowSpec:
     - summary(obj) -> dict: دست‌کم 'title'؛ موتور آن را JSON-امن ذخیره می‌کند (Decimal به رشته).
     - route: الگوی مسیر صفحهٔ سند در فرانت با '{id}'.
     - بخش سند از getattr(obj, f'{section_field}_id') و مبلغ (اختیاری) از getattr(obj, amount_field).
-    - company_field (ص۷ طرح ۳.۶): سند بی‌بخش (section_field=None یا مقدار خالی) «در سطح شرکت» است و شرکتش از
+    - project_field: سند بی‌بخش ولی دارای پروژه «در سطح پروژه» است؛ دریافت‌کننده انتساب فعال همان پروژه و شرکتش.
+    - company_field (ص۷ طرح ۳.۶): سند بی‌بخش و بی‌روژه «در سطح شرکت» است و شرکتش از
       getattr(obj, f'{company_field}_id') می‌آید؛ دریافت‌کننده فقط انتساب فعال سطح همان شرکت.
     - view_permission (اختیاری): مجوز بخشی که دارنده‌اش در بخش سند سابقهٔ گردش آن را هم می‌بیند (API سابقه).
     - referral_only (ر۱۵ طرح ۲.۳-و): سند بی‌مرحله که فقط ارجاع می‌گیرد (steps=())؛ با engine.open_for_referral.
@@ -117,6 +118,7 @@ class WorkflowSpec:
     summary: object
     route: str
     section_field: str | None = 'section'
+    project_field: str | None = None
     company_field: str | None = None
     amount_field: str | None = None
     view_permission: str | None = None
@@ -126,6 +128,10 @@ class WorkflowSpec:
     company_self_approval: bool = False
     # چ۶ طرح کارهای چت: ارجاع‌دهنده می‌تواند خودش را هم گیرنده کند («کار برای خودم»)؛ خاموش یعنی 400 self_target
     allow_self_target: bool = False
+    # دکمهٔ «حذف» کارت «کارهای من» (اختیاری): can_delete_document(user, entity_id) -> bool و
+    # delete_document(request, entity_id) که حذف را با قاعده‌های خود ماژول انجام می‌دهد (خطا = پاسخ خطا)
+    can_delete_document: object = None
+    delete_document: object = None
     _index: dict = field(default=None, init=False, repr=False, compare=False, hash=False)
 
     def __post_init__(self):
@@ -176,8 +182,11 @@ def _validate_step(spec, step, ranks, perm_specs):
         _fail(f'{where}: نقش «{step.role}» اعلام نشده یا رتبه ندارد')
     if step.permission not in perm_specs or permission_scope(step.permission) != SECTION:
         _fail(f'{where}: مجوز «{step.permission}» اعلام نشده یا بخشی نیست')
-    if step.required is not None and (step.kind not in (APPROVE, EXECUTE) or not callable(step.required)):
-        _fail(f'{where}: قلاب required فقط برای مرحلهٔ «تأیید» یا «اجرا» و callable مجاز است')
+    # «بررسی» پس از پرداخت (after_payment) هم قلاب می‌گیرد: تایید نهایی حسابدار فقط در سند بازگشایی‌شده (۳ آذر ۱۴۰۵)
+    if step.required is not None and (
+            not (step.kind in (APPROVE, EXECUTE) or (step.kind == REVIEW and step.after_payment))
+            or not callable(step.required)):
+        _fail(f'{where}: قلاب required فقط برای مرحلهٔ «تأیید»، «اجرا» یا «بررسی» پس از پرداخت و callable مجاز است')
     if step.skip_when_creator_only and step.kind == APPROVE:
         _fail(f'{where}: skip_when_creator_only برای مرحلهٔ «تأیید» لازم نیست (قاعدهٔ ۳ ت۶)')
     if step.creator_may_act and step.kind != EXECUTE:
@@ -233,12 +242,12 @@ def validate_specs(items=None) -> dict:
             _fail(f'«{spec.key}»: نسخه باید عدد صحیح ۱ یا بیشتر باشد')
         if not spec.entity_kind:
             _fail(f'«{spec.key}»: نوع سند (entity_kind) خالی است')
-        for name in ('section_field', 'company_field'):
+        for name in ('section_field', 'project_field', 'company_field'):
             value = getattr(spec, name)
             if value is not None and (not isinstance(value, str) or not value):
                 _fail(f'«{spec.key}»: {name} باید نام فیلد یا None باشد')
-        if spec.section_field is None and spec.company_field is None:
-            _fail(f'«{spec.key}»: دست‌کم یکی از section_field و company_field لازم است')
+        if spec.section_field is None and spec.project_field is None and spec.company_field is None:
+            _fail(f'«{spec.key}»: دست‌کم یکی از section_field، project_field و company_field لازم است')
         if spec.referral_only and spec.steps:
             _fail(f'«{spec.key}»: گردش فقط ارجاع (referral_only) نباید مرحله داشته باشد')
         if not spec.steps and not spec.referral_only:

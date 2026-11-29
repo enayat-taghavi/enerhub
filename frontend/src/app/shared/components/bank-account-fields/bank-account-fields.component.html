@@ -1,0 +1,250 @@
+<div class="grid grid-cols-1 gap-3" [ngClass]="{ 'md:grid-cols-2': showBank && showAccount }">
+  <!-- شبا: پیشوند ثابت IR، نمایش چهاررقمی، کپی ۲۴ رقم -->
+  <div [ngClass]="{ 'md:col-span-2': showBank && showAccount }">
+    <label [for]="uid + '-sheba'" class="block text-[11px] font-bold text-fg mb-1">
+      شماره شبا <span *ngIf="shebaRequired" class="text-rose-600" aria-hidden="true">*</span>
+    </label>
+    <div class="flex items-stretch gap-2">
+      <div dir="ltr" class="flex-1 min-w-0 flex items-stretch rounded-xl border transition-all focus-within:ring-2 focus-within:ring-indigo-500"
+        [ngClass]="{
+          'border-emerald-500 bg-emerald-50/20': hasShebaInput && validation?.isValid,
+          'border-rose-400 bg-rose-50/20': hasShebaInput && !validation?.isValid,
+          'border-line bg-surface': !hasShebaInput,
+          'opacity-80 bg-surface-muted': disabled || shebaMasked
+        }">
+        <span class="flex items-center px-3 rounded-s-xl bg-surface-muted border-e border-line text-fg-muted font-mono font-black text-xs select-none shrink-0" aria-hidden="true">IR</span>
+        <div class="relative flex-1 min-w-0">
+          <input
+            [id]="uid + '-sheba'"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            dir="ltr"
+            maxlength="35"
+            placeholder="-- ---- ---- ---- ---- ---- --"
+            [value]="shebaDisplay"
+            [disabled]="disabled || shebaMasked"
+            [attr.aria-required]="shebaRequired || null"
+            [attr.aria-invalid]="hasShebaInput && !validation?.isValid"
+            [attr.aria-describedby]="shebaMasked ? uid + '-sheba-masked' : uid + '-sheba-status'"
+            (input)="onShebaInput($event)"
+            (paste)="onShebaPaste($event)"
+            (copy)="onShebaCopyEvent($event)"
+            class="w-full min-h-[44px] bg-transparent border-0 text-left font-mono tracking-widest text-xs py-2 ps-3 pe-20 focus:outline-none text-fg font-bold placeholder:text-fg-muted disabled:text-fg-muted"
+          />
+          <div class="absolute end-0.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+            <span *ngIf="hasShebaInput && validation?.isValid" class="text-emerald-600" title="شبا درست است">
+              <svg appIcon="check" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            </span>
+            <span *ngIf="hasShebaInput && !validation?.isValid" class="text-rose-600" title="شبا درست نیست">
+              <svg appIcon="x" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            </span>
+            <button *ngIf="canCopySheba" type="button" (click)="copySheba()"
+              data-copy-sheba
+              class="inline-flex items-center justify-center w-10 h-10 rounded-xl transition-all cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              [ngClass]="copied === 'sheba' ? 'bg-emerald-100 text-emerald-900 border-emerald-300' : 'bg-surface hover:bg-surface-muted text-fg-muted border-line shadow-sm'"
+              title="کپی شبا (۲۴ رقم بی IR)" aria-label="کپی شبا">
+              <svg [appIcon]="copied === 'sheba' ? 'check' : 'copy'" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <button *ngIf="showInquiryButtons" type="button"
+        data-inquiry-sheba
+        (click)="lookup('iban')"
+        [disabled]="!canLookup('iban')"
+        [attr.title]="inquiryButtonTitle('استعلام شبا')"
+        [attr.aria-label]="inquiryButtonTitle('استعلام شبا')"
+        class="inline-flex items-center justify-center w-10 h-10 sm:w-auto sm:h-11 sm:px-3 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-all shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+        <svg [appIcon]="inquiryLoading.iban ? 'loader' : 'search'" [class.animate-spin]="inquiryLoading.iban" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        <span class="hidden sm:inline ms-1.5">استعلام</span>
+      </button>
+    </div>
+
+    <p *ngIf="shebaMasked" [id]="uid + '-sheba-masked'" class="pt-1 text-[11px] text-fg-muted">{{ maskedHint }}</p>
+    <div [id]="uid + '-sheba-status'" class="text-[11px] font-bold" role="status" aria-live="polite">
+      <div *ngIf="hasShebaInput && validation?.isValid" class="pt-1 text-emerald-700 flex items-center gap-1 flex-wrap">
+        <span *ngIf="validation?.bank?.icon" aria-hidden="true">{{ validation?.bank?.icon }}</span>
+        <span>شبا درست است{{ validation?.bank?.name ? ' · ' + validation?.bank?.name : '' }}</span>
+      </div>
+      <div *ngIf="hasShebaInput && !validation?.isValid && validation?.errorMessage" class="pt-1 text-rose-600 flex items-center gap-1">
+        <svg appIcon="alert-triangle" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        <span>{{ validation?.errorMessage }}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- کارت: نمایش چهاررقمی، ارقام فارسی و عربی، کپی و تشخیص کوتاه بانک -->
+  <div *ngIf="showCard" [ngClass]="{ 'md:col-span-2': showBank && showAccount }">
+    <label [for]="uid + '-card'" class="block text-[11px] font-bold text-fg mb-1">شماره کارت</label>
+    <div class="flex items-stretch gap-2">
+      <div dir="ltr" class="flex-1 min-w-0 relative flex items-center rounded-xl border transition-all focus-within:ring-2 focus-within:ring-indigo-500"
+        [ngClass]="{
+          'border-rose-400 bg-rose-50/20': cardBlocking,
+          'border-line bg-surface': !cardBlocking,
+          'opacity-80 bg-surface-muted': disabled || cardMasked
+        }">
+        <input
+          [id]="uid + '-card'"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          dir="ltr"
+          maxlength="23"
+          placeholder="---- ---- ---- ----"
+          [value]="cardDisplay"
+          [disabled]="disabled || cardMasked"
+          [readonly]="cardMasked"
+          [attr.aria-invalid]="cardBlocking || null"
+          [attr.aria-describedby]="cardMasked ? uid + '-card-masked' : null"
+          (input)="onCardInput($event)"
+          (paste)="onCardPaste($event)"
+          (copy)="onCardCopyEvent($event)"
+          class="w-full min-h-[44px] bg-transparent border-0 text-left font-mono tracking-widest text-xs py-2 ps-3 pe-14 rounded-xl focus:outline-none text-fg font-bold placeholder:text-fg-muted disabled:text-fg-muted"
+        />
+        <div class="absolute end-0.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+          <button *ngIf="canCopyCard" type="button" (click)="copyCard()"
+            data-copy-card
+            class="inline-flex items-center justify-center w-10 h-10 rounded-xl transition-all cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            [ngClass]="copied === 'card' ? 'bg-emerald-100 text-emerald-900 border-emerald-300' : 'bg-surface hover:bg-surface-muted text-fg-muted border-line shadow-sm'"
+            title="کپی شماره کارت" aria-label="کپی شماره کارت">
+            <svg [appIcon]="copied === 'card' ? 'check' : 'copy'" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+          </button>
+        </div>
+      </div>
+      <button *ngIf="showInquiryButtons" type="button"
+        data-inquiry-card
+        (click)="lookup('card')"
+        [disabled]="!canLookup('card')"
+        [attr.title]="inquiryButtonTitle('استعلام کارت')"
+        [attr.aria-label]="inquiryButtonTitle('استعلام کارت')"
+        class="inline-flex items-center justify-center w-10 h-10 sm:w-auto sm:h-11 sm:px-3 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-all shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+        <svg [appIcon]="inquiryLoading.card ? 'loader' : 'search'" [class.animate-spin]="inquiryLoading.card" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        <span class="hidden sm:inline ms-1.5">استعلام</span>
+      </button>
+    </div>
+    <p *ngIf="cardMasked" [id]="uid + '-card-masked'" class="pt-1 text-[11px] text-fg-muted">{{ maskedHint }}</p>
+    <p *ngIf="!cardMasked && cardBank" data-card-bank class="pt-1 text-[11px] font-bold text-fg-muted flex items-center gap-1">
+      <span *ngIf="cardBank.icon" aria-hidden="true">{{ cardBank.icon }}</span>
+      <span>{{ cardBank.shortName }}</span>
+    </p>
+  </div>
+
+  <!-- بانک: انتخاب جستجوپذیر؛ با حساب درست شبا را می‌سازد -->
+  <div *ngIf="showBank">
+    <label [for]="uid + '-bank'" class="block text-[11px] font-bold text-fg mb-1">
+      بانک <span *ngIf="bankRequired" class="text-rose-600" aria-hidden="true">*</span>
+    </label>
+    <app-search-select
+      [inputId]="uid + '-bank'"
+      [options]="bankOptions"
+      [ngModel]="model.bank_name"
+      [ngModelOptions]="{ standalone: true }"
+      [disabled]="disabled"
+      [openUp]="bankOpenUp"
+      (selected)="onBankSelected($event)"
+      placeholder="نام یا کد بانک"
+      emptyText="بانکی پیدا نشد"
+      inputClass="w-full min-h-[44px] bg-surface border border-line rounded-xl px-3 py-2 text-xs font-bold text-fg placeholder:text-fg-muted focus:outline-none focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:bg-surface-muted disabled:text-fg-muted"
+    ></app-search-select>
+  </div>
+
+  <!-- شماره حساب: کپی و ساخت دوبارهٔ شبا -->
+  <div *ngIf="showAccount">
+    <label [for]="uid + '-account'" class="block text-[11px] font-bold text-fg mb-1">شماره حساب</label>
+    <div dir="ltr" class="relative flex items-center rounded-xl border border-line bg-surface focus-within:ring-2 focus-within:ring-indigo-500 transition-all"
+      [ngClass]="{ 'opacity-80 bg-surface-muted': disabled || accountMasked }">
+      <input
+        [id]="uid + '-account'"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        dir="ltr"
+        maxlength="40"
+        placeholder="فقط رقم"
+        [value]="model.account_number || ''"
+        [disabled]="disabled || accountMasked"
+        [attr.aria-describedby]="accountMasked ? uid + '-account-masked' : null"
+        (input)="onAccountInput($event)"
+        (paste)="onAccountPaste($event)"
+        class="w-full min-h-[44px] bg-transparent border-0 text-left font-mono text-xs py-2 ps-3 pe-24 rounded-xl focus:outline-none text-fg placeholder:text-fg-muted disabled:text-fg-muted"
+      />
+      <div class="absolute end-0.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+        <button *ngIf="canRegenerate" type="button" (click)="regenerateSheba()"
+          class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-all cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          title="ساخت شبا از حساب و بانک" aria-label="ساخت شبا از حساب و بانک">
+          <svg appIcon="zap" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        </button>
+        <button *ngIf="canCopyAccount" type="button" (click)="copyAccount()"
+          data-copy-account
+          class="inline-flex items-center justify-center w-10 h-10 rounded-xl transition-all cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          [ngClass]="copied === 'account' ? 'bg-emerald-100 text-emerald-900 border-emerald-300' : 'bg-surface hover:bg-surface-muted text-fg-muted border-line shadow-sm'"
+          title="کپی شماره حساب" aria-label="کپی شماره حساب">
+          <svg [appIcon]="copied === 'account' ? 'check' : 'copy'" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        </button>
+      </div>
+    </div>
+    <p *ngIf="accountMasked" [id]="uid + '-account-masked'" class="pt-1 text-[11px] text-fg-muted">{{ maskedHint }}</p>
+  </div>
+
+  <!-- هشدارها و خطاهای رایگان تطابق کارت، شبا، بانک و حساب -->
+  <div *ngIf="issues.length" [ngClass]="{ 'md:col-span-2': showBank && showAccount }" class="flex flex-col gap-1" data-bank-issues>
+    @for (issue of issues; track issue.code) {
+      <div role="status" aria-live="polite"
+        class="text-[11px] font-bold flex items-center gap-1.5"
+        [ngClass]="issue.level === 'block' ? 'text-rose-600' : 'text-amber-700'">
+        <svg appIcon="alert-triangle" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        <span>{{ issue.message }}</span>
+      </div>
+    }
+  </div>
+
+  <!-- نتیجهٔ استعلام بانکی (جیبیت) -->
+  <div *ngIf="inquiryLines.length || canShowNationalMatch" [ngClass]="{ 'md:col-span-2': showBank && showAccount }" class="flex flex-col gap-1.5" data-bank-inquiry>
+    @for (line of inquiryLines; track line.key) {
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
+        <div role="status" aria-live="polite"
+          class="flex items-center gap-1.5 min-w-0"
+          [attr.title]="line.title"
+          [ngClass]="{
+            'text-emerald-700': line.tone === 'success',
+            'text-amber-700': line.tone === 'warn',
+            'text-rose-600': line.tone === 'error',
+            'text-indigo-700': line.tone === 'fake',
+            'text-fg-muted': line.tone === 'neutral'
+          }">
+          <svg [appIcon]="line.icon" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+          <span class="break-words">{{ line.text }}</span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button *ngIf="line.canPutIban" type="button" data-inquiry-put-iban (click)="applyResultIban()"
+            class="tap-target inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+            گذاشتن شبا
+          </button>
+          <button *ngIf="line.canPutAccount" type="button" data-inquiry-put-account (click)="applyLineAccount(line)"
+            class="tap-target inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+            گذاشتن حساب
+          </button>
+          <button *ngIf="line.canRefresh" type="button" data-inquiry-refresh
+            (click)="refreshLine(line)"
+            [disabled]="!isOnline || inquiryLoading[line.kind === 'card' ? 'card' : 'iban']"
+            [attr.title]="inquiryButtonTitle('استعلام دوباره')"
+            class="tap-target inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-line bg-surface hover:bg-surface-muted text-fg text-[11px] font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+            <svg [appIcon]="inquiryLoading[line.kind === 'card' ? 'card' : 'iban'] ? 'loader' : 'refresh-cw'" [class.animate-spin]="inquiryLoading[line.kind === 'card' ? 'card' : 'iban']" class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            <span>استعلام دوباره</span>
+          </button>
+        </div>
+      </div>
+    }
+    <div *ngIf="canShowNationalMatch" class="flex items-center gap-2 pt-0.5">
+      <button type="button" data-inquiry-match-nc
+        (click)="matchNationalCode()"
+        [disabled]="!isOnline || nationalMatchLoading"
+        [attr.title]="inquiryButtonTitle('تطبیق کد ملی')"
+        class="tap-target inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+        <svg [appIcon]="nationalMatchLoading ? 'loader' : 'user-check'" [class.animate-spin]="nationalMatchLoading" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        <span>تطبیق کد ملی</span>
+      </button>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,299 @@
+<div
+  class="tasks-list-page min-w-0 flex flex-col gap-3"
+  dir="rtl"
+  data-testid="tasks-list-page"
+>
+  @if (!isOnline) {
+    <div role="status" class="rounded-2xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-bold px-3 py-2.5 flex items-center gap-2" data-testid="tasks-offline">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="wifi-off" class="shrink-0 text-amber-600" aria-hidden="true"></svg>
+      @if (isServerUnreachable) {
+        <span>ارتباط با سرور برقرار نیست؛ داده‌های ذخیره‌شده نمایش داده می‌شوند و تغییرات تازه در صف ارسال می‌مانند.</span>
+      } @else {
+        <span>آفلاین هستید؛ داده‌های ذخیره‌شده نمایش داده می‌شوند و تغییرات تازه در صف ارسال می‌مانند.</span>
+      }
+    </div>
+  }
+
+  <div class="bg-surface rounded-2xl border border-line p-2.5 sm:p-3 shadow-sm flex flex-col gap-2.5 min-w-0">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 min-w-0">
+      <div class="relative flex items-center w-full">
+        <span class="absolute start-3 text-fg-subtle pointer-events-none flex items-center">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="search" aria-hidden="true"></svg>
+        </span>
+        <input
+          type="text"
+          enterkeyhint="search"
+          [(ngModel)]="searchQuery"
+          (ngModelChange)="onSearchChange($event)"
+          (keydown.enter)="submitSearch()"
+          placeholder="جستجو در عنوان، همکار یا شرکت..."
+          aria-label="جستجو در کارها"
+          data-testid="tasks-search-input"
+          class="w-full min-h-[40px] bg-surface-muted border border-line rounded-xl ps-9 pe-10 py-1.5 text-base sm:text-sm font-semibold text-fg placeholder:text-fg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        />
+        @if (searchQuery) {
+          <button
+            type="button"
+            (click)="clearSearch()"
+            class="absolute end-1 w-9 h-9 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-slate-200/60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            title="پاک کردن جستجو"
+            aria-label="پاک کردن جستجو"
+            data-testid="tasks-search-clear"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="x" aria-hidden="true"></svg>
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (showFilterStrip) {
+      <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-line-subtle min-w-0">
+        <button
+          type="button"
+          (click)="toggleUrgentFilter()"
+          [attr.aria-pressed]="urgentOnly"
+          title="نمایش فقط کارهای فوری"
+          aria-label="فقط فوری‌ها"
+          data-testid="tasks-filter-urgent"
+          class="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          [ngClass]="urgentOnly ? 'bg-rose-600 text-white border-rose-600 shadow-sm' : 'bg-surface-muted text-fg-muted border-line hover:text-fg hover:bg-slate-100'"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-triangle" class="shrink-0" aria-hidden="true"></svg>
+          <span>فقط {{ TASK_PRIORITY_LABELS.urgent }}</span>
+        </button>
+
+        @if (searchTooShort) {
+          <span class="text-[11px] font-semibold text-amber-700" data-testid="tasks-search-hint">
+            برای جستجو دست‌کم ۲ حرف بنویسید
+          </span>
+        }
+
+        @if (hasActiveFilters) {
+          <button
+            type="button"
+            (click)="clearAllFilters()"
+            data-testid="tasks-clear-filters"
+            class="inline-flex items-center gap-1 min-h-[40px] sm:min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="x" aria-hidden="true"></svg>
+            <span>پاک کردن فیلترها</span>
+          </button>
+        }
+
+        @if (!loading && !errorMessage && totalCount > 0) {
+          <span class="ms-auto text-[11px] font-bold text-fg-muted tabular-nums" data-testid="tasks-total-count">
+            {{ formatCount(totalCount) }} کار
+          </span>
+        }
+      </div>
+    }
+  </div>
+
+  @if (loading && rows.length === 0 && filteredPendingCreates.length === 0) {
+    <div role="status" aria-busy="true" data-testid="tasks-loading">
+      <app-loading-skeleton type="list" [count]="4" />
+      <span class="sr-only">در حال بارگذاری کارها</span>
+    </div>
+  } @else if (errorMessage && rows.length === 0 && filteredPendingCreates.length === 0) {
+    <div role="alert" class="bg-rose-50 border border-rose-200/90 rounded-2xl p-6 text-center flex flex-col items-center gap-3 shadow-sm" data-testid="tasks-error">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="alert-circle" class="text-rose-600" aria-hidden="true"></svg>
+      <p class="text-xs sm:text-sm font-bold text-rose-700">{{ errorMessage }}</p>
+      <button type="button" appAction="refresh" label="تلاش دوباره" display="label" size="sm" (click)="refresh()" data-testid="tasks-retry-btn"></button>
+    </div>
+  } @else {
+    @if (errorMessage) {
+      <div role="alert" class="bg-rose-50 border border-rose-200/90 rounded-2xl px-3 py-2.5 flex items-center justify-between gap-2 text-xs" data-testid="tasks-error-banner">
+        <span class="font-bold text-rose-700">{{ errorMessage }}</span>
+        <button type="button" appAction="refresh" label="تلاش دوباره" display="label" size="sm" (click)="refresh()"></button>
+      </div>
+    }
+
+    @if (isEmpty) {
+      <div class="bg-surface rounded-2xl border border-line p-8 text-center flex flex-col items-center gap-2.5 shadow-sm" data-testid="tasks-empty">
+        <div class="w-12 h-12 rounded-full bg-surface-muted flex items-center justify-center text-fg-muted">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="hasActiveFilters ? 'filter' : 'check-circle'" aria-hidden="true"></svg>
+        </div>
+        <h2 class="text-sm font-black text-fg">{{ emptyTitle }}</h2>
+        @if (emptyDescription) {
+          <p class="text-xs text-fg-muted max-w-sm leading-relaxed">{{ emptyDescription }}</p>
+        }
+        @if (hasActiveFilters) {
+          <button
+            type="button"
+            (click)="clearAllFilters()"
+            data-testid="tasks-empty-clear-filters"
+            class="mt-1 min-h-[40px] px-4 py-2 rounded-xl border border-line bg-surface-muted hover:bg-slate-100 text-xs font-bold text-fg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            پاک کردن فیلترها
+          </button>
+        } @else if (canCreateTask && activeTab !== 'closed') {
+          <button
+            type="button"
+            appAction="create"
+            label="کار تازه"
+            display="label"
+            size="sm"
+            (click)="goToNewTask()"
+            data-testid="tasks-empty-new-btn"
+          ></button>
+        }
+      </div>
+    } @else {
+      <div class="flex flex-col gap-2.5" [id]="'my-tasks-panel-' + activeTab" role="tabpanel" [attr.aria-labelledby]="'my-tasks-tab-' + activeTab">
+        @for (pending of filteredPendingCreates; track pending.entitySyncId) {
+          <article
+            aria-disabled="true"
+            class="rounded-2xl border border-dashed border-amber-300 bg-amber-50/40 p-3.5 sm:p-4 flex flex-col gap-2 opacity-90 cursor-default select-none"
+            data-testid="tasks-pending-row"
+          >
+            <div class="flex items-start justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-2 flex-wrap min-w-0">
+                <span class="text-xs sm:text-sm font-black text-fg break-words">{{ pending.title || 'از پیام' }}</span>
+                @if (pending.priority === 'urgent') {
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-600 text-white whitespace-nowrap" data-testid="tasks-urgent-chip">
+                    {{ TASK_PRIORITY_LABELS.urgent }}
+                  </span>
+                }
+              </div>
+              <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap" data-testid="tasks-pending-badge">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="cloud-upload" aria-hidden="true"></svg>
+                <span>{{ TASK_MESSAGES.pending }}</span>
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-fg-muted">
+              <span class="inline-flex items-center gap-1 font-semibold text-fg">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="users" class="text-fg-subtle shrink-0" aria-hidden="true"></svg>
+                <span>{{ pendingCounterpartLabel(pending) }}</span>
+              </span>
+              @if (pendingDueShamsi(pending.dueAt); as pDue) {
+                <span class="text-fg-subtle" aria-hidden="true">·</span>
+                <span class="inline-flex items-center gap-1 tabular-nums">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="clock" aria-hidden="true"></svg>
+                  <bdi dir="ltr">{{ pDue }}</bdi>
+                </span>
+              }
+              @if (pending.fileCount > 0) {
+                <span class="text-fg-subtle" aria-hidden="true">·</span>
+                <span class="tabular-nums">{{ formatCount(pending.fileCount) }} پیوست</span>
+              }
+            </div>
+          </article>
+        }
+
+        @for (row of rows; track row.id) {
+          <button
+            type="button"
+            (click)="openTask(row)"
+            class="group w-full text-start rounded-2xl border p-3.5 sm:p-4 shadow-sm transition-all flex items-center justify-between gap-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 min-w-0"
+            [ngClass]="cardAccentClass(row)"
+            data-testid="tasks-row"
+          >
+            <div class="flex-1 flex flex-col gap-2 min-w-0">
+              <div class="flex items-start justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
+                  @if (row.source === 'chat') {
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="message-square" class="text-indigo-500 shrink-0" aria-hidden="true"></svg>
+                  }
+                  <span class="text-xs sm:text-sm font-black text-fg break-words">{{ row.title || 'از پیام' }}</span>
+                  @if (row.priority === 'urgent') {
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-600 text-white whitespace-nowrap" data-testid="tasks-urgent-chip">
+                      {{ TASK_PRIORITY_LABELS.urgent }}
+                    </span>
+                  }
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap" [ngClass]="stateBadgeClass(row)" data-testid="tasks-state-chip">
+                    {{ stateLabel(row) }}
+                  </span>
+                </div>
+
+                @if (turnLabel(row); as turn) {
+                  <span
+                    class="text-[11px] font-bold px-2 py-0.5 rounded-lg whitespace-nowrap shrink-0"
+                    [ngClass]="row.waiting_me ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/80' : 'bg-surface-muted text-fg-muted border border-line'"
+                    data-testid="tasks-turn-badge"
+                  >
+                    {{ turn }}
+                  </span>
+                }
+              </div>
+
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-fg-muted">
+                @if (counterpartLabel(row); as counterpart) {
+                  <span class="inline-flex items-center gap-1 font-semibold text-fg" data-testid="tasks-counterpart">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="row.is_creator && row.assignments_summary.total > 1 ? 'users' : 'user'" class="text-fg-subtle shrink-0" aria-hidden="true"></svg>
+                    <span>{{ counterpart }}</span>
+                  </span>
+                }
+                @if (row.company?.name) {
+                  @if (counterpartLabel(row)) {
+                    <span class="text-fg-subtle" aria-hidden="true">·</span>
+                  }
+                  <span class="inline-flex items-center gap-1">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="building" class="text-fg-subtle shrink-0" aria-hidden="true"></svg>
+                    <span>{{ row.company.name }}</span>
+                  </span>
+                }
+                @if (row.section?.name) {
+                  <span class="text-fg-subtle" aria-hidden="true">·</span>
+                  <span class="inline-flex items-center gap-1">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="folder" class="text-fg-subtle shrink-0" aria-hidden="true"></svg>
+                    <span>{{ row.section?.name }}</span>
+                  </span>
+                }
+                @if (effectiveDueShamsi(row); as dueShamsi) {
+                  <span class="text-fg-subtle" aria-hidden="true">·</span>
+                  <span
+                    class="inline-flex items-center gap-1 tabular-nums"
+                    [ngClass]="isOverdue(row) ? 'text-rose-600 font-bold' : 'text-fg-muted'"
+                    data-testid="tasks-due-date"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="clock" aria-hidden="true"></svg>
+                    <bdi dir="ltr">{{ dueShamsi }}</bdi>
+                    @if (isOverdue(row)) {
+                      <span>(عقب‌افتاده)</span>
+                    }
+                  </span>
+                } @else if (createdDateShamsi(row); as createdShamsi) {
+                  <span class="text-fg-subtle" aria-hidden="true">·</span>
+                  <span class="inline-flex items-center gap-1 tabular-nums text-fg-muted" data-testid="tasks-created-date">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="calendar" aria-hidden="true"></svg>
+                    <bdi dir="ltr">{{ createdShamsi }}</bdi>
+                  </span>
+                }
+              </div>
+            </div>
+
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="chevron-left" class="text-fg-subtle group-hover:text-indigo-600 shrink-0 transition-colors" aria-hidden="true"></svg>
+          </button>
+        }
+
+        @if (loadMoreError) {
+          <div role="alert" class="bg-rose-50 border border-rose-200/90 rounded-2xl px-3 py-2 flex items-center justify-between gap-2 text-xs" data-testid="tasks-load-more-error">
+            <span class="font-bold text-rose-700">{{ loadMoreError }}</span>
+            <button
+              type="button"
+              (click)="loadMore()"
+              class="min-h-[40px] sm:min-h-[36px] px-3 py-1 rounded-lg bg-surface border border-rose-200 text-rose-700 font-bold hover:bg-rose-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              تلاش دوباره
+            </button>
+          </div>
+        }
+
+        @if (hasMore) {
+          <div class="flex justify-center pt-1">
+            <button
+              type="button"
+              (click)="loadMore()"
+              [disabled]="loadingMore"
+              class="min-h-[40px] px-4 py-2 rounded-xl border border-line bg-surface text-xs font-bold text-fg hover:bg-surface-muted cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 tabular-nums"
+              data-testid="tasks-load-more"
+            >
+              {{ loadingMore ? 'در حال دریافت...' : 'نمایش بیشتر (' + formatCount(rows.length) + ' از ' + formatCount(totalCount) + ')' }}
+            </button>
+          </div>
+        }
+      </div>
+    }
+  }
+</div>

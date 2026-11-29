@@ -344,4 +344,23 @@ describe('AttachmentsComponent DOM Spec', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('supports selecting and uploading multiple files when single=false', async () => {
+    await createComponent(true);
+    const input = fixture.nativeElement.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(input.hasAttribute('multiple')).toBe(true);
+
+    const f1 = new File(['a'], 'one.pdf', { type: 'application/pdf' });
+    const f2 = new File(['b'], 'two.png', { type: 'image/png' });
+    Object.defineProperty(input, 'files', { configurable: true, value: [f1, f2] });
+    api.upload.mockClear();
+    api.get.mockClear();
+    input.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(api.upload).toHaveBeenCalledTimes(2);
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalled();
+  });
 });

@@ -193,6 +193,23 @@ def can_view(user, kind: str, entity_id) -> bool:
     return entity_view_decision(user, kind, entity_id) is True
 
 
+def can_view_attachment(user, attachment) -> bool:
+    """
+    دیدن یک پیوست مشخص، پس از can_view خود سند. ماژول مالک با contribute('can_view_attachment:<kind>', fn)
+    پیوست‌هایی از همان سند را محدودتر می‌کند؛ fn(user, attachment) → False یعنی منع، خطای قلاب = منع،
+    بی‌قلاب = اجازه (همان can_view سند کافی است).
+    """
+    if getattr(user, 'is_superuser', False):
+        return True
+    for hook in contributions(f'can_view_attachment:{attachment.entity_kind}'):
+        try:
+            if hook(user, attachment) is False:
+                return False
+        except Exception:
+            return False
+    return True
+
+
 def record_entity_view(user, kind: str, entity_id, company_id=None) -> bool:
     """سابقهٔ دیدن سند (ص۱۰ طرح ۲.۶): حداکثر یک ردیف برای هر کاربر و سند در هر ۱۰ دقیقه."""
     from attachments.services import record_entity_view as _record

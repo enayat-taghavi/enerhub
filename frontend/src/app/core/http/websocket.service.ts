@@ -6,6 +6,7 @@ import { wsUrl } from '../platform/server-origin';
 import { normalizeScope, resolveOfflineDbStrict, DEFAULT_OFFLINE_SCOPE } from '../services/offline-db';
 import { ActiveCompanyService } from '../services/active-company.service';
 import { ReliableSocket } from './reliable-socket';
+import { markServerDataChanged } from './server-change-mark';
 
 /** رویداد عمومی «سند تغییر کرد» سرور (ص۶ طرح ۲.۵)؛ doc_type دادهٔ ماژول است. */
 export interface DocumentChangedEvent {
@@ -16,6 +17,25 @@ export interface DocumentChangedEvent {
   status?: string | null;
   company_id?: number;
   section_id?: number | null;
+}
+
+/**
+ * پیام چندسندی سرور (`docs`، طرح تغییر زنده) را به رویدادهای تک‌سندی همان قالب قدیمی باز می‌کند.
+ * پیام دیگر: null (همان پیام بی‌تغییر پخش می‌شود).
+ */
+export function expandDocumentChanged(msg: any): any[] | null {
+  const isDoc = !!msg && (msg.type === 'document_changed' || msg.type_str === 'document_changed');
+  if (!isDoc || !Array.isArray(msg.docs)) return null;
+  const { docs, ...base } = msg;
+  return docs
+    .filter((d: any) => d && d.doc_id != null)
+    .map((d: any) => ({
+      ...base,
+      doc_id: d.doc_id,
+      action: d.action ?? 'updated',
+      status: d.status ?? null,
+      section_id: d.section_id ?? null,
+    }));
 }
 
 /**
@@ -102,13 +122,23 @@ export class WebSocketService implements OnDestroy {
     return !!(eventCompanyId && activeCompanyId && Number(eventCompanyId) !== Number(activeCompanyId));
   }
 
-  /** ص۶: رویدادهای «سند تغییر کرد» از نوع‌های داده‌شده، پس از skipLiveEvent. */
-  documentChanges$(docTypes: readonly string[]): Observable<DocumentChangedEvent> {
+  /**
+   * ص۶: رویدادهای «سند تغییر کرد» از نوع‌های داده‌شده، پس از skipLiveEvent.
+   * `allCompanies`: صفحه‌ای که دادهٔ همهٔ شرکت‌های کاربر را نشان می‌دهد، رویداد شرکت غیرفعال را هم می‌گیرد
+   * (فقط رویداد همین زبانه کنار می‌رود؛ سرور فقط رویداد شرکت‌های خود کاربر را می‌فرستد).
+   */
+  documentChanges$(docTypes: readonly string[], opts?: { allCompanies?: boolean }): Observable<DocumentChangedEvent> {
     return this.notifications$.pipe(
       filter((msg: any): msg is DocumentChangedEvent =>
         !!msg && (msg.type === 'document_changed' || msg.type_str === 'document_changed')
-        && docTypes.includes(msg.doc_type) && !this.skipLiveEvent(msg))
+        && docTypes.includes(msg.doc_type)
+        && !(opts?.allCompanies ? this.isOwnTabEvent(msg) : this.skipLiveEvent(msg)))
     );
+  }
+
+  /** رویدادی که همین زبانه فرستاده است */
+  isOwnTabEvent(msg: any): boolean {
+    return !msg || (!!msg.client_tab_id && msg.client_tab_id === this.tabId);
   }
 
   /**
@@ -148,6 +178,9 @@ export class WebSocketService implements OnDestroy {
   }
 
   constructor(private auth: AuthService, private toast: ToastService) {
+    // a reconnect or return to the app may have missed events: cached GETs older than now are re-fetched first
+    // (subscribed before any page, so the mark is set before their reloads run)
+    merge(this.reconnected$, this.appResumed$).subscribe(() => markServerDataChanged());
     this.setupBrowserLifecycleListeners();
   }
 
@@ -220,6 +253,16 @@ export class WebSocketService implements OnDestroy {
     }
     if (data?.type === 'error' && typeof data.code === 'number') {
       console.warn('[WebSocket] auth error', data.code);
+      return;
+    }
+    // a live event: the server changed, so a page's silent reload must not paint the older cached copy
+    // (marked before the event reaches any page)
+    if (data?.type !== 'pong' && data?.type !== 'ping') markServerDataChanged();
+    // چند سندِ یک تراکنش در یک پیام (طرح تغییر زنده): هر سند جدا و به همان قالب تک‌سندی پخش می‌شود،
+    // تا هر صفحه‌ای که doc_id را می‌خواند بی‌تغییر کار کند
+    const docs = expandDocumentChanged(data);
+    if (docs) {
+      for (const doc of docs) this.notifications$.next(doc);
       return;
     }
     this.notifications$.next(data);

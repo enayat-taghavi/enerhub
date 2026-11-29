@@ -110,9 +110,11 @@ PLATFORM_APPS = [
     'notifications.apps.NotificationsConfig',
     'workflow.apps.WorkflowConfig',
     'communications.apps.CommunicationsConfig',
+    'tasks.apps.TasksConfig',
     'reports.apps.ReportsConfig',
     'idempotency.apps.IdempotencyConfig',
     'sync_log.apps.SyncLogConfig',
+    'integrations.apps.IntegrationsConfig',
 ]
 
 # اپ‌های ماژول‌های نصب‌شده از کاتالوگ؛ نام اپ‌ها در `module_catalog.py` نگه‌داری
@@ -363,6 +365,7 @@ CORS_ALLOW_HEADERS = list(default_headers) + [
     'x-active-role',
     'x-base-updated-at',
     'x-client-tab-id',
+    'x-device-id',  # شناسهٔ تصادفی مرورگر/برنامه برای هشدارهای ورود (accounts/login_alerts.py)
     'x-company-id',
     'idempotency-key',  # صف آفلاین نسل دوم: کلید یکتایی هر کار در ارسال دوباره
     'x-entity-sync-id',
@@ -386,6 +389,9 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
+    # پارامتر format در این پروژه «قالب فایل خروجی» است (xlsx/csv، parse_export_params)؛ با override پیش‌فرض DRF،
+    # ?format=xlsx دنبال renderer همین نام می‌گشت و 404 «یافت نشد» می‌داد
+    'URL_FORMAT_OVERRIDE': None,
     'DEFAULT_THROTTLE_CLASSES': [
         'rest_framework.throttling.AnonRateThrottle',
         'rest_framework.throttling.ScopedRateThrottle',
@@ -423,6 +429,8 @@ AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = timedelta(minutes=15)
 AXES_RESET_ON_SUCCESS = True
 AXES_LOCKOUT_PARAMETERS = [["username"], ["ip_address"]]
+# همان نشانی جعل‌نشدنی لاگ‌ها برای قفل ضدنفوذ (نه نخستین نشانی X-Forwarded-For که کاربر می‌سازد)
+AXES_CLIENT_IP_CALLABLE = 'accounts.middleware.get_client_ip'
 
 # ==============================================================================
 # Google Drive Cloud Sync Settings

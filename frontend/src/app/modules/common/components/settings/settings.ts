@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef, computed } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, HostListener, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SettingsService } from '../../../../core/services/settings';
@@ -27,6 +27,18 @@ import { SvgIconDirective } from '../../../../shared/icons/svg-icon.directive';
 import { TabBarComponent, TabDef } from '../../../../shared/components/tab-bar/tab-bar.component';
 import { ActionButtonComponent } from '../../../../shared/components/action-button/action-button.component';
 import { PLATFORM_ENTITY_ICONS } from '../../../../shared/icons/semantic-icons';
+import { FormDraft } from '../../../../core/utils/form-draft';
+import { DraftRestoredBarComponent } from '../../../../shared/components/draft-restored-bar/draft-restored-bar.component';
+
+type FieldDraft = { key: string; visible: boolean; editable: boolean; custom_label: string };
+
+/** پیش‌نویس تنظیمات سراسری */
+interface SettingsDraft {
+  settings: Record<string, unknown>;
+  counterFields: FieldDraft[];
+  docFields: FieldDraft[];
+  scannerPreset: Settings['scannerPreset'];
+}
 
 @Component({
   selector: 'app-settings',
@@ -40,7 +52,8 @@ import { PLATFORM_ENTITY_ICONS } from '../../../../shared/icons/semantic-icons';
     SettingsBackupTabComponent,
     SvgIconDirective,
     TabBarComponent,
-    ActionButtonComponent
+    ActionButtonComponent,
+    DraftRestoredBarComponent
   ],
   templateUrl: './settings.html'
 })
@@ -89,7 +102,63 @@ export class Settings implements OnInit {
     private route: ActivatedRoute,
     private router: Router,
     private confirm: ConfirmDialogService
-  ) {}
+  ) {
+    this.destroyRef.onDestroy(() => this.draft.destroy());
+  }
+
+  /** فیلدهای مجوز در پیش‌نویس: فقط مقدارهای قابل ویرایش */
+  private static fieldDraft(list: FieldPermissionConfig[]): FieldDraft[] {
+    return list.map(f => ({ key: f.key, visible: f.visible, editable: f.editable, custom_label: f.custom_label || '' }));
+  }
+
+  private static applyFieldDraft(list: FieldPermissionConfig[], saved: FieldDraft[] | undefined): void {
+    const byKey = new Map((saved || []).map(f => [f.key, f]));
+    list.forEach(f => {
+      const d = byKey.get(f.key);
+      if (!d) return;
+      f.visible = d.visible;
+      f.editable = d.editable;
+      f.custom_label = d.custom_label;
+    });
+  }
+
+  /**
+   * پیش‌نویس تنظیمات روی دستگاه: با رفتن به صفحهٔ دیگر یا بستن برنامه تغییرهای ثبت‌نشده می‌مانند
+   * (تنظیمات سراسری است، پس یک پیش‌نویس برای هر کاربر).
+   */
+  readonly draft = new FormDraft<SettingsDraft>({
+    form: 'system-settings',
+    recordId: () => 'global',
+    userId: () => this.auth.user()?.id,
+    version: () => this.currentEtag,
+    snapshot: () => {
+      const rest: Record<string, unknown> = { ...(this.settings as Record<string, unknown>) };
+      delete rest['field_permissions_counter'];
+      delete rest['field_permissions_doc'];
+      return {
+        settings: rest,
+        counterFields: Settings.fieldDraft(this.fieldConfigs),
+        docFields: Settings.fieldDraft(this.docFieldConfigs),
+        scannerPreset: this.scannerPreset,
+      };
+    },
+    apply: (v) => {
+      this.settings = { ...this.settings, ...(v?.settings || {}) } as SystemSettingsConfig;
+      Settings.applyFieldDraft(this.fieldConfigs, v?.counterFields);
+      Settings.applyFieldDraft(this.docFieldConfigs, v?.docFields);
+      if (v?.scannerPreset) this.scannerPreset = v.scannerPreset;
+      this.cdr.markForCheck();
+    },
+    // «پاک کن»: تنظیمات دوباره از سرور خوانده می‌شود و پیش‌نویس از نو آغاز می‌شود
+    reset: () => this.loadSettings(),
+  });
+
+  @HostListener('input')
+  @HostListener('change')
+  @HostListener('click')
+  onDraftActivity(): void {
+    if (!this.isLoading) this.draft.touch();
+  }
 
   ngOnInit() {
     this.route.queryParams
@@ -193,6 +262,8 @@ export class Settings implements OnInit {
           this.scannerPreset = this.detectScannerPreset(rowSep, colSep);
 
           this.isLoading = false;
+          // تغییرهای ثبت‌نشدهٔ قبلی (اگر هست) روی تنظیمات تازه می‌نشیند
+          this.draft.start();
           this.cdr.detectChanges();
         },
         error: () => {
@@ -246,6 +317,7 @@ export class Settings implements OnInit {
     this.toast.show('info', 'تنظیمات فیلدهای کارتابل مالی به حالت پیش‌فرض اولیه بازنشانی شد (جهت اعمال نهایی روی دکمه ذخیره کلیک کنید).');
   }
 
+  /** تغییر ثبت‌نشده نسبت به آخرین دادهٔ سرور (پیش‌نویس روی دستگاه نگهش می‌دارد) */
   hasChanges(): boolean {
     if (!this.settings || !this.originalSettings) return false;
 
@@ -334,6 +406,8 @@ export class Settings implements OnInit {
         }
         this.toast.show('success', 'تنظیمات کلان سیستم و فیلدهای کارتابل‌ها با موفقیت ذخیره شد.');
         this.originalSettings = structuredClone(this.settings);
+        this.draft.finish();
+        this.draft.start();
         if ('disabled_sections' in delta) {
           this.sectionToggles.applyConfig({ disabled_sections: delta.disabled_sections });
         }

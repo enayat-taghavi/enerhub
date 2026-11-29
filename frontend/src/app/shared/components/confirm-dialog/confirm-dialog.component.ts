@@ -12,6 +12,8 @@ import { ActionTone } from '../action-button/action-catalog';
 export interface ConfirmDialogConfig {
   title: string;
   message: string;
+  /** متن توضیحی یا فهرست تکمیلی فقط‌خواندنی در بدنهٔ دیالوگ (جدا از دکمهٔ سوم `extraText`) */
+  details?: string;
   confirmText?: string;
   cancelText?: string;
   extraText?: string;
@@ -84,21 +86,28 @@ export class ConfirmDialogService {
     @if (dialog.isOpen()) {
       <div class="fixed inset-0 z-[110] flex items-center justify-center p-4">
         <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" (click)="cancel()"></div>
-        <div class="confirm-panel relative bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
+        <div class="confirm-panel relative bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden"
+             role="alertdialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-message">
           <!-- Icon -->
           <div class="pt-6 flex justify-center">
             <div
               class="w-14 h-14 rounded-full flex items-center justify-center"
               [ngClass]="iconBgClass"
             >
-              <span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="iconName"></svg></span>
+              <span><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" [appIcon]="iconName"></svg></span>
             </div>
           </div>
 
           <!-- Content -->
           <div class="px-6 pt-4 pb-2 text-center">
-            <h3 class="text-sm font-black text-slate-800 mb-2">{{ config()?.title }}</h3>
-            <p class="text-xs text-slate-500 leading-relaxed" [innerHTML]="config()?.message"></p>
+            <h3 id="confirm-dialog-title" class="text-sm font-black text-slate-800 mb-2">{{ config()?.title }}</h3>
+            <p id="confirm-dialog-message" class="text-xs text-slate-500 leading-relaxed" [innerHTML]="config()?.message"></p>
+            @if (config()?.details) {
+              <div
+                data-testid="confirm-dialog-details"
+                class="mt-3 p-2.5 rounded-xl bg-surface-muted border border-line text-start text-[11px] text-fg-muted leading-relaxed max-h-40 overflow-y-auto whitespace-pre-line"
+              >{{ config()?.details }}</div>
+            }
           </div>
 
           <!-- Required Text Confirmation Input -->

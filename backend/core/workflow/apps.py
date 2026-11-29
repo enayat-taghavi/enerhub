@@ -25,3 +25,12 @@ class WorkflowConfig(AppConfig):
         connect()
         from . import realtime
         realtime.connect()
+        # Live updates step 2: the company workflow tab (policies, thresholds, settings, substitutes) becomes live
+        from companies.realtime import register_live
+        from .models import WorkflowCompanySettings, WorkflowPolicy, WorkflowSubstitute, WorkflowThreshold
+        company = lambda o: o.company_id  # noqa: E731
+        register_live(WorkflowPolicy, 'workflow_policy', company_of=company)
+        register_live(WorkflowCompanySettings, 'workflow_company_settings', company_of=company)
+        register_live(WorkflowSubstitute, 'workflow_substitute', company_of=company)
+        register_live(WorkflowThreshold, 'workflow_threshold', company_of=company,
+                      section_of=lambda o: o.section_id)

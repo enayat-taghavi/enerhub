@@ -131,10 +131,6 @@
       "reason": "Removed the warehouse-ui and accounting-ui path aliases."
     },
     {
-      "path": "frontend/tsconfig.spec.json",
-      "reason": "Removed the exclude line of the accounting module."
-    },
-    {
       "path": "frontend/tsconfig.companies.spec.json",
       "reason": "Removed the accounting spec, the deleted legacy-redirects spec and the cross-module-specs folder (not present here)."
     },

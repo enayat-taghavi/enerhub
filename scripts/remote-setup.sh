@@ -24,8 +24,8 @@ if [[ -f "/var/www/warehouse/shared/GO_LIVE" ]]; then
     exit 1
 fi
 
-if [[ $# -lt 9 || $# -gt 10 ]]; then
-    echo "Usage: remote-setup.sh <domain> <admin_email> <db_name> <db_user> <allowed_hosts> <ssh_port> <bundle_path> <bundle_sha256> <modules> [cert_mode]" >&2
+if [[ $# -lt 9 || $# -gt 11 ]]; then
+    echo "Usage: remote-setup.sh <domain> <admin_email> <db_name> <db_user> <allowed_hosts> <ssh_port> <bundle_path> <bundle_sha256> <modules> [cert_mode] [extra_sites]" >&2
     exit 2
 fi
 DOMAIN="$1"
@@ -38,6 +38,7 @@ BUNDLE_PATH="$7"
 BUNDLE_SHA256="$8"
 MODULES_ARG="$9"
 CERT_MODE_ARG="${10:-http01}"
+EXTRA_SITES_ARG="${11:-}"
 
 case "$CERT_MODE_ARG" in
     http01|dns01-cloudflare|cloudflare-origin|custom) ;;
@@ -73,6 +74,47 @@ fi
 if ! [[ "$ADMIN_EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
     echo "ERROR: Invalid admin email: $ADMIN_EMAIL" >&2
     exit 1
+fi
+
+PARSED_EXTRA_SITES=()
+if [[ -n "$EXTRA_SITES_ARG" ]]; then
+    _seen_sn=" "
+    _seen_sd=" "
+    IFS=';' read -ra _es_entries <<<"$EXTRA_SITES_ARG"
+    for _es_entry in "${_es_entries[@]}"; do
+        [[ -n "$_es_entry" ]] || { echo "ERROR: Empty ExtraSites entry." >&2; exit 1; }
+        IFS=':' read -ra _es_parts <<<"$_es_entry"
+        [[ "${#_es_parts[@]}" -eq 3 ]] || { echo "ERROR: Invalid ExtraSites entry: $_es_entry" >&2; exit 1; }
+        _sn="${_es_parts[0]}"; _sd="${_es_parts[1]}"; _sp="${_es_parts[2]}"
+        if ! [[ "$_sn" =~ ^[a-z][a-z0-9-]{1,30}$ ]] || [[ "$_sn" == "warehouse" || "$_sn" == "warehouse-app" || "$_sn" == "default" ]]; then
+            echo "ERROR: Invalid or reserved extra site name: $_sn" >&2
+            exit 1
+        fi
+        [[ "$_seen_sn" != *" $_sn "* ]] || { echo "ERROR: Duplicate extra site name: $_sn" >&2; exit 1; }
+        _seen_sn="${_seen_sn}${_sn} "
+        if ! [[ "$_sd" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$ ]] || [[ "$_sd" == "$DOMAIN" ]]; then
+            echo "ERROR: Invalid or duplicate extra site domain: $_sd" >&2
+            exit 1
+        fi
+        [[ "$_seen_sd" != *" $_sd "* ]] || { echo "ERROR: Duplicate extra site domain: $_sd" >&2; exit 1; }
+        _seen_sd="${_seen_sd}${_sd} "
+        [[ -n "$_sp" ]] || { echo "ERROR: Extra site '$_sn' has no API prefixes." >&2; exit 1; }
+        IFS=',' read -ra _sp_arr <<<"$_sp"
+        _norm_sp=()
+        _seen_sp=" "
+        for _p in "${_sp_arr[@]}"; do
+            if ! [[ "$_p" =~ ^/api/[a-z0-9_-]+/$ ]]; then
+                echo "ERROR: Invalid extra site API prefix '$_p' for site '$_sn'." >&2
+                exit 1
+            fi
+            if [[ "$_seen_sp" != *" $_p "* ]]; then
+                _norm_sp+=("$_p")
+                _seen_sp="${_seen_sp}${_p} "
+            fi
+        done
+        _joined_sp=$(IFS=','; echo "${_norm_sp[*]}")
+        PARSED_EXTRA_SITES+=("${_sn}:${_sd}:${_joined_sp}")
+    done
 fi
 
 # Installable modules in catalog order; same rules as warehouse-deploy (canonical_modules).
@@ -284,15 +326,26 @@ CREATE EXTENSION IF NOT EXISTS btree_gin;
 EOSQL
 
     # Write .env with umask 077 and root:warehouse ownership (0640) (F-08)
+    ENV_ALLOWED_HOSTS="$ALLOWED_HOSTS"
+    ENV_CSRF_ORIGINS="https://${DOMAIN}"
+    for _es_entry in "${PARSED_EXTRA_SITES[@]}"; do
+        IFS=':' read -r _sn _sd _sp <<<"$_es_entry"
+        if [[ ",${ENV_ALLOWED_HOSTS}," != *",${_sd},"* ]]; then
+            ENV_ALLOWED_HOSTS="${ENV_ALLOWED_HOSTS},${_sd}"
+        fi
+        if [[ ",${ENV_CSRF_ORIGINS}," != *",https://${_sd},"* ]]; then
+            ENV_CSRF_ORIGINS="${ENV_CSRF_ORIGINS},https://${_sd}"
+        fi
+    done
     (
         umask 027
         cat <<EOF > "$ENV_FILE"
 DJANGO_ENV=production
 DJANGO_SECRET_KEY=${DJANGO_SECRET}
 DJANGO_DEBUG=False
-DJANGO_ALLOWED_HOSTS=${ALLOWED_HOSTS}
+DJANGO_ALLOWED_HOSTS=${ENV_ALLOWED_HOSTS}
 DJANGO_SECURE_PROXY_SSL=1
-DJANGO_CSRF_TRUSTED_ORIGINS=https://${DOMAIN}
+DJANGO_CSRF_TRUSTED_ORIGINS=${ENV_CSRF_ORIGINS}
 DJANGO_MEDIA_ACCEL_REDIRECT=1
 DJANGO_LOG_DIR=${SHARED_DIR}/logs
 DJANGO_MEDIA_ROOT=${SHARED_DIR}/media
@@ -315,6 +368,10 @@ EOF
     printf '%s\n' "$MODULES" > "${SHARED_DIR}/MODULES"
     printf '%s\n' "$CERT_MODE_ARG" > "${SHARED_DIR}/CERT_MODE"
     printf '%s\n' "$DOMAIN" > "${SHARED_DIR}/DOMAIN"
+    if [[ "${#PARSED_EXTRA_SITES[@]}" -gt 0 ]]; then
+        printf '%s\n' "${PARSED_EXTRA_SITES[@]}" > "${SHARED_DIR}/EXTRA_SITES"
+        chmod 644 "${SHARED_DIR}/EXTRA_SITES"
+    fi
 else
     # Second Setup: the database and .env are never touched (6.2). warehouse-deploy --prepare (step 8)
     # appends every missing non-secret key; only the allowed hosts from the configuration are added here.
@@ -386,7 +443,11 @@ if [[ -z "$REL" || -z "$BAK" ]]; then
     exit 1
 fi
 echo "--> Activating the release via /usr/local/sbin/warehouse-deploy --activate..."
-/usr/local/sbin/warehouse-deploy --activate "$REL" --domain "$DOMAIN" --verified-backup "$BAK"
+ACTIVATE_ARGS=("$REL" --domain "$DOMAIN" --verified-backup "$BAK")
+if [[ -n "$EXTRA_SITES_ARG" ]]; then
+    ACTIVATE_ARGS+=(--extra-sites "$EXTRA_SITES_ARG")
+fi
+/usr/local/sbin/warehouse-deploy --activate "${ACTIVATE_ARGS[@]}"
 
 # 9. Seed permissions and initialize roles
 echo "--> Initializing system permissions and roles..."
@@ -405,48 +466,60 @@ systemctl start warehouse-backend warehouse-gdrive-worker warehouse-export-worke
 # path of warehouse-deploy, which restores the previous configuration if "nginx -t" fails (G-07).
 # Unified certificate path: /etc/warehouse/tls/${DOMAIN}/fullchain.pem and privkey.pem.
 # Certificate mode: http01 (webroot), dns01-cloudflare, cloudflare-origin, or custom.
-echo "--> Configuring TLS for domain ${DOMAIN} (mode: ${CERT_MODE_ARG})..."
-TLS_DIR="/etc/warehouse/tls/${DOMAIN}"
-mkdir -p "$TLS_DIR"
 CF_INI=/etc/letsencrypt/cloudflare.ini
-
-if [[ "$CERT_MODE_ARG" == "cloudflare-origin" || "$CERT_MODE_ARG" == "custom" ]]; then
-    if [[ -f "${TLS_DIR}/fullchain.pem" ]]; then
-        /usr/local/sbin/warehouse-deploy --refresh-nginx --domain "$DOMAIN"
-        echo "--> HTTPS operational with installed TLS certificate (${CERT_MODE_ARG})!"
-    else
-        echo "[TLS_PENDING] CertMode is ${CERT_MODE_ARG}: install the certificate files using deploy.ps1 -InstallCert -CertFile <path> -KeyFile <path>."
+configure_domain_tls() {
+    local target_domain="$1" site_label="$2"
+    local tls_dir="/etc/warehouse/tls/${target_domain}"
+    mkdir -p "$tls_dir"
+    if [[ "$CERT_MODE_ARG" == "cloudflare-origin" || "$CERT_MODE_ARG" == "custom" ]]; then
+        if [[ -f "${tls_dir}/fullchain.pem" ]]; then
+            /usr/local/sbin/warehouse-deploy --refresh-nginx --domain "$DOMAIN"
+            echo "--> HTTPS operational for ${target_domain} with installed TLS certificate (${CERT_MODE_ARG})!"
+        elif [[ -z "$site_label" ]]; then
+            echo "[TLS_PENDING] CertMode is ${CERT_MODE_ARG}: install the certificate files using deploy.ps1 -InstallCert -CertFile <path> -KeyFile <path>."
+        else
+            echo "[TLS_PENDING_SITE] Site ${site_label} (${target_domain}) has no certificate yet; HTTP only until deploy.ps1 -InstallCert -Site ${site_label}."
+        fi
+        return 0
     fi
-else
-    # Let's Encrypt modes: http01 or dns01-cloudflare
-    if [[ ! -f "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" ]]; then
+    if [[ ! -f "/etc/letsencrypt/live/${target_domain}/fullchain.pem" ]]; then
         if [[ "$ADMIN_EMAIL" == *"@example.com" ]]; then
-            echo "--> [WARNING] AdminEmail is a placeholder (${ADMIN_EMAIL}); skipping automated Let's Encrypt registration."
+            echo "--> [WARNING] AdminEmail is a placeholder (${ADMIN_EMAIL}); skipping automated Let's Encrypt registration for ${target_domain}."
         elif [[ "$CERT_MODE_ARG" == "dns01-cloudflare" ]]; then
             if [[ -f "$CF_INI" && ! -L "$CF_INI" ]]; then
-                echo "--> Requesting Let's Encrypt TLS certificate via DNS-01 (Cloudflare)..."
+                echo "--> Requesting Let's Encrypt TLS certificate for ${target_domain} via DNS-01 (Cloudflare)..."
                 certbot certonly --dns-cloudflare --dns-cloudflare-credentials "$CF_INI" --dns-cloudflare-propagation-seconds 30 \
-                    -d "$DOMAIN" --email "$ADMIN_EMAIL" --agree-tos --non-interactive --deploy-hook "systemctl reload nginx" \
-                    || echo "--> [WARNING] The DNS-01 certificate request failed (see above)."
+                    -d "$target_domain" --email "$ADMIN_EMAIL" --agree-tos --non-interactive --deploy-hook "systemctl reload nginx" \
+                    || echo "--> [WARNING] The DNS-01 certificate request for ${target_domain} failed (see above)."
             else
-                echo "--> [WARNING] CertMode is dns01-cloudflare but Cloudflare token is not set yet; skipping certbot."
+                echo "--> [WARNING] CertMode is dns01-cloudflare but Cloudflare token is not set yet; skipping certbot for ${target_domain}."
             fi
         else
-            echo "--> Requesting Let's Encrypt TLS certificate via webroot (HTTP-01)..."
-            certbot certonly --webroot -w /var/www/html -d "$DOMAIN" --email "$ADMIN_EMAIL" \
+            echo "--> Requesting Let's Encrypt TLS certificate for ${target_domain} via webroot (HTTP-01)..."
+            certbot certonly --webroot -w /var/www/html -d "$target_domain" --email "$ADMIN_EMAIL" \
                 --agree-tos --non-interactive --deploy-hook "systemctl reload nginx" \
-                || echo "--> [WARNING] The HTTP-01 certificate request failed (see above)."
+                || echo "--> [WARNING] The HTTP-01 certificate request for ${target_domain} failed (see above)."
         fi
     fi
-    if [[ -f "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" ]]; then
-        ln -sfn "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" "${TLS_DIR}/fullchain.pem"
-        ln -sfn "/etc/letsencrypt/live/${DOMAIN}/privkey.pem" "${TLS_DIR}/privkey.pem"
+    if [[ -f "/etc/letsencrypt/live/${target_domain}/fullchain.pem" ]]; then
+        ln -sfn "/etc/letsencrypt/live/${target_domain}/fullchain.pem" "${tls_dir}/fullchain.pem"
+        ln -sfn "/etc/letsencrypt/live/${target_domain}/privkey.pem" "${tls_dir}/privkey.pem"
         /usr/local/sbin/warehouse-deploy --refresh-nginx --domain "$DOMAIN"
-        echo "--> HTTPS operational with Let's Encrypt TLS certificate!"
-    else
+        echo "--> HTTPS operational for ${target_domain} with Let's Encrypt TLS certificate!"
+    elif [[ -z "$site_label" ]]; then
         echo "[TLS_PENDING] No certificate yet: the application runs, but nginx only redirects HTTP to HTTPS, so the site is not reachable until a certificate exists. Set the Cloudflare token (deploy.ps1 -SetSecret CLOUDFLARE_DNS_API_TOKEN), then run deploy.ps1 -IssueCert."
+    else
+        echo "[TLS_PENDING_SITE] No certificate yet for site ${site_label} (${target_domain}): served with HTTP only until deploy.ps1 -IssueCert -Site ${site_label}."
     fi
-fi
+}
+
+echo "--> Configuring TLS for domain ${DOMAIN} (mode: ${CERT_MODE_ARG})..."
+configure_domain_tls "$DOMAIN" ""
+for _es_entry in "${PARSED_EXTRA_SITES[@]}"; do
+    IFS=':' read -r _sn _sd _sp <<<"$_es_entry"
+    echo "--> Configuring TLS for extra site ${_sn} (${_sd}, mode: ${CERT_MODE_ARG})..."
+    configure_domain_tls "$_sd" "$_sn"
+done
 
 # 12. Security Hardening & Firewall (UFW & Fail2ban) (F-15)
 echo "--> Configuring UFW firewall and Fail2ban..."

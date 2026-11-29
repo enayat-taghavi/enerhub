@@ -1124,11 +1124,55 @@ PYEOF
         else
             echo "No certificate installed for $DOMAIN (mode: $mode)."
         fi
+        if [[ -f "${SHARED_DIR}/EXTRA_SITES" && ! -L "${SHARED_DIR}/EXTRA_SITES" ]]; then
+            while IFS= read -r ex_line || [[ -n "$ex_line" ]]; do
+                ex_line="${ex_line%$'\r'}"
+                [[ -n "$ex_line" && ! "$ex_line" =~ ^# ]] || continue
+                IFS=':' read -r ex_name ex_dom ex_prefs <<<"$ex_line"
+                [[ -n "$ex_name" && -n "$ex_dom" ]] || continue
+                ex_cert="/etc/warehouse/tls/${ex_dom}/fullchain.pem"
+                if [[ ! -f "$ex_cert" && -f "/etc/letsencrypt/live/${ex_dom}/cert.pem" ]]; then
+                    ex_cert="/etc/letsencrypt/live/${ex_dom}/cert.pem"
+                fi
+                if [ -f "$ex_cert" ]; then
+                    ex_end=$(openssl x509 -enddate -noout -in "$ex_cert" 2>/dev/null | cut -d= -f2 || true)
+                    ex_days=$(( ( $(date -d "$ex_end" +%s) - $(date +%s) ) / 86400 ))
+                    echo "Site ${ex_name} (${ex_dom}): Expires: $ex_end ($ex_days days left)"
+                    if [[ "$mode" == "cloudflare-origin" || "$mode" == "custom" ]]; then
+                        if [ "$ex_days" -lt 30 ]; then echo "[WARNING] Certificate for ${ex_dom} expires in less than 30 days ($ex_days days left)."; fi
+                    elif [ "$ex_days" -lt 21 ]; then
+                        echo "[WARNING] Certificate for ${ex_dom} expires in less than 21 days ($ex_days days left)."
+                    fi
+                else
+                    echo "No certificate installed for extra site ${ex_name} (${ex_dom}, mode: $mode)."
+                fi
+            done < "${SHARED_DIR}/EXTRA_SITES"
+        fi
         echo
         echo '=== [8] Flags ==='
         if [ -e "$S/GO_LIVE" ]; then echo 'GO_LIVE: set'; else echo 'GO_LIVE: not set'; fi
         if [ -e "$S/MAINTENANCE" ]; then echo '[WARNING] MAINTENANCE: set'; else echo 'MAINTENANCE: not set'; fi
         if [ -e "$S/SERVICES_HELD" ]; then echo '[CRITICAL] SERVICES_HELD: set (the services stay stopped until the release matches the database)'; else echo 'SERVICES_HELD: not set'; fi
+        if [[ -f "${SHARED_DIR}/EXTRA_SITES" && ! -L "${SHARED_DIR}/EXTRA_SITES" ]]; then
+            echo
+            echo '=== [8b] Extra sites ==='
+            while IFS= read -r ex_line || [[ -n "$ex_line" ]]; do
+                ex_line="${ex_line%$'\r'}"
+                [[ -n "$ex_line" && ! "$ex_line" =~ ^# ]] || continue
+                IFS=':' read -r ex_name ex_dom ex_prefs <<<"$ex_line"
+                [[ -n "$ex_name" && -n "$ex_dom" ]] || continue
+                if [[ -f "/etc/warehouse/tls/${ex_dom}/fullchain.pem" || -f "/etc/letsencrypt/live/${ex_dom}/fullchain.pem" ]]; then
+                    ex_code=$(curl -ks -o /dev/null -w '%{http_code}' --resolve "${ex_dom}:443:127.0.0.1" "https://${ex_dom}/" || true)
+                    if [ "$ex_code" = "200" ]; then
+                        echo "Site ${ex_name} (https://${ex_dom}/): HTTP 200"
+                    else
+                        echo "[WARNING] Site ${ex_name} (https://${ex_dom}/): HTTP ${ex_code:-000}"
+                    fi
+                else
+                    echo "[WARNING] Site ${ex_name} (https://${ex_dom}/): no TLS certificate (HTTP only)"
+                fi
+            done < "${SHARED_DIR}/EXTRA_SITES"
+        fi
         exit 0
         ;;
 

@@ -349,6 +349,84 @@ def verify_deploy_safety() -> bool:
     else:
         print("✅ بند ۱۵: فهرست ماژول‌ها در deploy.ps1 و warehouse-deploy.sh ثابت نیست و به صورت پویا از روی پوشه‌ها کشف می‌شود.")
 
+    # 16. Generic ExtraSites (extra per-domain static frontends)
+    extra_problems = []
+    site_http_tpl = REPO_ROOT / "scripts" / "deploy" / "templates" / "nginx-site-http.conf"
+    site_https_tpl = REPO_ROOT / "scripts" / "deploy" / "templates" / "nginx-site-https.conf"
+    if not site_http_tpl.exists() or not site_https_tpl.exists():
+        extra_problems.append("قالب‌های nginx-site-http.conf یا nginx-site-https.conf وجود ندارند")
+    else:
+        sh_txt = site_http_tpl.read_text(encoding="utf-8")
+        ss_txt = site_https_tpl.read_text(encoding="utf-8")
+        for hdr in (
+            'X-Content-Type-Options "nosniff" always;',
+            'X-XSS-Protection "1; mode=block" always;',
+            'Strict-Transport-Security "max-age=31536000; includeSubDomains" always;',
+            'Referrer-Policy "strict-origin-when-cross-origin" always;',
+        ):
+            if hdr not in ss_txt:
+                extra_problems.append(f"هدر امنیتی {hdr} در nginx-site-https.conf غایب است")
+        if "__SITE_DOMAIN__" not in sh_txt or "return 301 https://$host$request_uri;" not in sh_txt or "default_server" in sh_txt or "upstream " in sh_txt:
+            extra_problems.append("قالب nginx-site-http.conf ناقص است یا upstream/default_server اضافه دارد")
+        site_https_checks = [
+            ("__SITE_DOMAIN__" in ss_txt and "__SITE_NAME__" in ss_txt and "__SITE_API_LOCATIONS__" in ss_txt and "__CLOUDFLARE_REAL_IP__" in ss_txt, "placeholderهای الزامی در nginx-site-https.conf غایب هستند"),
+            ("root /var/www/warehouse/current/frontend/dist/__SITE_NAME__/browser;" in ss_txt, "مسیر root سایت اضافه در nginx-site-https.conf نادرست است"),
+            ("ssl_certificate /etc/warehouse/tls/__SITE_DOMAIN__/fullchain.pem;" in ss_txt and "ssl_certificate_key /etc/warehouse/tls/__SITE_DOMAIN__/privkey.pem;" in ss_txt, "مسیر TLS در nginx-site-https.conf یکپارچه نیست"),
+            ("gzip on;" in ss_txt and "location ^~ /.well-known/acme-challenge/" in ss_txt and "try_files $uri $uri/ /index.html;" in ss_txt, "gzip، ACME یا fallback در nginx-site-https.conf غایب است"),
+            ("upstream warehouse_daphne" not in ss_txt and "default_server" not in ss_txt, "nginx-site-https.conf نباید upstream یا default_server را دوباره تعریف کند"),
+            (re.search(r"location\s+\^~\s+/api/\s*\{\s*return\s+404;\s*\}", ss_txt) is not None, "مسیرهای /api/ خارج از ApiPrefixes در nginx-site-https.conf باید 404 برگردانند"),
+            ("location ^~ /admin/" not in ss_txt and "location ^~ /ws/" not in ss_txt and "location ^~ /media/" not in ss_txt, "قالب سایت اضافه نباید /admin/ یا /ws/ یا /media/ را پروکسی کند"),
+        ]
+        extra_problems += [msg for ok, msg in site_https_checks if not ok]
+
+    core_site_checks = [
+        ("ExtraSites" in ps1_text and "SiteNameRegex" in ps1_text and "SitePrefixRegex" in ps1_text and "ReservedSiteNames" in ps1_text, "اعتبارسنجی ExtraSites در deploy.ps1 غایب است"),
+        ('build:$($s.Name)' in ps1_text and 'unexpected entry in frontend/dist' in ps1_text and 'SITES=' in ps1_text, "بیلد یا گیت بسته برای ExtraSites در deploy.ps1 ناقص است"),
+        ("validate_extra_sites_arg" in deploy_text and "render_extra_site_conf" in deploy_text and "EXTRA_SITES" in deploy_text, "مدیریت ExtraSites در warehouse-deploy.sh ناقص است"),
+        ("EXTRA_SITES_ARG" in setup_text and "PARSED_EXTRA_SITES" in setup_text, "پشتیبانی ExtraSites در remote-setup.sh غایب است"),
+        ("EXTRA_SITES" in gateway_text and "status)" in gateway_text, "پایش ExtraSites در status دروازه غایب است"),
+        (re.search(r"build:(?!modules\b|mobile\b|\$\(\$s\.Name\)|<Name>)[a-z][a-z0-9-]+", ps1_text) is None, "نام ثابت سایت نباید در دستور build در deploy.ps1 نوشته شده باشد"),
+        (re.search(r"warehouse-site-(?!\$\{|\*|<Name>)[a-z][a-z0-9-]+", deploy_text) is None, "نام ثابت سایت نباید در warehouse-deploy.sh نوشته شده باشد"),
+    ]
+    extra_problems += [msg for ok, msg in core_site_checks if not ok]
+
+    if DEPLOY_CONFIG.exists():
+        try:
+            cfg_extra = json.loads(DEPLOY_CONFIG.read_text(encoding="utf-8")).get("ExtraSites")
+            cfg_primary_domain = str(json.loads(DEPLOY_CONFIG.read_text(encoding="utf-8")).get("Domain") or "").strip()
+        except Exception:
+            cfg_extra = None
+            cfg_primary_domain = ""
+        if cfg_extra is not None:
+            if not isinstance(cfg_extra, list):
+                extra_problems.append("کلید ExtraSites در deploy_config.json باید آرایه باشد")
+            else:
+                seen_sn, seen_sd = set(), set()
+                for idx, item in enumerate(cfg_extra):
+                    if not isinstance(item, dict):
+                        extra_problems.append(f"ExtraSites[{idx}] در deploy_config.json باید شیء باشد")
+                        break
+                    sn = str(item.get("Name") or "").strip()
+                    sd = str(item.get("Domain") or "").strip()
+                    sp = item.get("ApiPrefixes")
+                    if not re.match(r"^[a-z][a-z0-9-]{1,30}$", sn) or sn in ("warehouse", "warehouse-app", "default") or sn in seen_sn:
+                        extra_problems.append(f"ExtraSites[{idx}].Name در deploy_config.json نامعتبر یا تکراری است")
+                        break
+                    seen_sn.add(sn)
+                    if not re.match(r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$", sd) or sd == cfg_primary_domain or sd in seen_sd:
+                        extra_problems.append(f"ExtraSites[{idx}].Domain در deploy_config.json نامعتبر یا تکراری است")
+                        break
+                    seen_sd.add(sd)
+                    if not isinstance(sp, list) or not sp or any(not re.match(r"^/api/[a-z0-9_-]+/$", str(p).strip()) for p in sp):
+                        extra_problems.append(f"ExtraSites[{idx}].ApiPrefixes در deploy_config.json نامعتبر است")
+                        break
+
+    if extra_problems:
+        errors.extend(extra_problems)
+        print("❌ بند ۱۶: " + "؛ ".join(extra_problems))
+    else:
+        print("✅ بند ۱۶: پشتیبانی عمومی ExtraSites: اعتبارسنجی پویا، بدون نام ثابت، محدودیت پروکسی به ApiPrefixes (بقیه 404) و هدرهای امنیتی در قالب‌ها تایید شد.")
+
     print("=" * 74)
     if errors:
         print(f"❌ نگهبان ۵۳ شکست خورد: {', '.join(errors)}")

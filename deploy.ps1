@@ -50,6 +50,7 @@ param(
     [string]$CertFile,
     [string]$KeyFile,
     [string]$ChainFile,
+    [string]$Site,
     [switch]$Status,
     [string]$AddModule,
     [switch]$ResetServer,
@@ -95,6 +96,10 @@ $DefaultModules = ''
 # Certificate modes: http01 (webroot), dns01-cloudflare, cloudflare-origin, custom.
 $KnownCertModes = @('http01', 'dns01-cloudflare', 'cloudflare-origin', 'custom')
 $DefaultCertMode = 'http01'
+# Reserved site names used by the main frontend / nginx configuration.
+$ReservedSiteNames = @('warehouse-app', 'warehouse', 'default')
+$SiteNameRegex = '^[a-z][a-z0-9-]{1,30}$'
+$SitePrefixRegex = '^/api/[a-z0-9_-]+/$'
 
 function Find-Application([string]$Name) {
     $cmd = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -466,6 +471,81 @@ function Test-DeployConfig {
     $certMode = if ($certModeSet) { ([string]$RawConfig.CertMode).Trim().ToLowerInvariant() } else { $DefaultCertMode }
     if ($certMode -notin $KnownCertModes) { $problems['CertMode'] = "CertMode must be one of: $($KnownCertModes -join ', ')" }
 
+    $extraSitesSet = $null -ne $RawConfig.PSObject.Properties['ExtraSites']
+    $normalizedExtraSites = [System.Collections.Generic.List[object]]::new()
+    if ($extraSitesSet -and $null -ne $RawConfig.ExtraSites) {
+        $rawExtra = $RawConfig.ExtraSites
+        if ($rawExtra -isnot [System.Collections.IList]) {
+            $problems['ExtraSites'] = 'ExtraSites must be an array of objects {Name, Domain, ApiPrefixes}'
+        } else {
+            $seenSiteNames = @{}
+            $seenSiteDomains = @{}
+            for ($i = 0; $i -lt $rawExtra.Count; $i++) {
+                $entry = $rawExtra[$i]
+                if ($null -eq $entry -or $entry -is [string] -or $entry -is [ValueType] -or $entry -is [System.Collections.IList]) {
+                    $problems['ExtraSites'] = "ExtraSites[$i] must be an object {Name, Domain, ApiPrefixes}"
+                    break
+                }
+                $sName = ([string]$entry.Name).Trim()
+                if ($sName -cnotmatch $SiteNameRegex) {
+                    $problems['ExtraSites'] = "ExtraSites[$i].Name '$sName' must match $SiteNameRegex"
+                    break
+                }
+                if ($sName -cin $ReservedSiteNames) {
+                    $problems['ExtraSites'] = "ExtraSites[$i].Name '$sName' is reserved"
+                    break
+                }
+                if ($seenSiteNames.ContainsKey($sName)) {
+                    $problems['ExtraSites'] = "ExtraSites[$i].Name '$sName' is duplicated"
+                    break
+                }
+                $seenSiteNames[$sName] = $true
+
+                $sDomain = ([string]$entry.Domain).Trim()
+                if ($sDomain -cnotmatch $domainRegex) {
+                    $problems['ExtraSites'] = "ExtraSites[$i].Domain '$sDomain' must be a lower-case hostname"
+                    break
+                }
+                if ($domain -and $sDomain -ceq $domain) {
+                    $problems['ExtraSites'] = "ExtraSites[$i].Domain '$sDomain' must differ from primary Domain"
+                    break
+                }
+                if ($seenSiteDomains.ContainsKey($sDomain)) {
+                    $problems['ExtraSites'] = "ExtraSites[$i].Domain '$sDomain' is duplicated"
+                    break
+                }
+                $seenSiteDomains[$sDomain] = $true
+
+                $rawPrefixes = $entry.ApiPrefixes
+                if ($null -eq $rawPrefixes -or ($rawPrefixes -isnot [System.Collections.IList]) -or $rawPrefixes.Count -eq 0) {
+                    $problems['ExtraSites'] = "ExtraSites[$i].ApiPrefixes must be a non-empty array"
+                    break
+                }
+                $normPrefixes = [System.Collections.Generic.List[string]]::new()
+                $seenPrefixes = @{}
+                $prefixBad = $false
+                foreach ($p in $rawPrefixes) {
+                    $sp = ([string]$p).Trim()
+                    if ($sp -cnotmatch $SitePrefixRegex) {
+                        $problems['ExtraSites'] = "ExtraSites[$i].ApiPrefixes entry '$sp' must match $SitePrefixRegex"
+                        $prefixBad = $true
+                        break
+                    }
+                    if (-not $seenPrefixes.ContainsKey($sp)) {
+                        $seenPrefixes[$sp] = $true
+                        $normPrefixes.Add($sp)
+                    }
+                }
+                if ($prefixBad) { break }
+                $normalizedExtraSites.Add([pscustomobject]@{
+                    Name = $sName
+                    Domain = $sDomain
+                    ApiPrefixes = @($normPrefixes.ToArray())
+                })
+            }
+        }
+    }
+
     # Names shown in the user interface; empty keeps the names in the code (frontend/src/app/core/branding.ts).
     $branding = [ordered]@{}
     foreach ($key in $BrandingKeys) {
@@ -488,6 +568,7 @@ function Test-DeployConfig {
         AllowedHosts = $allowedHosts; AdminEmail = $adminEmail; SourcePath = $SourcePath
         Modules = $modules; ModulesSet = $modulesSet
         CertMode = $certMode; CertModeSet = $certModeSet
+        ExtraSites = @($normalizedExtraSites.ToArray()); ExtraSitesSet = $extraSitesSet
         SystemName = $branding['SystemName']; AppShortName = $branding['AppShortName']; OrganizationName = $branding['OrganizationName']
     }
     return [pscustomobject]@{ Problems = $problems; Config = $config }
@@ -702,6 +783,70 @@ function Read-ConfigKey {
     return $value
 }
 
+function ConvertTo-ExtraSiteArg($ExtraSites) {
+    if ($null -eq $ExtraSites -or @($ExtraSites).Count -eq 0) { return '' }
+    return (@($ExtraSites | ForEach-Object { "$($_.Name):$($_.Domain):$(@($_.ApiPrefixes) -join ',')" }) -join ';')
+}
+
+function Read-ExtraSiteList {
+    param([AllowNull()]$Current, [string]$PrimaryDomain, [switch]$KeepOnEmpty)
+    $currentList = @($Current | Where-Object { $null -ne $_ -and $_.Name })
+    $summary = if ($currentList.Count -gt 0) {
+        (@($currentList | ForEach-Object { "$($_.Name) ($($_.Domain))" }) -join ', ')
+    } else { 'none' }
+    $domainRegex = '^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$'
+    $sites = [System.Collections.Generic.List[object]]::new()
+    $seenNames = @{}
+    $seenDomains = @{}
+    while ($true) {
+        $prompt = if ($sites.Count -eq 0) {
+            "Extra static site Name [current: $summary] (Enter = $(if ($KeepOnEmpty) { 'keep' } else { 'none' }), - = clear)"
+        } else {
+            'Another extra site Name (Enter = done)'
+        }
+        $name = ([string](Read-Host -Prompt $prompt)).Trim()
+        if (-not $name) {
+            if ($sites.Count -eq 0 -and $KeepOnEmpty) { return , $currentList }
+            return , $sites.ToArray()
+        }
+        if ($sites.Count -eq 0 -and $name -eq '-') { return , @() }
+        if ($name -cnotmatch $SiteNameRegex) {
+            Write-Warn "Site Name must match $SiteNameRegex"
+            continue
+        }
+        if ($name -cin $ReservedSiteNames) {
+            Write-Warn "Site Name '$name' is reserved."
+            continue
+        }
+        if ($seenNames.ContainsKey($name)) {
+            Write-Warn "Duplicate site Name '$name'."
+            continue
+        }
+        $sDomain = Read-ConfigText -Prompt "Domain for extra site '$name'" -Current '' -Validate {
+            param($v)
+            $d = ([string]$v).Trim().ToLowerInvariant()
+            if ($d -cnotmatch $domainRegex) { return 'Domain must be a lower-case hostname' }
+            if ($PrimaryDomain -and $d -ceq $PrimaryDomain) { return "Domain must differ from primary Domain ($PrimaryDomain)" }
+            if ($seenDomains.ContainsKey($d)) { return "Duplicate extra site domain '$d'" }
+            return $null
+        }.GetNewClosure()
+        $sDomain = $sDomain.ToLowerInvariant()
+        $prefixesRaw = Read-ConfigText -Prompt "API prefixes for '$name' (comma separated, e.g. /api/public/)" -Current '' -Validate {
+            param($v)
+            $parts = @(([string]$v).Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            if ($parts.Count -eq 0) { return 'At least one API prefix is required (e.g. /api/public/)' }
+            foreach ($p in $parts) {
+                if ($p -cnotmatch $SitePrefixRegex) { return "Prefix '$p' must match $SitePrefixRegex" }
+            }
+            return $null
+        }
+        $prefixes = @($prefixesRaw.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
+        $seenNames[$name] = $true
+        $seenDomains[$sDomain] = $true
+        $sites.Add([pscustomobject]@{ Name = $name; Domain = $sDomain; ApiPrefixes = $prefixes })
+    }
+}
+
 function Complete-DeployConfig {
     # Interactive only: asks for every missing or invalid key (showing the current value), the branding names
     # before a build when they were never answered, pins the host key when no fingerprint is recorded yet,
@@ -725,6 +870,7 @@ function Complete-DeployConfig {
             $value = switch ($key) {
                 'Modules' { Read-ModuleChoice ([string]$RawConfig.Modules) }
                 'CertMode' { Read-CertModeChoice ([string]$RawConfig.CertMode) }
+                'ExtraSites' { Read-ExtraSiteList -Current $null -PrimaryDomain ([string]$RawConfig.Domain) }
                 default { Read-ConfigKey -RawConfig $RawConfig -Key $key -ForSetup:$ForSetup }
             }
             $RawConfig | Add-Member -NotePropertyName $key -NotePropertyValue $value -Force
@@ -795,6 +941,11 @@ function Invoke-SetupReview {
         if (-not $t.Config.ModulesSet -or $modules -cne $t.Config.Modules) { $raw | Add-Member -NotePropertyName 'Modules' -NotePropertyValue $modules -Force; $changed['Modules'] = $modules }
         $certMode = Read-CertModeChoice $(if ($t.Config.CertModeSet) { $t.Config.CertMode } else { '' })
         if (-not $t.Config.CertModeSet -or $certMode -cne $t.Config.CertMode) { $raw | Add-Member -NotePropertyName 'CertMode' -NotePropertyValue $certMode -Force; $changed['CertMode'] = $certMode }
+        $extraSites = Read-ExtraSiteList -Current $t.Config.ExtraSites -PrimaryDomain $t.Config.Domain -KeepOnEmpty
+        if ((ConvertTo-ExtraSiteArg $extraSites) -cne (ConvertTo-ExtraSiteArg $t.Config.ExtraSites)) {
+            $raw | Add-Member -NotePropertyName 'ExtraSites' -NotePropertyValue $extraSites -Force
+            $changed['ExtraSites'] = $extraSites
+        }
     } else {
         Write-Info 'The server is already set up: domain, modules and database stay as they are (use -ChangeDomain or -AddModule to change them).'
     }
@@ -1313,12 +1464,23 @@ function Build-IsolatedFrontend([string]$Sha, $Config) {
     $marker = Join-Path $scratchDir '.build-complete'
     $stamp = Get-BrandingStamp $Config
     $buildModules = if ($Config -and $Config.Modules) { ConvertTo-CanonicalModuleList $Config.Modules } else { $DefaultModules }
+    $extraSites = if ($Config -and $Config.ExtraSites) { @($Config.ExtraSites) } else { @() }
     $modulesMarker = "MODULES=$buildModules"
     $expectedMarker = if ($stamp) { "COMMIT=$Sha $modulesMarker BRANDING=$stamp" } else { "COMMIT=$Sha $modulesMarker" }
+    if ($extraSites.Count -gt 0) {
+        $sitesStamp = (@($extraSites | ForEach-Object { $_.Name } | Sort-Object) -join ',')
+        $expectedMarker += " SITES=$sitesStamp"
+    }
 
     if ($SkipBuild) {
         $markerOk = (Test-Path -LiteralPath $marker) -and ([System.IO.File]::ReadAllText($marker).Trim() -ceq $expectedMarker)
         $distOk = (Test-Path -LiteralPath (Join-Path $distDir 'index.html')) -and (Test-Path -LiteralPath (Join-Path $distDir 'ngsw.json')) -and (Test-Path -LiteralPath (Join-Path $distDir 'build-modules.txt'))
+        if ($distOk) {
+            foreach ($s in $extraSites) {
+                $siteIdx = Join-Path $snapshotFront "dist\$($s.Name)\browser\index.html"
+                if (-not (Test-Path -LiteralPath $siteIdx)) { $distOk = $false; break }
+            }
+        }
         if (-not ($markerOk -and $distOk)) { throw "-SkipBuild: no completed build for commit $Sha in $scratchDir." }
         Write-Info "Reusing completed build for $Sha (-SkipBuild)."
         return $snapshotFront
@@ -1359,6 +1521,11 @@ function Build-IsolatedFrontend([string]$Sha, $Config) {
             $env:WH_MODULES = $buildModules
             $code = Invoke-Native $NpmCmd @('run', 'build:modules') -WorkingDirectory $snapshotFront
             if ($code -ne 0) { throw "npm run build:modules failed with exit code $code." }
+            foreach ($s in $extraSites) {
+                Write-Info "Running npm run build:$($s.Name) (WH_MODULES=$buildModules)..."
+                $code = Invoke-Native $NpmCmd @('run', "build:$($s.Name)") -WorkingDirectory $snapshotFront
+                if ($code -ne 0) { throw "npm run build:$($s.Name) failed with exit code $code." }
+            }
         } finally {
             $env:WH_MODULES = $prevWhModules
         }
@@ -1368,6 +1535,10 @@ function Build-IsolatedFrontend([string]$Sha, $Config) {
 
     foreach ($required in 'index.html', 'ngsw.json', 'build-modules.txt') {
         if (-not (Test-Path -LiteralPath (Join-Path $distDir $required))) { throw "Build output is missing $required in $distDir." }
+    }
+    foreach ($s in $extraSites) {
+        $siteIdx = Join-Path $snapshotFront "dist\$($s.Name)\browser\index.html"
+        if (-not (Test-Path -LiteralPath $siteIdx)) { throw "Build output is missing dist/$($s.Name)/browser/index.html." }
     }
     Write-Utf8LfFile $marker "$expectedMarker`n"
     Write-Success 'Isolated frontend build completed.'
@@ -1399,7 +1570,7 @@ function Get-BackendWhitelist([string]$Sha) {
     return [pscustomobject]@{ Apps = $apps; Files = $files; Manifests = $manifests; RepoDir = $repoBackend }
 }
 
-function Test-BundleStage([string]$StageDir, $Whitelist, [string]$ExpectedModules = $null) {
+function Test-BundleStage([string]$StageDir, $Whitelist, [string]$ExpectedModules = $null, [string[]]$ExpectedSiteNames = @()) {
     $problems = [System.Collections.Generic.List[string]]::new()
     Assert-NoReparsePoint $StageDir
     $rootFull = [System.IO.Path]::GetFullPath($StageDir).TrimEnd('\') + '\'
@@ -1437,6 +1608,21 @@ function Test-BundleStage([string]$StageDir, $Whitelist, [string]$ExpectedModule
     foreach ($required in 'index.html', 'ngsw.json', 'build-modules.txt') {
         if (-not (Test-Path -LiteralPath (Join-Path $dist $required))) { $problems.Add("frontend $required missing from bundle") }
     }
+    $distRoot = Join-Path $StageDir "$BundleFrontDir\dist"
+    $allowedDistEntries = @('warehouse-app') + @($ExpectedSiteNames | Where-Object { $_ })
+    if (Test-Path -LiteralPath $distRoot) {
+        foreach ($dItem in (Get-ChildItem -LiteralPath $distRoot -Force)) {
+            if (-not $dItem.PSIsContainer -or $dItem.Name -cnotin $allowedDistEntries) {
+                $problems.Add("unexpected entry in frontend/dist: $($dItem.Name)")
+            }
+        }
+    }
+    foreach ($siteName in @($ExpectedSiteNames | Where-Object { $_ })) {
+        $siteIndex = Join-Path $distRoot "$siteName\browser\index.html"
+        if (-not (Test-Path -LiteralPath $siteIndex)) {
+            $problems.Add("extra site $siteName browser/index.html missing from bundle")
+        }
+    }
     $buildModulesFile = Join-Path $dist 'build-modules.txt'
     if (Test-Path -LiteralPath $buildModulesFile) {
         $actualText = [System.IO.File]::ReadAllText($buildModulesFile).Trim()
@@ -1454,7 +1640,7 @@ function Test-BundleStage([string]$StageDir, $Whitelist, [string]$ExpectedModule
     if ($problems.Count -gt 0) { throw "Bundle gate failed:`n  $($problems -join "`n  ")" }
 }
 
-function New-DeploymentBundle([string]$Sha, [string]$SnapshotFront, [string]$ExpectedModules = $null) {
+function New-DeploymentBundle([string]$Sha, [string]$SnapshotFront, [string]$ExpectedModules = $null, [string[]]$ExtraSiteNames = @()) {
     Write-Step "Creating the release bundle from commit $Sha..."
     if ($Sha -cnotmatch '^[0-9a-f]{40}$') { throw "Invalid commit: $Sha" }
     [void][System.IO.Directory]::CreateDirectory($LocalDeployScratch)
@@ -1479,15 +1665,24 @@ function New-DeploymentBundle([string]$Sha, [string]$SnapshotFront, [string]$Exp
         if ((Invoke-Native $TarExe @('-xf', $sourceTar, '-C', $stageDir)) -ne 0) { throw 'Extracting the source snapshot failed.' }
 
         $frontTarget = Join-Path $stageDir $BundleFrontDir
-        [void][System.IO.Directory]::CreateDirectory($frontTarget)
-        Copy-Item -LiteralPath (Join-Path $SnapshotFront 'dist') -Destination (Join-Path $frontTarget 'dist') -Recurse -Force
+        $distTarget = Join-Path $frontTarget 'dist'
+        [void][System.IO.Directory]::CreateDirectory($distTarget)
+        $mainDistSrc = Join-Path $SnapshotFront 'dist\warehouse-app'
+        if (Test-Path -LiteralPath $mainDistSrc) {
+            Copy-Item -LiteralPath $mainDistSrc -Destination (Join-Path $distTarget 'warehouse-app') -Recurse -Force
+        }
+        foreach ($siteName in @($ExtraSiteNames | Where-Object { $_ })) {
+            $siteSrc = Join-Path $SnapshotFront "dist\$siteName"
+            if (-not (Test-Path -LiteralPath $siteSrc)) { throw "Build output is missing for extra site '$siteName': $siteSrc" }
+            Copy-Item -LiteralPath $siteSrc -Destination (Join-Path $distTarget $siteName) -Recurse -Force
+        }
 
         $machine = if ($env:COMPUTERNAME -match '^[A-Za-z0-9-]{1,63}$') { $env:COMPUTERNAME } else { 'unknown' }
         $release = "COMMIT=$Sha`nDATE=$((Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz'))`nBUILD_MACHINE=$machine`n"
         Write-Utf8LfFile (Join-Path $stageDir 'RELEASE') $release
 
         Write-Info 'Checking bundle gates (whitelist, CR, forbidden files, frontend artifacts)...'
-        Test-BundleStage $stageDir $whitelist $ExpectedModules
+        Test-BundleStage -StageDir $stageDir -Whitelist $whitelist -ExpectedModules $ExpectedModules -ExpectedSiteNames $ExtraSiteNames
         Copy-Item -LiteralPath (Join-Path $stageDir 'scripts\remote-setup.sh') -Destination $setupScript
 
         Write-Info 'Creating ustar tar.gz (owner root:root)...'
@@ -1996,7 +2191,9 @@ function Invoke-SetupMode {
 
     $sha = Get-DeployCommit
     $front = Build-IsolatedFrontend $sha $config
-    $bundle = New-DeploymentBundle $sha $front $config.Modules
+    $extraSiteNames = @($config.ExtraSites | ForEach-Object { $_.Name })
+    $extraSitesArg = ConvertTo-ExtraSiteArg $config.ExtraSites
+    $bundle = New-DeploymentBundle -Sha $sha -SnapshotFront $front -ExpectedModules $config.Modules -ExtraSiteNames $extraSiteNames
     $stage = $null
     try {
         $stage = New-RemoteStage $config
@@ -2009,6 +2206,7 @@ bash "$@"
 '@
         $setupArgs = @("$stage/remote-setup.sh", $config.Domain, $config.AdminEmail, $config.DbName, $config.DbUser,
             $config.AllowedHosts, [string]$config.SshPort, "$stage/bundle.tar.gz", $bundle.Sha256, $modules, $certMode)
+        if ($extraSitesArg) { $setupArgs += $extraSitesArg }
         if ($viaGateway) {
             $r = Invoke-RemoteRootScript -Config $config -Gateway 'setup' -ArgumentList $setupArgs -Capture
         } else {
@@ -2104,7 +2302,9 @@ function Invoke-UpdateMode {
         if ($gate -ne 0) { return $gate }
     }
     $front = Build-IsolatedFrontend $sha $config
-    $bundle = New-DeploymentBundle $sha $front $config.Modules
+    $extraSiteNames = @($config.ExtraSites | ForEach-Object { $_.Name })
+    $extraSitesArg = ConvertTo-ExtraSiteArg $config.ExtraSites
+    $bundle = New-DeploymentBundle -Sha $sha -SnapshotFront $front -ExpectedModules $config.Modules -ExtraSiteNames $extraSiteNames
     $stage = $null
     try {
         $stage = New-RemoteStage $config
@@ -2115,6 +2315,7 @@ function Invoke-UpdateMode {
         Write-Step "Phase 3/3: activating release $($prepared.Release)..."
         $activateArgs = @($prepared.Release, '--verified-backup', $prepared.Backup, '--domain', $config.Domain)
         if ($Maintenance) { $activateArgs += '--maintenance' }
+        if ($extraSitesArg) { $activateArgs += @('--extra-sites', $extraSitesArg) }
         $act = Invoke-RemoteRootScript -Config $config -Gateway 'deploy-activate' -ArgumentList $activateArgs
         if ($act.ExitCode -ne 0) {
             Write-Err "Activation failed with exit code $($act.ExitCode). Run deploy.ps1 -Status to see the server state."
@@ -2164,7 +2365,9 @@ function Invoke-AddModuleMode([string]$Code) {
     $newConfig = $config.PSObject.Copy()
     $newConfig.Modules = $newModules
     $front = Build-IsolatedFrontend $sha $newConfig
-    $bundle = New-DeploymentBundle $sha $front $newModules
+    $extraSiteNames = @($newConfig.ExtraSites | ForEach-Object { $_.Name })
+    $extraSitesArg = ConvertTo-ExtraSiteArg $newConfig.ExtraSites
+    $bundle = New-DeploymentBundle -Sha $sha -SnapshotFront $front -ExpectedModules $newModules -ExtraSiteNames $extraSiteNames
     $stage = $null
     try {
         $stage = New-RemoteStage $config
@@ -2174,6 +2377,7 @@ function Invoke-AddModuleMode([string]$Code) {
 
         $activateArgs = @($prepared.Release, '--verified-backup', $prepared.Backup, '--domain', $config.Domain)
         if ($Maintenance) { $activateArgs += '--maintenance' }
+        if ($extraSitesArg) { $activateArgs += @('--extra-sites', $extraSitesArg) }
         $act = Invoke-RemoteRootScript -Config $config -Gateway 'deploy-activate' -ArgumentList $activateArgs
         if ($act.ExitCode -ne 0) {
             Write-Err "Release activation failed with exit code $($act.ExitCode)."
@@ -2224,7 +2428,9 @@ function Invoke-ResetServerMode {
     }
     $sha = Get-DeployCommit
     $front = Build-IsolatedFrontend $sha $config
-    $bundle = New-DeploymentBundle $sha $front $config.Modules
+    $extraSiteNames = @($config.ExtraSites | ForEach-Object { $_.Name })
+    $extraSitesArg = ConvertTo-ExtraSiteArg $config.ExtraSites
+    $bundle = New-DeploymentBundle -Sha $sha -SnapshotFront $front -ExpectedModules $config.Modules -ExtraSiteNames $extraSiteNames
     $stage = $null
     try {
         $stage = New-RemoteStage $config
@@ -2241,7 +2447,9 @@ function Invoke-ResetServerMode {
         }
 
         Write-Step "Activating release $($prepared.Release) on the new database..."
-        $act = Invoke-RemoteRootScript -Config $config -Gateway 'deploy-activate' -ArgumentList @($prepared.Release, '--verified-backup', $prepared.Backup, '--domain', $config.Domain)
+        $activateArgs = @($prepared.Release, '--verified-backup', $prepared.Backup, '--domain', $config.Domain)
+        if ($extraSitesArg) { $activateArgs += @('--extra-sites', $extraSitesArg) }
+        $act = Invoke-RemoteRootScript -Config $config -Gateway 'deploy-activate' -ArgumentList $activateArgs
         if ($act.ExitCode -ne 0) {
             Write-Err "Activation failed with exit code $($act.ExitCode). Run deploy.ps1 -Status to see the server state."
             return $act.ExitCode
@@ -2723,12 +2931,26 @@ function Invoke-RestartMode {
     return $r.ExitCode
 }
 
-function Invoke-IssueCertMode {
+function Invoke-IssueCertMode([string]$SiteName = '') {
     $config = Connect-Server
     if ($config.CertMode -in @('cloudflare-origin', 'custom')) {
         throw "IssueCert is for Let's Encrypt modes ('http01' or 'dns01-cloudflare'). For '$($config.CertMode)', use deploy.ps1 -InstallCert -CertFile <path> -KeyFile <path> [-ChainFile <path>]."
     }
     $targetMode = if ($config.CertModeSet) { $config.CertMode } else { $null }
+    if ($SiteName) {
+        $match = @($config.ExtraSites | Where-Object { $_.Name -ceq $SiteName })
+        if ($match.Count -ne 1) { throw "Extra site '$SiteName' is not configured in ExtraSites." }
+        $sDomain = $match[0].Domain
+        $effectiveMode = if ($targetMode) { $targetMode } else { $config.CertMode }
+        Write-Step "Requesting the Let's Encrypt certificate for extra site $SiteName ($sDomain) via $effectiveMode..."
+        $r = Invoke-RemoteRootScript -Config $config -Gateway 'issue-cert' -ArgumentList @($config.AdminEmail, $effectiveMode, $sDomain) -Capture
+        if ($r.ExitCode -ne 0 -or -not ($r.Output -contains '[CERT_OK]')) {
+            Write-Err "Issuing the certificate for $sDomain failed (exit $($r.ExitCode)). See the messages above."
+            return $(if ($r.ExitCode -ne 0) { $r.ExitCode } else { 1 })
+        }
+        Write-Success "HTTPS is active: https://$sDomain/ (renewed automatically by certbot.timer)."
+        return 0
+    }
     Write-Step "Requesting the Let's Encrypt certificate for $($config.Domain)$(if ($targetMode) { " via $targetMode" })..."
     $gatewayArgs = @($config.AdminEmail)
     if ($targetMode) { $gatewayArgs += $targetMode }
@@ -2738,10 +2960,20 @@ function Invoke-IssueCertMode {
         return $(if ($r.ExitCode -ne 0) { $r.ExitCode } else { 1 })
     }
     Write-Success "HTTPS is active: https://$($config.Domain)/ (renewed automatically by certbot.timer)."
+    $effectiveModeAll = if ($targetMode) { $targetMode } else { $config.CertMode }
+    foreach ($site in $config.ExtraSites) {
+        Write-Step "Requesting the Let's Encrypt certificate for extra site $($site.Name) ($($site.Domain)) via $effectiveModeAll..."
+        $rs = Invoke-RemoteRootScript -Config $config -Gateway 'issue-cert' -ArgumentList @($config.AdminEmail, $effectiveModeAll, $site.Domain) -Capture
+        if ($rs.ExitCode -ne 0 -or -not ($rs.Output -contains '[CERT_OK]')) {
+            Write-Err "Issuing the certificate for $($site.Domain) failed (exit $($rs.ExitCode)). See the messages above."
+            return $(if ($rs.ExitCode -ne 0) { $rs.ExitCode } else { 1 })
+        }
+        Write-Success "HTTPS is active: https://$($site.Domain)/ (renewed automatically by certbot.timer)."
+    }
     return 0
 }
 
-function Invoke-InstallCertMode([string]$CertPath, [string]$KeyPath, [string]$ChainPath) {
+function Invoke-InstallCertMode([string]$CertPath, [string]$KeyPath, [string]$ChainPath, [string]$SiteName = '') {
     if (-not $CertPath) {
         Assert-Interactive 'InstallCert without -CertFile'
         $CertPath = ([string](Read-Host -Prompt 'Path to certificate file (PEM)')).Trim()
@@ -2758,6 +2990,12 @@ function Invoke-InstallCertMode([string]$CertPath, [string]$KeyPath, [string]$Ch
     if ($config.CertMode -notin @('cloudflare-origin', 'custom')) {
         throw "InstallCert is for CertMode 'cloudflare-origin' or 'custom' only (configured: '$($config.CertMode)'). Update CertMode in deploy_config.json first."
     }
+    $targetDomain = $null
+    if ($SiteName) {
+        $match = @($config.ExtraSites | Where-Object { $_.Name -ceq $SiteName })
+        if ($match.Count -ne 1) { throw "Extra site '$SiteName' is not configured in ExtraSites." }
+        $targetDomain = $match[0].Domain
+    }
 
     Write-Step "Uploading certificate files to temporary stage on $($config.ServerHost)..."
     $stage = $null
@@ -2770,6 +3008,9 @@ function Invoke-InstallCertMode([string]$CertPath, [string]$KeyPath, [string]$Ch
             [void](Send-RemoteFile -Config $config -LocalPath $ChainPath -StageDir $stage -Name 'chain.pem')
             $gatewayArgs += "$stage/chain.pem"
         }
+        if ($targetDomain) {
+            $gatewayArgs += $targetDomain
+        }
 
         Write-Step "Verifying and installing certificate on $($config.ServerHost) (mode: $($config.CertMode))..."
         $r = Invoke-RemoteRootScript -Config $config -Gateway 'install-cert' -ArgumentList $gatewayArgs -Capture
@@ -2780,7 +3021,8 @@ function Invoke-InstallCertMode([string]$CertPath, [string]$KeyPath, [string]$Ch
     } finally {
         if ($stage) { Remove-RemoteStage $config $stage }
     }
-    Write-Success "Certificate installed successfully ($($config.CertMode)) on https://$($config.Domain)/"
+    $displayDomain = if ($targetDomain) { $targetDomain } else { $config.Domain }
+    Write-Success "Certificate installed successfully ($($config.CertMode)) on https://$displayDomain/"
     return 0
 }
 
@@ -3266,6 +3508,7 @@ function Show-Menu {
     while ($true) {
         Write-Host '======================================================================' -ForegroundColor Cyan
         Write-Host '  Warehouse Management System - Server Operations' -ForegroundColor White
+        Write-Host '  Optional ExtraSites in deploy_config.json adds extra static domains.' -ForegroundColor DarkGray
         Write-Host '======================================================================' -ForegroundColor Cyan
         for ($i = 0; $i -lt $MenuGroups.Count; $i++) {
             Write-Host ('{0,2}) {1}' -f ($i + 1), $MenuGroups[$i].Title)
@@ -3348,7 +3591,9 @@ Options:
   -CertFile <path>   Certificate file for -InstallCert
   -KeyFile <path>    Private key file for -InstallCert
   -ChainFile <path>  Optional intermediate CA chain file for -InstallCert
+  -Site <Name>       Optional ExtraSites entry Name for -InstallCert / -IssueCert
   -ConfigFile <path> Configuration file (default deploy_config.json; absolute paths allowed)
+  ExtraSites (config): optional array {Name, Domain, ApiPrefixes} for extra per-domain static sites
 '@
 }
 
@@ -3378,8 +3623,8 @@ function Invoke-Mode([string]$Name) {
             'RegisterPullTask' { Register-PullTask }
             'Logs' { Invoke-LogsMode }
             'Restart' { Invoke-RestartMode }
-            'IssueCert' { Invoke-IssueCertMode }
-            'InstallCert' { Invoke-InstallCertMode -CertPath $CertFile -KeyPath $KeyFile -ChainPath $ChainFile }
+            'IssueCert' { Invoke-IssueCertMode -SiteName $Site }
+            'InstallCert' { Invoke-InstallCertMode -CertPath $CertFile -KeyPath $KeyFile -ChainPath $ChainFile -SiteName $Site }
             'ChangeDomain' { Invoke-ChangeDomainMode $ChangeDomain }
             'FinishDomainChange' { Invoke-FinishDomainChangeMode }
             'RemoveLegacyDomain' { Invoke-RemoveLegacyDomainMode $RemoveLegacyDomain }

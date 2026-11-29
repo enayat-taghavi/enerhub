@@ -30,6 +30,9 @@ DB_NAME_RE='^[a-z_][a-z0-9_]{0,62}$'
 PRE_UPDATE_RE='^db_pre_update_[0-9]{8}_[0-9]{6}\.dump$'
 STAGE_FILE_RE='^/tmp/wh-deploy\.[A-Za-z0-9]{10}/[A-Za-z0-9._-]+$'
 PRE_MODULE_RE='^db_pre_module_[0-9]{8}_[0-9]{6}\.dump$'
+SITE_NAME_RE='^[a-z][a-z0-9-]{1,30}$'
+SITE_LOWER_DOMAIN_RE='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$'
+SITE_PREFIX_RE='^/api/[a-z0-9_-]+/$'
 
 # Discover known modules dynamically from backend/modules/*/
 # The list is sorted alphabetically by directory name.
@@ -116,17 +119,97 @@ assert_not_legacy_domain() {
     fi
 }
 
-# Parses "--activate <release> [--verified-backup <dump>] [--domain <d>] [--maintenance]" (G-06).
+# Validates serialized extra sites ("name:domain:/api/a/,/api/b/;...") against primary domain.
+# Populates PARSED_EXTRA_SITES=("name:domain:prefixes" ...).
+PARSED_EXTRA_SITES=()
+validate_extra_sites_arg() {
+    local raw="$1" primary="$2" entry s_name s_domain s_prefixes p
+    local seen_names=" " seen_domains=" " norm_prefixes=() seen_p
+    PARSED_EXTRA_SITES=()
+    [[ -n "$raw" ]] || return 0
+    local entries=()
+    IFS=';' read -ra entries <<<"$raw"
+    for entry in "${entries[@]}"; do
+        [[ -n "$entry" ]] || die "ExtraSites entry cannot be empty."
+        local parts=()
+        IFS=':' read -ra parts <<<"$entry"
+        [[ "${#parts[@]}" -eq 3 ]] || die "Invalid ExtraSites entry: $entry"
+        s_name="${parts[0]}"
+        s_domain="${parts[1]}"
+        s_prefixes="${parts[2]}"
+        [[ "$s_name" =~ $SITE_NAME_RE ]] || die "Invalid extra site name: $s_name"
+        case "$s_name" in
+            warehouse|warehouse-app|default) die "Extra site name '$s_name' is reserved." ;;
+        esac
+        [[ "$seen_names" != *" ${s_name} "* ]] || die "Duplicate extra site name: $s_name"
+        seen_names="${seen_names}${s_name} "
+
+        [[ "$s_domain" =~ $SITE_LOWER_DOMAIN_RE ]] || die "Invalid extra site domain: $s_domain"
+        [[ "$s_domain" != "$primary" ]] || die "Extra site domain '$s_domain' must differ from primary domain."
+        assert_not_legacy_domain "$s_domain"
+        [[ "$seen_domains" != *" ${s_domain} "* ]] || die "Duplicate extra site domain: $s_domain"
+        seen_domains="${seen_domains}${s_domain} "
+
+        [[ -n "$s_prefixes" ]] || die "Extra site '$s_name' must list at least one API prefix."
+        local p_arr=()
+        IFS=',' read -ra p_arr <<<"$s_prefixes"
+        [[ "${#p_arr[@]}" -gt 0 ]] || die "Extra site '$s_name' must list at least one API prefix."
+        norm_prefixes=()
+        seen_p=" "
+        for p in "${p_arr[@]}"; do
+            [[ "$p" =~ $SITE_PREFIX_RE ]] || die "Invalid extra site API prefix '$p' for site '$s_name'."
+            if [[ "$seen_p" != *" ${p} "* ]]; then
+                norm_prefixes+=("$p")
+                seen_p="${seen_p}${p} "
+            fi
+        done
+        local joined_p
+        joined_p=$(IFS=','; echo "${norm_prefixes[*]}")
+        PARSED_EXTRA_SITES+=("${s_name}:${s_domain}:${joined_p}")
+    done
+}
+
+write_extra_sites_record() {
+    local target="${SHARED_DIR}/EXTRA_SITES" tmp="${SHARED_DIR}/.EXTRA_SITES.tmp.$$"
+    if [[ "${#PARSED_EXTRA_SITES[@]}" -eq 0 ]]; then
+        rm -f -- "$target"
+        return 0
+    fi
+    printf '%s\n' "${PARSED_EXTRA_SITES[@]}" > "$tmp"
+    chmod 644 "$tmp"
+    chown root:root "$tmp"
+    mv -f -- "$tmp" "$target"
+}
+
+read_extra_sites_file() {
+    local f="${SHARED_DIR}/EXTRA_SITES" line lines=()
+    PARSED_EXTRA_SITES=()
+    [[ -f "$f" && ! -L "$f" ]] || return 0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%$'\r'}"
+        [[ -n "$line" && ! "$line" =~ ^# ]] || continue
+        lines+=("$line")
+    done < "$f"
+    [[ "${#lines[@]}" -gt 0 ]] || return 0
+    local joined
+    joined=$(IFS=';'; echo "${lines[*]}")
+    validate_extra_sites_arg "$joined" "${1:-}"
+}
+
+# Parses "--activate <release> [--verified-backup <dump>] [--domain <d>] [--maintenance] [--extra-sites <spec>]" (G-06).
 parse_activate_args() {
     REL_NAME=""
     VERIFIED_BACKUP=""
     DOMAIN="soft.farsalish.ir"
     MAINTENANCE=0
+    EXTRA_SITES_ARG=""
+    EXTRA_SITES_PASSED=0
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --verified-backup) [[ $# -ge 2 ]] || die "--verified-backup needs a value"; VERIFIED_BACKUP="$2"; shift 2 ;;
             --domain) [[ $# -ge 2 ]] || die "--domain needs a value"; DOMAIN="$2"; shift 2 ;;
             --maintenance) MAINTENANCE=1; shift ;;
+            --extra-sites) [[ $# -ge 2 ]] || die "--extra-sites needs a value"; EXTRA_SITES_ARG="$2"; EXTRA_SITES_PASSED=1; shift 2 ;;
             -*) die "Unknown activate option: $1" ;;
             *) [[ -z "$REL_NAME" ]] || die "Unexpected activate argument: $1"; REL_NAME="$1"; shift ;;
         esac
@@ -135,6 +218,9 @@ parse_activate_args() {
     [[ "$DOMAIN" =~ $DOMAIN_RE ]] || die "Invalid domain format: $DOMAIN"
     assert_not_legacy_domain "$DOMAIN"
     [[ "$VERIFIED_BACKUP" =~ $PRE_UPDATE_RE ]] || die "--verified-backup db_pre_update_<YYYYMMDD_HHMMSS>.dump is required"
+    if [[ "$EXTRA_SITES_PASSED" -eq 1 && -n "$EXTRA_SITES_ARG" ]]; then
+        validate_extra_sites_arg "$EXTRA_SITES_ARG" "$DOMAIN"
+    fi
 }
 
 # Parses "--add-module <code> --verified-backup <db_pre_module dump> [--domain <d>]".
@@ -238,6 +324,16 @@ write_record() {
     mv -f "${SHARED_DIR}/.$1.tmp" "${SHARED_DIR}/$1"
 }
 
+# Replaces a shared state file atomically with the content of another file, keeping owner and mode.
+replace_shared_file() {
+    local dest="$1" src="$2" tmp
+    tmp="${1%/*}/.${1##*/}.new.$$"
+    if [[ -f "$dest" ]]; then cp -p -- "$dest" "$tmp"; fi
+    cat -- "$src" > "$tmp"
+    sync -- "$tmp"
+    mv -f -- "$tmp" "$dest"
+}
+
 # Replaces the WH_MODULES line of shared/.env atomically (no such line for an empty argument); every
 # other line, the owner and the mode stay as they are.
 write_env_modules_line() {
@@ -280,6 +376,18 @@ write_env_domains() {
                 domains+=("$d")
             fi
         done < "$legacy_file"
+    fi
+    local extra_file="${SHARED_DIR}/EXTRA_SITES"
+    local ex_line ex_parts
+    if [[ -f "$extra_file" && ! -L "$extra_file" ]]; then
+        while IFS= read -r ex_line || [[ -n "$ex_line" ]]; do
+            ex_line="${ex_line%$'\r'}"
+            [[ -n "$ex_line" && ! "$ex_line" =~ ^# ]] || continue
+            IFS=':' read -ra ex_parts <<<"$ex_line"
+            if [[ "${#ex_parts[@]}" -eq 3 && -n "${ex_parts[1]}" ]]; then
+                domains+=("${ex_parts[1]}")
+            fi
+        done < "$extra_file"
     fi
 
     local unique_domains=()
@@ -682,16 +790,152 @@ EOF
     if [[ -L "$default_link" ]]; then had_default=1; rm -f "$default_link"; fi
     mv -f "$new" "$avail"
     ln -sfn "$avail" "$enabled"
+
+    # Render optional extra site configs (warehouse-site-<Name>), snapshotting existing ones for rollback on nginx -t failure.
+    local sites_bak
+    sites_bak=$(mktemp -d /etc/nginx/.wh-sites-bak.XXXXXX)
+    mkdir -p "${sites_bak}/available" "${sites_bak}/enabled"
+    local sf
+    for sf in /etc/nginx/sites-available/warehouse-site-*; do
+        [[ -e "$sf" || -L "$sf" ]] || continue
+        cp -a -- "$sf" "${sites_bak}/available/"
+    done
+    for sf in /etc/nginx/sites-enabled/warehouse-site-*; do
+        [[ -e "$sf" || -L "$sf" ]] || continue
+        cp -a -- "$sf" "${sites_bak}/enabled/"
+    done
+
+    read_extra_sites_file "$domain" || {
+        rm -rf -- "$sites_bak"
+        if [[ "$had_prev" -eq 1 ]]; then mv -f "$prev" "$avail"; else rm -f "$avail"; fi
+        if [[ "$had_link" -eq 0 ]]; then rm -f "$enabled"; fi
+        if [[ "$had_default" -eq 1 ]]; then ln -sfn /etc/nginx/sites-available/default "$default_link"; fi
+        return 1
+    }
+
+    local desired_site_files=" " ex_entry ex_name ex_dom ex_prefs ex_avail ex_enabled ex_tmp rc_site
+    for ex_entry in "${PARSED_EXTRA_SITES[@]}"; do
+        IFS=':' read -r ex_name ex_dom ex_prefs <<<"$ex_entry"
+        desired_site_files="${desired_site_files}warehouse-site-${ex_name} "
+        ex_avail="/etc/nginx/sites-available/warehouse-site-${ex_name}"
+        ex_enabled="/etc/nginx/sites-enabled/warehouse-site-${ex_name}"
+        ex_tmp=$(mktemp "/etc/nginx/sites-available/.warehouse-site-${ex_name}.XXXXXX")
+        if render_extra_site_conf "$tdir" "$ex_name" "$ex_dom" "$ex_prefs" "$cert_mode" "$ex_tmp"; then
+            chmod 644 "$ex_tmp"
+            mv -f "$ex_tmp" "$ex_avail"
+            ln -sfn "$ex_avail" "$ex_enabled"
+        else
+            rc_site=$?
+            rm -f "$ex_tmp"
+            if [[ "$rc_site" -ne 2 ]]; then
+                rm -f /etc/nginx/sites-enabled/warehouse-site-* /etc/nginx/sites-available/warehouse-site-*
+                cp -a "${sites_bak}/available/." /etc/nginx/sites-available/ 2>/dev/null || true
+                cp -a "${sites_bak}/enabled/." /etc/nginx/sites-enabled/ 2>/dev/null || true
+                rm -rf -- "$sites_bak"
+                if [[ "$had_prev" -eq 1 ]]; then mv -f "$prev" "$avail"; else rm -f "$avail"; fi
+                if [[ "$had_link" -eq 0 ]]; then rm -f "$enabled"; fi
+                if [[ "$had_default" -eq 1 ]]; then ln -sfn /etc/nginx/sites-available/default "$default_link"; fi
+                return 1
+            fi
+        fi
+    done
+
+    for sf in /etc/nginx/sites-enabled/warehouse-site-* /etc/nginx/sites-available/warehouse-site-*; do
+        [[ -e "$sf" || -L "$sf" ]] || continue
+        if [[ "$desired_site_files" != *" $(basename "$sf") "* ]]; then
+            rm -f -- "$sf"
+        fi
+    done
+
     if ! out=$(nginx -t 2>&1); then
         printf '%s\n' "$out" >&2
         if [[ "$had_prev" -eq 1 ]]; then mv -f "$prev" "$avail"; else rm -f "$avail"; fi
         if [[ "$had_link" -eq 0 ]]; then rm -f "$enabled"; fi
         if [[ "$had_default" -eq 1 ]]; then ln -sfn /etc/nginx/sites-available/default "$default_link"; fi
+        rm -f /etc/nginx/sites-enabled/warehouse-site-* /etc/nginx/sites-available/warehouse-site-*
+        cp -a "${sites_bak}/available/." /etc/nginx/sites-available/ 2>/dev/null || true
+        cp -a "${sites_bak}/enabled/." /etc/nginx/sites-enabled/ 2>/dev/null || true
+        rm -rf -- "$sites_bak"
         echo "[ERROR] nginx -t failed for the configuration rendered from ${rel##*/}; the previous configuration was put back." >&2
         return 1
     fi
+    rm -rf -- "$sites_bak"
     rm -f "$prev"
     return 0
+}
+
+render_extra_site_conf() {
+    local tdir="$1" s_name="$2" s_domain="$3" s_prefixes="$4" cert_mode="$5" out_file="$6"
+    local s_tls_dir="/etc/warehouse/tls/${s_domain}"
+    if [[ ! -f "${s_tls_dir}/fullchain.pem" && -f "/etc/letsencrypt/live/${s_domain}/fullchain.pem" ]]; then
+        mkdir -p "$s_tls_dir"
+        ln -sfn "/etc/letsencrypt/live/${s_domain}/fullchain.pem" "${s_tls_dir}/fullchain.pem"
+        ln -sfn "/etc/letsencrypt/live/${s_domain}/privkey.pem" "${s_tls_dir}/privkey.pem"
+    fi
+    if [[ -f "${s_tls_dir}/fullchain.pem" && -f "${s_tls_dir}/privkey.pem" && -f "${tdir}/nginx-site-https.conf" ]]; then
+        python3 -c '
+import sys
+tpl_path, out_path, s_name, s_domain, s_prefixes, cert_mode = sys.argv[1:7]
+with open(tpl_path, "r", encoding="utf-8") as f:
+    text = f.read()
+cf_block = ""
+if cert_mode == "cloudflare-origin":
+    cf_block = "\n".join([
+        "    # Cloudflare official IP ranges for real_ip (CF-Connecting-IP)",
+        "    set_real_ip_from 173.245.48.0/20;",
+        "    set_real_ip_from 103.21.244.0/22;",
+        "    set_real_ip_from 103.22.200.0/22;",
+        "    set_real_ip_from 103.31.4.0/22;",
+        "    set_real_ip_from 141.101.64.0/18;",
+        "    set_real_ip_from 108.162.192.0/18;",
+        "    set_real_ip_from 190.93.240.0/20;",
+        "    set_real_ip_from 188.114.96.0/20;",
+        "    set_real_ip_from 197.234.240.0/22;",
+        "    set_real_ip_from 198.41.128.0/17;",
+        "    set_real_ip_from 162.158.0.0/15;",
+        "    set_real_ip_from 104.16.0.0/13;",
+        "    set_real_ip_from 104.24.0.0/14;",
+        "    set_real_ip_from 172.64.0.0/13;",
+        "    set_real_ip_from 131.0.72.0/22;",
+        "    set_real_ip_from 2400:cb00::/32;",
+        "    set_real_ip_from 2606:4700::/32;",
+        "    set_real_ip_from 2803:f800::/32;",
+        "    set_real_ip_from 2405:b500::/32;",
+        "    set_real_ip_from 2405:8100::/32;",
+        "    set_real_ip_from 2a06:98c0::/29;",
+        "    set_real_ip_from 2c0f:f248::/32;",
+        "    real_ip_header CF-Connecting-IP;",
+    ])
+api_blocks = []
+for p in s_prefixes.split(","):
+    if not p:
+        continue
+    api_blocks.append(
+        f"    location ^~ {p} {{\n"
+        f"        proxy_pass http://warehouse_daphne;\n"
+        f"        proxy_set_header Host $host;\n"
+        f"        proxy_set_header X-Real-IP $remote_addr;\n"
+        f"        proxy_set_header X-Forwarded-For $remote_addr;\n"
+        f"        proxy_set_header X-Forwarded-Proto $scheme;\n"
+        f"        proxy_read_timeout 120s;\n"
+        f"    }}"
+    )
+text = text.replace("__SITE_NAME__", s_name)
+text = text.replace("__SITE_DOMAIN__", s_domain)
+if cf_block:
+    text = text.replace("__CLOUDFLARE_REAL_IP__", cf_block)
+else:
+    text = text.replace("__CLOUDFLARE_REAL_IP__\n\n", "").replace("__CLOUDFLARE_REAL_IP__\n", "").replace("__CLOUDFLARE_REAL_IP__", "")
+text = text.replace("__SITE_API_LOCATIONS__", "\n".join(api_blocks))
+with open(out_path, "w", encoding="utf-8") as f:
+    f.write(text)
+' "${tdir}/nginx-site-https.conf" "$out_file" "$s_name" "$s_domain" "$s_prefixes" "$cert_mode"
+    elif [[ -f "${tdir}/nginx-site-http.conf" ]]; then
+        sed -e "s/__SITE_DOMAIN__/${s_domain}/g" -e "s/__SITE_NAME__/${s_name}/g" "${tdir}/nginx-site-http.conf" > "$out_file"
+    else
+        echo "[WARNING] ${tdir##*/} has no nginx-site template for ${s_name}; skipping." >&2
+        return 2
+    fi
 }
 
 install_units() {
@@ -1219,6 +1463,20 @@ if [[ "${1:-}" == "--prepare" ]]; then
                 -exec cp -n -p -- {} "${NEW_BROWSER}/" \;
         fi
     fi
+    # Also preserve hashed chunks for any extra static sites present in both releases
+    if [[ -d "${RELEASE_DIR}/frontend/dist" ]]; then
+        for site_dist in "${RELEASE_DIR}/frontend/dist"/*/; do
+            [[ -d "$site_dist" ]] || continue
+            site_name=$(basename "$site_dist")
+            [[ "$site_name" != "warehouse-app" ]] || continue
+            prev_sb="${CURRENT_LINK}/frontend/dist/${site_name}/browser"
+            new_sb="${RELEASE_DIR}/frontend/dist/${site_name}/browser"
+            if [[ -d "$prev_sb" && -d "$new_sb" ]]; then
+                find "${prev_sb}" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[A-Za-z0-9_.-]+-[A-Za-z0-9]{8}\.(js|css)' \
+                    -exec cp -n -p -- {} "${new_sb}/" \;
+            fi
+        done
+    fi
 
     # Pre-deployment Django checks
     run_manage "$RELEASE_DIR" check --deploy
@@ -1282,8 +1540,22 @@ if [[ "${1:-}" == "--activate" ]]; then
     [[ "$PREVIOUS_RECORD_BEFORE" =~ $RELEASE_NAME_RE ]] || PREVIOUS_RECORD_BEFORE=""
 
     MIGRATE_STARTED=0
+    ACT_BAK_DIR=$(mktemp -d "${SHARED_DIR}/.activate-bak.XXXXXX")
+    ACT_EXTRA_CHANGED=0
+    restore_extra_sites_env() {
+        [[ "$ACT_EXTRA_CHANGED" -eq 1 ]] || return 0
+        if [[ -f "${ACT_BAK_DIR}/EXTRA_SITES" ]]; then
+            replace_shared_file "${SHARED_DIR}/EXTRA_SITES" "${ACT_BAK_DIR}/EXTRA_SITES" || true
+        else
+            rm -f "${SHARED_DIR}/EXTRA_SITES"
+        fi
+        if [[ -f "${ACT_BAK_DIR}/.env" ]]; then
+            replace_shared_file "${SHARED_DIR}/.env" "${ACT_BAK_DIR}/.env" || true
+        fi
+    }
     activate_exit_report() {
         local rc=$?
+        rm -rf -- "$ACT_BAK_DIR" 2>/dev/null || true
         if [[ "$rc" -ne 0 ]]; then
             echo "[CRITICAL] Activation of ${REL_NAME} stopped with exit ${rc}." >&2
             if [[ -e "${SHARED_DIR}/MAINTENANCE" ]]; then echo "[CRITICAL] MAINTENANCE is set: the site answers 503 until it is cleared." >&2; fi
@@ -1295,6 +1567,7 @@ if [[ "${1:-}" == "--activate" ]]; then
     # Failure before the symlink switch: the new release never went live (G-11).
     abort_before_switch() {
         echo "[CRITICAL] $1" >&2
+        restore_extra_sites_env
         if [[ -z "$ACTIVE_RELEASE_PREV" ]]; then
             echo "[CRITICAL] No release was active before (first activation); nothing to fall back to." >&2
             exit 1
@@ -1330,8 +1603,25 @@ if [[ "${1:-}" == "--activate" ]]; then
     fi
 
     echo "=== [1/5] Validating Web Server Configuration (Nginx) & Infrastructure ==="
+    if [[ "$EXTRA_SITES_PASSED" -eq 1 || -f "${SHARED_DIR}/EXTRA_SITES" ]]; then
+        if [[ -f "${SHARED_DIR}/EXTRA_SITES" ]]; then cp -p -- "${SHARED_DIR}/EXTRA_SITES" "${ACT_BAK_DIR}/EXTRA_SITES"; fi
+        if [[ -f "${SHARED_DIR}/.env" ]]; then cp -p -- "${SHARED_DIR}/.env" "${ACT_BAK_DIR}/.env"; fi
+        ACT_EXTRA_CHANGED=1
+        if [[ "$EXTRA_SITES_PASSED" -eq 1 && -n "$EXTRA_SITES_ARG" ]]; then
+            validate_extra_sites_arg "$EXTRA_SITES_ARG" "$DOMAIN"
+            write_extra_sites_record
+        else
+            PARSED_EXTRA_SITES=()
+            write_extra_sites_record
+        fi
+        if [[ -f "${SHARED_DIR}/.env" ]]; then
+            write_env_domains "$DOMAIN"
+        fi
+    fi
+
     # Check Nginx and Infrastructure BEFORE database migrations (F-03)
     if ! apply_nginx_config "$RELEASE_DIR" "$DOMAIN"; then
+        restore_extra_sites_env
         die "Aborting before any database change; nothing was switched."
     fi
     install_units "$RELEASE_DIR"
@@ -1440,6 +1730,18 @@ if [[ "${1:-}" == "--activate" ]]; then
         else
             https_ok=1
         fi
+        if [[ "$https_ok" -eq 1 && -f "${SHARED_DIR}/EXTRA_SITES" ]]; then
+            read_extra_sites_file "$DOMAIN" || true
+            for _ex in "${PARSED_EXTRA_SITES[@]}"; do
+                IFS=':' read -r _ex_name _ex_dom _ex_prefs <<<"$_ex"
+                if [[ -f "/etc/warehouse/tls/${_ex_dom}/fullchain.pem" || -f "/etc/letsencrypt/live/${_ex_dom}/fullchain.pem" ]]; then
+                    if ! curl -kfsS --resolve "${_ex_dom}:443:127.0.0.1" "https://${_ex_dom}/" > /dev/null 2>&1; then
+                        https_ok=0
+                        break
+                    fi
+                fi
+            done
+        fi
 
         if [ "$daphne_ok" -eq 1 ] && [ "$services_ok" -eq 1 ] && [ "$https_ok" -eq 1 ] && [ "$workers_ok" -eq 1 ]; then
             HEALTH_FAIL=0
@@ -1457,6 +1759,7 @@ if [[ "${1:-}" == "--activate" ]]; then
             echo "[CRITICAL] There is no previous release to roll back to; ${REL_NAME} stays active." >&2
         elif check_migration_compatibility "$ACTIVE_RELEASE_PREV"; then
             echo "[CRITICAL] Rolling back automatically to ${ACTIVE_RELEASE_PREV##*/} (nginx, units and code)..." >&2
+            restore_extra_sites_env
             install_runtime_infra "$ACTIVE_RELEASE_PREV" "$DOMAIN" \
                 || echo "[ERROR] nginx configuration of ${ACTIVE_RELEASE_PREV##*/} failed its test; the new one was kept." >&2
             switch_current "$ACTIVE_RELEASE_PREV"
@@ -1534,16 +1837,6 @@ check_tls_pair() {
 # Lines of a DOMAINS_LEGACY file without the given domains (exact first-field match, never a regex).
 legacy_lines_without() {
     awk -v a="$2" -v b="${3:-}" '{ sub(/\r$/, "") } NF == 0 || $1 ~ /^#/ { next } $1 != a && $1 != b { print $1, $2 }' "$1"
-}
-
-# Replaces a shared state file atomically with the content of another file, keeping owner and mode.
-replace_shared_file() {
-    local dest="$1" src="$2" tmp
-    tmp="${1%/*}/.${1##*/}.new.$$"
-    if [[ -f "$dest" ]]; then cp -p -- "$dest" "$tmp"; fi
-    cat -- "$src" > "$tmp"
-    sync -- "$tmp"
-    mv -f -- "$tmp" "$dest"
 }
 
 # ==============================================================================

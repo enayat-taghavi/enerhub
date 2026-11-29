@@ -472,10 +472,10 @@ try {
     $cfToken = 'e2eTestToken_0123456789abcdefghijklmnopqrstu'
     [void](Invoke-Server "touch /run/fake-certbot-http01-fail; printf '%s' '$cfToken' > /run/fake-cf-token")
     # The first Setup reviews the connection (host, user, port), then host, user, port, domain, hosts, e-mail,
-    # database name and user, modules, certificate mode (unset: http01), the name menu and the organization;
+    # database name and user, modules, certificate mode (unset: http01), extra sites (none), the name menu and the organization;
     # Enter keeps each. Afterwards it offers the certificate, an outbound proxy, Google OAuth and the
     # administrator (all declined here; the token and IssueCert are separate modes below).
-    foreach ($a in @(@('') * 15 + @('n', 'n', 'n', 'n'))) { $script:ReadHostQueue.Enqueue($a) }
+    foreach ($a in @(@('') * 16 + @('n', 'n', 'n', 'n'))) { $script:ReadHostQueue.Enqueue($a) }
     Assert-True ((Invoke-TestMode 'Setup') -eq 0) 'Setup #1 exit 0 although HTTP-01 fails'
     Assert-True ((Get-ConfigCertMode) -eq 'http01') "Setup #1 recorded the chosen CertMode in the configuration ($(Get-ConfigCertMode))"
     Assert-True (@(Invoke-Server 'test -e /etc/sudoers.d/90-warehouse-setup-temp && echo PRESENT || echo ABSENT')[0] -eq 'ABSENT') 'Setup #1 removed the temporary bootstrap sudo rule'

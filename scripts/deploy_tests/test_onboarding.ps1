@@ -1,4 +1,4 @@
-#Requires -Version 7.4
+﻿#Requires -Version 7.4
 # Onboarding test for deploy.ps1 (no Docker, no server). Never shipped.
 # Covers the interactive configuration questions and host-key pinning against the console fingerprint.
 # The real ssh-keygen edits a throwaway known_hosts in scratch/deploy_tests/onboarding; Read-Host and the
@@ -201,22 +201,153 @@ try {
 
     # --- 9d. Setup review: every setting with its current value; a later Setup only asks the names ---------
     Reset-Mocks
-    foreach ($i in 1..9) { $script:ReadHostQueue.Enqueue('') }
+    foreach ($i in 1..13) { $script:ReadHostQueue.Enqueue('') }
     $before = Get-RawConfig
     $cfg = Invoke-SetupReview -FirstSetup $true
     $after = Get-RawConfig
     $p = $script:ReadHostPrompts
-    Assert-True ($p.Count -eq 9 -and $p[0] -like "*[[]$($before.Domain)[]]*" -and $p[2] -like "*[[]$($before.AdminEmail)[]]*" -and $p[3] -like '*`[warehouse_db`]*') "first Setup asks domain, hosts, e-mail, database, modules, certificate mode and names, each with its current value ($($p.Count) questions)"
-    Assert-True ($after.Domain -eq $before.Domain -and $after.Modules -eq 'warehouse,accounting' -and $after.CertMode -eq 'http01' -and $after.SystemName -eq $before.SystemName -and $after.OrganizationName -eq $before.OrganizationName) '... Enter keeps every value; unset Modules and CertMode get their defaults recorded'
+    Assert-True ($p.Count -eq 13 -and $p[3] -like "*[[]$($before.Domain)[]]*" -and $p[5] -like "*[[]$($before.AdminEmail)[]]*" -and $p[6] -like '*`[warehouse_db`]*') "first Setup asks connection, domain, hosts, e-mail, database, modules, certificate mode, extra sites and names, each with its current value ($($p.Count) questions)"
+    Assert-True ($after.Domain -eq $before.Domain -and $after.Modules -eq $DefaultModules -and $after.CertMode -eq 'http01' -and $after.SystemName -eq $before.SystemName -and $after.OrganizationName -eq $before.OrganizationName -and $null -eq $after.PSObject.Properties['ExtraSites']) '... Enter keeps every value; unset Modules and CertMode get their defaults recorded; empty ExtraSites stays unset'
     Reset-Mocks
-    foreach ($a in @('New.Example.Org', '', '', '', '', '2', '2', '', '')) { $script:ReadHostQueue.Enqueue($a) }
+    $modOptions = @($KnownModules) + @(@($DefaultModules, $AllModules) | Where-Object { $_ -and $_.Contains(',') } | Select-Object -Unique)
+    $expectedDefModPrompt = "*Enter = $([array]::IndexOf($modOptions, $DefaultModules) + 1)*"
+    $acctChoice = [string]([array]::IndexOf($modOptions, 'accounting') + 1)
+    foreach ($a in @('', '', '', 'New.Example.Org', '', '', '', '', $acctChoice, '2', '', '', '')) { $script:ReadHostQueue.Enqueue($a) }
     $cfg = Invoke-SetupReview -FirstSetup $true
     Assert-True ($cfg.Domain -ceq 'new.example.org' -and $cfg.Modules -eq 'accounting' -and $cfg.CertMode -eq 'dns01-cloudflare' -and (Get-RawConfig).Domain -ceq 'new.example.org') 'a changed domain (lower-cased), modules and certificate mode are saved'
-    Assert-True ($script:ReadHostPrompts[5] -like '*Enter = 3*' -and $script:ReadHostPrompts[6] -like '*Enter = 1*') '... the module and certificate menus default to the current values'
+    Assert-True ($script:ReadHostPrompts[8] -like $expectedDefModPrompt -and $script:ReadHostPrompts[9] -like '*Enter = 1*') '... the module and certificate menus default to the current values'
     Reset-Mocks
     foreach ($a in @('', '')) { $script:ReadHostQueue.Enqueue($a) }
     [void](Invoke-SetupReview -FirstSetup $false)
     Assert-True ($script:ReadHostPrompts.Count -eq 2 -and (Get-RawConfig).Domain -ceq 'new.example.org') 'a later Setup asks only the names'
+
+    # --- 10. ExtraSites config validation, interactive review, build marker and bundle gate ------------
+    $baseSiteProbe = [pscustomobject]@{
+        ServerHost = '203.0.113.7'; SshUser = 'cloud-admin'; SshPort = 22; Domain = 'soft.example.org'
+        HostKeyFingerprint = $new.Fp; AllowedHosts = 'soft.example.org'
+    }
+    function Test-ExtraSitesCase($ExtraVal) {
+        $probe = $baseSiteProbe.PSObject.Copy()
+        if ($null -ne $ExtraVal) { $probe | Add-Member -NotePropertyName 'ExtraSites' -NotePropertyValue $ExtraVal -Force }
+        return (Test-DeployConfig -RawConfig $probe)
+    }
+
+    $resAbsent = Test-ExtraSitesCase $null
+    Assert-True ($resAbsent.Problems.Count -eq 0 -and $resAbsent.Config.ExtraSites.Count -eq 0 -and -not $resAbsent.Config.ExtraSitesSet) 'absent ExtraSites is valid and normalizes to empty array'
+
+    $resValid = Test-ExtraSitesCase @(
+        @{ Name = 'portal'; Domain = 'portal.example.org'; ApiPrefixes = @('/api/public/', ' /api/portal/ ', '/api/public/') },
+        @{ Name = 'docs-hub'; Domain = 'docs.example.org'; ApiPrefixes = @('/api/docs_v2/') }
+    )
+    Assert-True ($resValid.Problems.Count -eq 0 -and $resValid.Config.ExtraSites.Count -eq 2 -and $resValid.Config.ExtraSites[0].Name -eq 'portal' -and ($resValid.Config.ExtraSites[0].ApiPrefixes -join ',') -eq '/api/public/,/api/portal/') 'valid ExtraSites accepted and ApiPrefixes trimmed/deduplicated'
+    Assert-True ((ConvertTo-ExtraSiteArg $resValid.Config.ExtraSites) -ceq 'portal:portal.example.org:/api/public/,/api/portal/;docs-hub:docs.example.org:/api/docs_v2/') 'ConvertTo-ExtraSiteArg formats ExtraSites deterministically'
+
+    foreach ($badName in @('A', 'Portal', 'bad_name', 'a', 'warehouse', 'warehouse-app', 'default')) {
+        $rBadName = Test-ExtraSitesCase @(@{ Name = $badName; Domain = 'portal.example.org'; ApiPrefixes = @('/api/public/') })
+        Assert-True ($rBadName.Problems.Contains('ExtraSites')) "bad/reserved ExtraSites Name rejected: '$badName'"
+    }
+    $rDupName = Test-ExtraSitesCase @(
+        @{ Name = 'portal'; Domain = 'p1.example.org'; ApiPrefixes = @('/api/public/') },
+        @{ Name = 'portal'; Domain = 'p2.example.org'; ApiPrefixes = @('/api/public/') }
+    )
+    Assert-True ($rDupName.Problems.Contains('ExtraSites')) 'duplicate ExtraSites Name rejected'
+
+    foreach ($badPrefix in @('/public/', '/api/public', '/api/', '/api/bad.path/', '/api/UPPER/')) {
+        $rBadPref = Test-ExtraSitesCase @(@{ Name = 'portal'; Domain = 'portal.example.org'; ApiPrefixes = @($badPrefix) })
+        Assert-True ($rBadPref.Problems.Contains('ExtraSites')) "bad ExtraSites ApiPrefix rejected: '$badPrefix'"
+    }
+    $rEmptyPref = Test-ExtraSitesCase @(@{ Name = 'portal'; Domain = 'portal.example.org'; ApiPrefixes = @() })
+    Assert-True ($rEmptyPref.Problems.Contains('ExtraSites')) 'empty ExtraSites ApiPrefixes rejected'
+
+    $rDupMain = Test-ExtraSitesCase @(@{ Name = 'portal'; Domain = 'soft.example.org'; ApiPrefixes = @('/api/public/') })
+    Assert-True ($rDupMain.Problems.Contains('ExtraSites')) 'ExtraSites Domain matching primary Domain rejected'
+    $rDupSites = Test-ExtraSitesCase @(
+        @{ Name = 'portal'; Domain = 'portal.example.org'; ApiPrefixes = @('/api/public/') },
+        @{ Name = 'docs'; Domain = 'portal.example.org'; ApiPrefixes = @('/api/docs/') }
+    )
+    Assert-True ($rDupSites.Problems.Contains('ExtraSites')) 'duplicate ExtraSites Domain across sites rejected'
+
+    # Interactive SetupReview adding, keeping, and clearing ExtraSites; Complete-DeployConfig clearing invalid ExtraSites
+    Reset-Mocks
+    foreach ($a in @('', '', '', '', '', '', '', '', '', '', 'portal', 'portal.example.org', '/api/public/,/api/portal/', '', '', '')) { $script:ReadHostQueue.Enqueue($a) }
+    $cfgAdded = Invoke-SetupReview -FirstSetup $true
+    Assert-True ($cfgAdded.ExtraSites.Count -eq 1 -and $cfgAdded.ExtraSites[0].Name -eq 'portal' -and $cfgAdded.ExtraSites[0].Domain -eq 'portal.example.org') 'Invoke-SetupReview adds ExtraSites interactively'
+    Reset-Mocks
+    foreach ($a in @('', '', '', '', '', '', '', '', '', '', '', '', '')) { $script:ReadHostQueue.Enqueue($a) }
+    $cfgKept = Invoke-SetupReview -FirstSetup $true
+    Assert-True ($cfgKept.ExtraSites.Count -eq 1 -and $cfgKept.ExtraSites[0].Name -eq 'portal') 'Invoke-SetupReview keeps ExtraSites on Enter'
+    Reset-Mocks
+    foreach ($a in @('', '', '', '', '', '', '', '', '', '', '-', '', '')) { $script:ReadHostQueue.Enqueue($a) }
+    $cfgCleared = Invoke-SetupReview -FirstSetup $true
+    Assert-True ($cfgCleared.ExtraSites.Count -eq 0) 'Invoke-SetupReview clears ExtraSites on -'
+
+    $rawInvalidExtra = Get-RawConfig
+    $rawInvalidExtra | Add-Member -NotePropertyName 'ExtraSites' -NotePropertyValue @(@{ Name = 'BAD'; Domain = 'portal.example.org'; ApiPrefixes = @('/api/public/') }) -Force
+    Write-Utf8LfFile $ConfigFile (($rawInvalidExtra | ConvertTo-Json -Depth 6) + "`n")
+    Reset-Mocks
+    $script:ReadHostQueue.Enqueue('')
+    $cfgFixed = Get-DeployConfig
+    Assert-True ($cfgFixed.ExtraSites.Count -eq 0 -and $script:ReadHostQueue.Count -eq 0) 'Complete-DeployConfig fixes invalid ExtraSites with empty answer = no extra sites'
+
+    # Test-BundleStage checks for unexpected folders and missing extra site files
+    $stageTest = Join-Path $TestRoot 'bundle_gate_probe'
+    $headSha = (Invoke-Git @('rev-parse', 'HEAD')).Output.Trim()
+    $wl = Get-BackendWhitelist $headSha
+    [void][System.IO.Directory]::CreateDirectory((Join-Path $stageTest 'backend'))
+    [void][System.IO.Directory]::CreateDirectory((Join-Path $stageTest 'frontend\dist\warehouse-app\browser'))
+    [void][System.IO.Directory]::CreateDirectory((Join-Path $stageTest 'scripts\deploy'))
+    foreach ($f in $wl.Files) { Write-Utf8LfFile (Join-Path $stageTest "backend\$f") "x`n" }
+    foreach ($a in $wl.Apps) {
+        [void][System.IO.Directory]::CreateDirectory((Join-Path $stageTest "backend\$a"))
+        Write-Utf8LfFile (Join-Path $stageTest "backend\$a\__init__.py") ""
+    }
+    foreach ($m in $wl.Manifests) { Write-Utf8LfFile (Join-Path $stageTest "backend\$m") "" }
+    foreach ($f in @('index.html', 'ngsw.json')) { Write-Utf8LfFile (Join-Path $stageTest "frontend\dist\warehouse-app\browser\$f") "" }
+    Write-Utf8LfFile (Join-Path $stageTest 'frontend\dist\warehouse-app\browser\build-modules.txt') "$DefaultModules`n"
+    foreach ($rf in @('scripts\deploy\warehouse-deploy.sh', 'scripts\deploy\warehouse-nightly-backup.sh', 'scripts\remote-setup.sh', 'RELEASE')) {
+        Write-Utf8LfFile (Join-Path $stageTest $rf) "x`n"
+    }
+    Test-BundleStage -StageDir $stageTest -Whitelist $wl -ExpectedModules $DefaultModules
+    Assert-True $true 'Test-BundleStage passes for valid stage without ExtraSites'
+
+    [void][System.IO.Directory]::CreateDirectory((Join-Path $stageTest 'frontend\dist\rogue\browser'))
+    Write-Utf8LfFile (Join-Path $stageTest 'frontend\dist\rogue\browser\index.html') "<html></html>`n"
+    $errGate = $null
+    try { Test-BundleStage -StageDir $stageTest -Whitelist $wl -ExpectedModules $DefaultModules } catch { $errGate = $_.Exception.Message }
+    Assert-True ($errGate -like '*unexpected entry in frontend/dist: rogue*') 'Test-BundleStage rejects unconfigured extra folder in frontend/dist'
+
+    $errMissing = $null
+    try { Test-BundleStage -StageDir $stageTest -Whitelist $wl -ExpectedModules $DefaultModules -ExpectedSiteNames @('rogue', 'portal') } catch { $errMissing = $_.Exception.Message }
+    Assert-True ($errMissing -like '*extra site portal browser/index.html missing from bundle*') 'Test-BundleStage rejects missing extra site browser/index.html'
+
+    [void][System.IO.Directory]::CreateDirectory((Join-Path $stageTest 'frontend\dist\portal\browser'))
+    Write-Utf8LfFile (Join-Path $stageTest 'frontend\dist\portal\browser\index.html') "<html></html>`n"
+    Test-BundleStage -StageDir $stageTest -Whitelist $wl -ExpectedModules $DefaultModules -ExpectedSiteNames @('rogue', 'portal')
+    Assert-True $true 'Test-BundleStage passes when all configured extra sites are present and valid'
+
+    # -SkipBuild marker check refuses build made without configured ExtraSites
+    $fakeSha = 'a' * 40
+    $fakeScratch = Join-Path $LocalDeployScratch $fakeSha
+    try {
+        [void][System.IO.Directory]::CreateDirectory((Join-Path $fakeScratch 'frontend\dist\warehouse-app\browser'))
+        [void][System.IO.Directory]::CreateDirectory((Join-Path $fakeScratch 'frontend\dist\portal\browser'))
+        foreach ($f in @('index.html', 'ngsw.json')) { Write-Utf8LfFile (Join-Path $fakeScratch "frontend\dist\warehouse-app\browser\$f") "" }
+        Write-Utf8LfFile (Join-Path $fakeScratch 'frontend\dist\warehouse-app\browser\build-modules.txt') "$DefaultModules`n"
+        Write-Utf8LfFile (Join-Path $fakeScratch 'frontend\dist\portal\browser\index.html') "<html></html>`n"
+        Write-Utf8LfFile (Join-Path $fakeScratch '.build-complete') "COMMIT=$fakeSha MODULES=$DefaultModules`n"
+        $script:SkipBuild = $true
+        $errSkip = $null
+        try { [void](Build-IsolatedFrontend $fakeSha $resValid.Config) } catch { $errSkip = $_.Exception.Message }
+        Assert-True ($errSkip -like '*-SkipBuild: no completed build*') '-SkipBuild refuses a build marker made without ExtraSites when ExtraSites are configured'
+        Write-Utf8LfFile (Join-Path $fakeScratch '.build-complete') "COMMIT=$fakeSha MODULES=$DefaultModules SITES=docs-hub,portal`n"
+        [void][System.IO.Directory]::CreateDirectory((Join-Path $fakeScratch 'frontend\dist\docs-hub\browser'))
+        Write-Utf8LfFile (Join-Path $fakeScratch 'frontend\dist\docs-hub\browser\index.html') "<html></html>`n"
+        $reused = Build-IsolatedFrontend $fakeSha $resValid.Config
+        Assert-True ($reused -eq (Join-Path $fakeScratch 'frontend')) '-SkipBuild accepts a build marker matching SITES=docs-hub,portal'
+    } finally {
+        $script:SkipBuild = $false
+        Remove-SafeDirectoryRecursively $fakeScratch
+    }
 
     # --- 9b. names written into a snapshot copy of the real files; the build marker follows them ------------
     $snap = Join-Path $TestRoot 'snapshot'

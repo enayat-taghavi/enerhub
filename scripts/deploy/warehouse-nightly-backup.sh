@@ -180,6 +180,34 @@ if [[ -f "$DOMAIN_FILE" ]] && command -v openssl >/dev/null 2>&1; then
         fi
     fi
 fi
+if [[ -f "${SHARED_DIR}/EXTRA_SITES" && ! -L "${SHARED_DIR}/EXTRA_SITES" ]] && command -v openssl >/dev/null 2>&1; then
+    CERT_MODE_LOG=$(cat "${SHARED_DIR}/CERT_MODE" 2>/dev/null | tr -d '\r\n' || true)
+    if [[ -z "$CERT_MODE_LOG" ]]; then CERT_MODE_LOG="http01"; fi
+    while IFS= read -r _ex_line || [[ -n "$_ex_line" ]]; do
+        _ex_line="${_ex_line%$'\r'}"
+        [[ -n "$_ex_line" && ! "$_ex_line" =~ ^# ]] || continue
+        IFS=':' read -r _ex_name _ex_dom _ex_prefs <<<"$_ex_line"
+        [[ -n "$_ex_dom" ]] || continue
+        _ex_cert="/etc/warehouse/tls/${_ex_dom}/fullchain.pem"
+        if [[ ! -f "$_ex_cert" && -f "/etc/letsencrypt/live/${_ex_dom}/cert.pem" ]]; then
+            _ex_cert="/etc/letsencrypt/live/${_ex_dom}/cert.pem"
+        fi
+        if [[ -f "$_ex_cert" ]]; then
+            _ex_exp=$(openssl x509 -enddate -noout -in "$_ex_cert" 2>/dev/null | cut -d= -f2 || true)
+            if [[ -n "$_ex_exp" ]]; then
+                _ex_days=$(( ( $(date -d "$_ex_exp" +%s) - $(date +%s) ) / 86400 ))
+                echo "[INFO] TLS certificate (${CERT_MODE_LOG}) for ${_ex_dom} expires in ${_ex_days} days (${_ex_exp})."
+                if [[ "$CERT_MODE_LOG" == "cloudflare-origin" || "$CERT_MODE_LOG" == "custom" ]]; then
+                    if [[ "$_ex_days" -lt 30 ]]; then
+                        echo "[WARNING] TLS certificate (${CERT_MODE_LOG}) for ${_ex_dom} expires in less than 30 days (${_ex_days} days left)."
+                    fi
+                elif [[ "$_ex_days" -lt 21 ]]; then
+                    echo "[WARNING] TLS certificate (${CERT_MODE_LOG}) for ${_ex_dom} expires in less than 21 days (${_ex_days} days left)."
+                fi
+            fi
+        fi
+    done < "${SHARED_DIR}/EXTRA_SITES"
+fi
 
 # Reset trap
 trap - EXIT INT TERM

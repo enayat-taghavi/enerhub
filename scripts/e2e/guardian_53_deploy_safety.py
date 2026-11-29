@@ -227,7 +227,11 @@ def verify_deploy_safety() -> bool:
             print("✅ بند ۱۱: اسکریپت warehouse-deploy.sh دارای گارد فضای دیسک، ترتیب صحیح متغیرها، پایش سلامت و حالت نگهداری است.")
 
     # 12. Module selection (plan Modular_Deploy_Options step 3)
-    known_modules = ("warehouse", "accounting")
+    # همان کشف پویای deploy.ps1 و سرور: پوشه‌های backend/modules (هیچ نام ماژولی در هسته ثابت نیست)
+    modules_dir = REPO_ROOT / "backend" / "modules"
+    known_modules = tuple(sorted(
+        d.name for d in modules_dir.iterdir() if d.is_dir() and re.fullmatch(r"[a-z][a-z0-9_]*", d.name)
+    )) if modules_dir.is_dir() else ()
     gateway_sh = REPO_ROOT / "scripts" / "deploy" / "warehouse-root-gateway.sh"
     setup_sh = REPO_ROOT / "scripts" / "remote-setup.sh"
     mod_problems = []

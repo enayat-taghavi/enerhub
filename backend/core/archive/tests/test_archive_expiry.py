@@ -175,6 +175,23 @@ class ArchiveExpiryNoticeTests(_Base):
         self.assertEqual(doc.expiry_notice_stage, 0)
 
 
+class ArchiveLinkOnlyUserTests(_Base):
+    """کاربر با سطح بایگانی بی عضویت شرکت (حالت محدود استودیو) با سرآیند شرکت ۴۰۳ ضدجعل نمی‌گیرد."""
+
+    def test_link_only_reader_lists_with_company_header(self):
+        api = APIClient()
+        api.credentials(HTTP_AUTHORIZATION=f'Bearer {AccessToken.for_user(self.reader)}',
+                        HTTP_X_COMPANY_ID=str(self.co.id))
+        self.assertFalse(SectionAssignment.objects.filter(user=self.reader).exists())
+        res = api.get('/api/archive/documents/', {'company_id': self.co.id})
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(api.get('/api/archive/documents/projects/', {'company_id': self.co.id}).status_code, 200)
+        outsider = User.objects.create_user(username='exp_outsider', password='Password123!')
+        api.credentials(HTTP_AUTHORIZATION=f'Bearer {AccessToken.for_user(outsider)}',
+                        HTTP_X_COMPANY_ID=str(self.co.id))
+        self.assertEqual(api.get('/api/archive/documents/', {'company_id': self.co.id}).status_code, 403)
+
+
 class ArchiveStagedCreateTests(_Base):
     def _api(self, user):
         # سرآیند شرکت فعال عضویت می‌خواهد (انتساب فعال)؛ ردیف تنهای UserCompanyAccess عضویت نیست

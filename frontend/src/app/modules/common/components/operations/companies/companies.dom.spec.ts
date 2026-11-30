@@ -338,6 +338,11 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
   });
 
   describe('۲. جدول داده‌ها و نمایش ستون‌های مشخصات شرکت (Data Table Card Standard)', () => {
+    beforeEach(() => {
+      component.listView = 'table';
+      fixture.detectChanges();
+    });
+
     it('باید سطرهای جدول به تعداد شرکت‌های بارگذاری‌شده در DOM رندر شوند', () => {
       const el: HTMLElement = fixture.nativeElement;
       const rows = el.querySelectorAll('tbody tr');
@@ -376,6 +381,11 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
   });
 
   describe('۳. فیلتر جستجوی زنده درجا (In-place Live Search Bar)', () => {
+    beforeEach(() => {
+      component.listView = 'table';
+      fixture.detectChanges();
+    });
+
     it('جستجوی نام «فارس» باید جدول را فیلتر کرده و تنها ۱ سطر نمایش دهد', () => {
       component.searchQuery = 'فارس';
       component.applyFilter();
@@ -659,6 +669,11 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
   });
 
   describe('۵. ویرایش اطلاعات شرکت (Edit Company Flow)', () => {
+    beforeEach(() => {
+      component.listView = 'table';
+      fixture.detectChanges();
+    });
+
     it('کلیک روی دکمه «استودیو» باید داده‌های شرکت را در فرم مودال لود کند', () => {
       const el: HTMLElement = fixture.nativeElement;
       const editBtns = el.querySelectorAll('button[title="ویرایش مشخصات و مدارک شرکت"]');
@@ -960,6 +975,11 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
   });
 
   describe('۱۱. آزمون جامع تعاملی DOM: ثبت شرکت جدید، تمامی دکمه‌ها و انتخابگر تاریخ', () => {
+    beforeEach(() => {
+      component.listView = 'table';
+      fixture.detectChanges();
+    });
+
     it('باید ثبت شرکت جدید از طریق تعامل کامل با فرم و دکمه‌های DOM همراه با انتخابگر تقویم شمسی جلالی انجام شود', () => {
       const el: HTMLElement = fixture.nativeElement;
 
@@ -1506,6 +1526,11 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
     // دو ماژول ساختگی (alpha و beta): نتیجه به ماژول‌های نصب‌شده‌ی بیلد وابسته نیست
     let restoreModules: () => void = () => {};
 
+    beforeEach(() => {
+      component.listView = 'table';
+      fixture.detectChanges();
+    });
+
     afterEach(() => restoreModules());
 
     it('نصب تک‌ماژول: ستون «ماژول‌ها» پنهان است و فرم مدیر کل فقط کلید همان ماژول را دارد', () => {
@@ -1743,6 +1768,7 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
 
     it('ستون مشارکتی (listCells) در جدول و کارت موبایل با ورودی company و variant رندر می‌شود', async () => {
       component.viewMode = 'list';
+      component.listView = 'table';
       fixture.detectChanges();
       await flush();
       fixture.detectChanges();
@@ -1761,6 +1787,7 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
 
     it('دکمهٔ مشارکتی ردیف (rowActions) با یک ناوبری تب مقصد را باز می‌کند و برای ردیف در انتظار ارسال غیرفعال است', () => {
       component.viewMode = 'list';
+      component.listView = 'table';
       component.companies = [...sampleCompanies, { id: -5, code: 'Q', name: 'در صف', is_active: true, _offlinePending: true } as any];
       component.applyFilter();
       fixture.detectChanges();
@@ -1807,6 +1834,167 @@ describe('CompaniesManagementComponent DOM & Browser Unit Test (Type 1 Vitest + 
       expect(component.hasUnsavedChanges()).toBe(false);
       await expect(component.confirmLeave()).resolves.toBe(true);
       unregister();
+    });
+  });
+
+  describe('نمای کارتی و جدولی فهرست شرکت‌ها', () => {
+    it('نمای پیش‌فرض بدون پارامتر نشانی و با حافظهٔ خالی cards است و به‌جای جدول دو کارت نمایش می‌دهد', () => {
+      expect(component.listView).toBe('cards');
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('table')).toBeNull();
+      const cards = el.querySelectorAll('.p-4.space-y-3.bg-surface');
+      expect(cards.length).toBe(2);
+      expect(cards[0].className).toContain('rounded-2xl');
+      expect(el.querySelector('button[aria-label="نمای کارتی"]')?.getAttribute('aria-pressed')).toBe('true');
+      expect(el.querySelector('button[aria-label="نمای جدول"]')?.getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('پارامتر نشانی view=table نمای جدول را فعال می‌کند', async () => {
+      localStorage.setItem('companies.view', 'cards');
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/app/operations/companies?view=table');
+      fixture.detectChanges();
+
+      expect(component.listView).toBe('table');
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('table')).not.toBeNull();
+      expect(el.querySelectorAll('tbody tr').length).toBe(2);
+      expect(el.querySelector('button[aria-label="نمای جدول"]')?.getAttribute('aria-pressed')).toBe('true');
+      expect(el.querySelector('button[aria-label="نمای کارتی"]')?.getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('انتخاب ذخیره‌شدهٔ table بدون پارامتر نشانی نمای جدول را نمایش می‌دهد', () => {
+      localStorage.setItem('companies.view', 'table');
+      const f2 = TestBed.createComponent(CompaniesManagementComponent);
+      const c2 = f2.componentInstance;
+      f2.detectChanges();
+
+      expect(c2.listView).toBe('table');
+      expect(f2.nativeElement.querySelector('table')).not.toBeNull();
+      f2.destroy();
+    });
+
+    it("setListView('table') مقدار table را در companies.view ذخیره و با queryParams { view: 'table' } ناوبری می‌کند", () => {
+      navigateSpy.mockClear();
+      component.setListView('table');
+      fixture.detectChanges();
+
+      expect(component.listView).toBe('table');
+      expect(localStorage.getItem('companies.view')).toBe('table');
+      expect(navigateSpy).toHaveBeenCalledWith(
+        [],
+        expect.objectContaining({
+          queryParams: { view: 'table' },
+          queryParamsHandling: 'merge',
+          replaceUrl: true
+        })
+      );
+      expect(fixture.nativeElement.querySelector('table')).not.toBeNull();
+    });
+
+    it("setListView('cards') با queryParams { view: null } ناوبری می‌کند", () => {
+      component.setListView('table');
+      fixture.detectChanges();
+      navigateSpy.mockClear();
+
+      component.setListView('cards');
+      fixture.detectChanges();
+
+      expect(component.listView).toBe('cards');
+      expect(localStorage.getItem('companies.view')).toBe('cards');
+      expect(navigateSpy).toHaveBeenCalledWith(
+        [],
+        expect.objectContaining({
+          queryParams: { view: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true
+        })
+      );
+      expect(fixture.nativeElement.querySelector('table')).toBeNull();
+    });
+
+    it('کلیک روی دکمهٔ «مدارک» کارت نخست برای کاربر دارای دسترسی به /app/archive همان شرکت می‌رود', () => {
+      const el: HTMLElement = fixture.nativeElement;
+      const firstCard = el.querySelectorAll('.p-4.space-y-3.bg-surface')[0] as HTMLElement;
+      const docsBtn = firstCard.querySelector('button[aria-label="مدارک"]') as HTMLButtonElement;
+      expect(docsBtn).not.toBeNull();
+
+      navigateSpy.mockClear();
+      docsBtn.click();
+
+      expect(navigateSpy).toHaveBeenCalledWith(['/app/archive'], { queryParams: { company: sampleCompanies[0].id } });
+    });
+
+    it('در حالت محدود بدون خواندن بایگانی، دکمهٔ «مدارک» به استودیوی شرکت با تب documents می‌رود', () => {
+      const restrictedSpy = vi.spyOn(component, 'isRestricted', 'get').mockReturnValue(true);
+      mockActiveCompanyService.isSuperuser = false;
+      navigateSpy.mockClear();
+      component.openDocuments({ ...sampleCompanies[0], section_levels: { founding_docs: 'read', docs_archive: 'none' } });
+      expect(navigateSpy).toHaveBeenCalledWith(['/app/companies', 1], { queryParams: { tab: 'documents' } });
+      expect(navigateSpy).not.toHaveBeenCalledWith(['/app/archive'], expect.anything());
+      restrictedSpy.mockRestore();
+    });
+
+    it('کلیک روی دکمهٔ «پروژه‌ها» کارت نخست به استودیوی شرکت ۱ با تب projects ناوبری می‌کند', () => {
+      const el: HTMLElement = fixture.nativeElement;
+      const firstCard = el.querySelectorAll('.p-4.space-y-3.bg-surface')[0] as HTMLElement;
+      const projectsBtn = firstCard.querySelector('button[aria-label="پروژه‌ها"]') as HTMLButtonElement;
+      expect(projectsBtn).not.toBeNull();
+
+      navigateSpy.mockClear();
+      projectsBtn.click();
+
+      expect(navigateSpy).toHaveBeenCalledWith(['/app/operations/companies', 1], { queryParams: { tab: 'projects' } });
+    });
+
+    it('کلیک روی دکمه‌های سوییچ نما در هدر بین حالت کارتی و جدولی جابه‌جا می‌شود', () => {
+      const el: HTMLElement = fixture.nativeElement;
+      const tableBtn = el.querySelector('button[aria-label="نمای جدول"]') as HTMLButtonElement;
+      const cardsBtn = el.querySelector('button[aria-label="نمای کارتی"]') as HTMLButtonElement;
+      expect(tableBtn).not.toBeNull();
+      expect(cardsBtn).not.toBeNull();
+
+      tableBtn.click();
+      fixture.detectChanges();
+      expect(component.listView).toBe('table');
+      expect(el.querySelector('table')).not.toBeNull();
+
+      cardsBtn.click();
+      fixture.detectChanges();
+      expect(component.listView).toBe('cards');
+      expect(el.querySelector('table')).toBeNull();
+    });
+
+    it('در حالت محدود دکمه‌های مدارک و پروژه‌ها بر پایهٔ مجوز و بخش مشارکتی documents دیده می‌شوند و خطای حافظه نادیده گرفته می‌شود', () => {
+      mockActiveCompanyService.isSuperuser = false;
+      const restrictedSpy = vi.spyOn(component, 'isRestricted', 'get').mockReturnValue(true);
+      const registry = TestBed.inject(ModuleRegistryService);
+      const extSpy = vi.spyOn(registry, 'getExtensions').mockReturnValue([]);
+
+      const noAccessCompany: Company = { ...sampleCompanies[0], section_levels: { founding_docs: 'none', projects: 'none' } };
+      const docsAndProjectsCompany: Company = { ...sampleCompanies[1], section_levels: { founding_docs: 'read', projects: 'read' } };
+
+      expect(component.companyCanOpenDocuments(noAccessCompany)).toBe(false);
+      expect(component.companyCanOpenProjects(noAccessCompany)).toBe(false);
+      expect(component.companyCanOpenDocuments(docsAndProjectsCompany)).toBe(true);
+      expect(component.companyCanOpenProjects(docsAndProjectsCompany)).toBe(true);
+
+      extSpy.mockReturnValue([{
+        moduleCode: 'ext',
+        extension: { studioSections: [{ slot: 'documents', order: 1, loadComponent: async () => TestContribSectionComponent }] }
+      }] as any);
+      expect(component.companyCanOpenDocuments(noAccessCompany)).toBe(true);
+
+      const getSpy = vi.spyOn(localStorage, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+      const setSpy = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('denied'); });
+      expect(() => component.setListView('table')).not.toThrow();
+      expect(() => (component as any).readStoredListView()).not.toThrow();
+      expect((component as any).readStoredListView()).toBe('cards');
+
+      getSpy.mockRestore();
+      setSpy.mockRestore();
+      extSpy.mockRestore();
+      restrictedSpy.mockRestore();
     });
   });
 });

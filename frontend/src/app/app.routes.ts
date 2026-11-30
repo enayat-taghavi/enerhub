@@ -18,7 +18,7 @@ import { VerifyCard } from './modules/common/components/verify-card/verify-card'
 import { AuthGuard, AuthGuardChild, moduleCompanyGuard } from './core/auth/auth.guard';
 import { LoginGuard } from './core/auth/login.guard';
 import { companyHasModule } from './core/models/company.model';
-import { OperationsGuard, OperationsGuardChild, CompaniesManageGuard } from './core/guards/operations.guard';
+import { OperationsGuard, OperationsGuardChild, CompaniesManageGuard, ArchiveAccessGuard } from './core/guards/operations.guard';
 import { OperationsLayoutComponent } from './modules/common/components/operations/operations-layout/operations-layout';
 import { OperationsCockpitComponent } from './modules/common/components/operations/operations-cockpit/operations-cockpit';
 import { SettingsBackupTabComponent } from './modules/common/components/settings/tabs/settings-backup-tab/settings-backup-tab';
@@ -190,6 +190,36 @@ export const routes: Routes = [
     ]
   },
 
+  // ─── بایگانی مدارک شرکت، پروژه و بخش (پوستهٔ «شرکت‌ها») ───
+  {
+    path: 'app/archive',
+    component: Layout,
+    canActivate: [AuthGuard, ArchiveAccessGuard],
+    data: { shell: 'companies', shellPage: 'archive' },
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./modules/common/components/archive/archive-list-page/archive-list-page').then(m => m.ArchiveListPageComponent),
+        data: { reuse: false }
+      },
+      {
+        path: 'new',
+        loadComponent: () => import('./modules/common/components/archive/archive-create-page/archive-create-page').then(m => m.ArchiveCreatePageComponent),
+        data: { reuse: false }
+      },
+      {
+        path: 'types',
+        loadComponent: () => import('./modules/common/components/archive/archive-types-page/archive-types-page').then(m => m.ArchiveTypesPageComponent),
+        data: { reuse: false }
+      },
+      {
+        path: ':id',
+        loadComponent: () => import('./modules/common/components/archive/archive-detail-page/archive-detail-page').then(m => m.ArchiveDetailPageComponent),
+        data: { reuse: false }
+      }
+    ]
+  },
+
   // ─── هدایت هوشمند ریشه ماژولار (/app) — فاز ۶ (تسک ۵۳) ───────────────────
   {
     path: 'app',
@@ -226,7 +256,7 @@ export const routes: Routes = [
   // ─── سازگاری کامل با مسیرهای قبلی (Legacy Route Redirects) ─
   // ریدایرکت‌های ویژهٔ هر ماژول در legacyRedirects مانیفست همان ماژول است
   ...INSTALLED_MODULES.flatMap(m => m.legacyRedirects ?? []),
-  // بایگانی اسناد شرکت در تب مدارک استودیو ادغام شد (ق۷)
+  // نشانی‌های قدیمی بایگانی اسناد شرکت: صفحهٔ «بایگانی» (/app/archive)، و بی آن تب مدارک استودیو
   { path: 'company-documents', redirectTo: redirectToCompanyDocuments, pathMatch: 'full' },
   { path: 'documents', redirectTo: redirectToCompanyDocuments, pathMatch: 'full' },
   { path: 'operations', redirectTo: 'app/operations/cockpit', pathMatch: 'full' },

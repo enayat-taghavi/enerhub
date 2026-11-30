@@ -111,6 +111,7 @@ PLATFORM_APPS = [
     'workflow.apps.WorkflowConfig',
     'communications.apps.CommunicationsConfig',
     'tasks.apps.TasksConfig',
+    'archive.apps.ArchiveConfig',
     'reports.apps.ReportsConfig',
     'idempotency.apps.IdempotencyConfig',
     'sync_log.apps.SyncLogConfig',

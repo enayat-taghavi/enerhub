@@ -44,11 +44,12 @@ const TASK_UPLOAD_FIELDS = [
   'file_9',
 ];
 
-/** پیوست عمومی هسته (POST /api/attachments/ با فیلد file) و پیوست‌های کارها (ساخت و اقدام) */
+/** پیوست عمومی هسته (POST /api/attachments/ با فیلد file)، پیوست‌های کارها و بایگانی مدارک */
 const CORE_STAGED_UPLOAD_PATTERNS: StagedUploadUrlPattern[] = [
   { urlRegex: '/attachments/$', fields: ['file'] },
   { urlRegex: '/api/tasks/$', fields: TASK_UPLOAD_FIELDS },
   { urlRegex: '/api/tasks/[0-9]+/assignments/[0-9]+/action/$', fields: TASK_UPLOAD_FIELDS },
+  { urlRegex: '/api/archive/documents/([0-9]+/)*$', fields: ['file'] },
 ];
 
 const WRITE_METHODS = ['POST', 'PUT', 'PATCH'];

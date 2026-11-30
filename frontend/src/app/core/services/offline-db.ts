@@ -437,10 +437,11 @@ export function getScopeSyncProfile(scope?: string | null): ScopeSyncProfile {
  * دریافت قلمرو فعال برنامه از روی سشن تب، URL یا حافظه محلی
  */
 /**
- * موجودیت‌های پلتفرم (شرکت و دسترسی کاربر به شرکت) مال هیچ ماژولی نیستند؛ در نصب تک‌ماژولی هم نوع صف آن‌ها
- * باید معلوم باشد (E6). پس از الگوهای ماژول‌ها سنجیده می‌شوند تا الگوی دقیق‌تر ماژول (مثلاً /company-documents/) مقدم بماند.
+ * موجودیت‌های پلتفرم (شرکت، دسترسی کاربر به شرکت و بایگانی مدارک) مال هیچ ماژولی نیستند؛ در نصب تک‌ماژولی هم
+ * نوع صف آن‌ها باید معلوم باشد (E6). پس از الگوهای ماژول‌ها سنجیده می‌شوند.
  */
 const CORE_ENTITY_TYPE_URL_PATTERNS: { urlPart: string; entityType: string }[] = [
+  { urlPart: '/archive/documents/', entityType: 'company_document' },
   { urlPart: '/user-company-access/', entityType: 'user_company_access' },
   { urlPart: '/companies/', entityType: 'company' },
 ];

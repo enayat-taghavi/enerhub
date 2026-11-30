@@ -113,7 +113,7 @@ describe('Company documents archive merged into the company studio', () => {
     companies.manageableCompanies.set([company(1, { bank: 'read' }), company(2, { docs_archive: 'read' })]);
     companies.selectCompany(company(1, {}));
     expect(companies.companyDocumentsTargetId()).toBe(2);
-    expect(redirectOf(routes, 'documents')).toBe('/app/companies/2?tab=documents');
+    expect(redirectOf(routes, 'documents')).toBe('/app/archive?company=2');
     companies.selectCompany(company(2, {}));
     expect(companies.companyDocumentsTargetId()).toBe(2);
     companies.manageableCompanies.set([]);

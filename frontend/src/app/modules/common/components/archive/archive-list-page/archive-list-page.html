@@ -1,0 +1,155 @@
+<div class="max-w-7xl mx-auto p-3 sm:p-5 flex flex-col gap-4 min-w-0" dir="rtl" data-testid="archive-list-page">
+  <h1 class="sr-only">{{ texts.pageTitle }}</h1>
+
+  @if (!companyId) {
+    <div class="bg-surface rounded-2xl border border-line shadow-sm p-8 text-center text-sm font-bold text-fg-muted">
+      شرکتی با دسترسی بایگانی ندارید.
+    </div>
+  } @else {
+    <app-command-center rowFrom="lg">
+      <app-tab-bar
+        cc-tabs
+        [tabs]="tabs"
+        [active]="activeTab"
+        mobile="icon"
+        (activeChange)="onTabChange($event)"
+      />
+
+      <div cc-actions class="flex items-center gap-1.5 md:gap-2 justify-end flex-wrap">
+        @if (canWrite) {
+          <button
+            type="button"
+            appAction="create"
+            [label]="texts.addDocument"
+            (click)="goToNewDocument()"
+          ></button>
+        }
+
+        <button
+          type="button"
+          appAction="settings"
+          icon="tag"
+          [label]="texts.types"
+          [hint]="texts.typesTitle"
+          (click)="goToTypes()"
+        ></button>
+
+        <button
+          type="button"
+          appAction="refresh"
+          live
+          size="md"
+          [label]="texts.refresh"
+          [busy]="isListBusy"
+          [disabled]="isListBusy"
+          (click)="refreshList()"
+        ></button>
+      </div>
+    </app-command-center>
+
+    <section
+      class="bg-surface rounded-2xl border border-line shadow-sm p-3 flex flex-wrap items-center gap-2.5"
+      aria-label="فیلترهای بایگانی"
+    >
+      @if (readableCompanies.length > 1) {
+        <div class="min-w-[160px] flex-1 sm:flex-none">
+          <label for="archive-company-filter" class="sr-only">انتخاب شرکت</label>
+          <select
+            id="archive-company-filter"
+            [ngModel]="companyId"
+            (ngModelChange)="onCompanyChange($event)"
+            title="انتخاب شرکت"
+            aria-label="انتخاب شرکت"
+            class="w-full min-h-[40px] px-3 py-2 text-xs font-bold bg-surface-muted border border-line rounded-xl text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            @for (c of readableCompanies; track c.id) {
+              <option [ngValue]="c.id">{{ c.name }}</option>
+            }
+          </select>
+        </div>
+      }
+
+      <div
+        class="inline-flex flex-wrap items-center gap-1 bg-surface-muted p-1 rounded-xl border border-line"
+        role="group"
+        aria-label="فیلتر سطح مدرک"
+      >
+        @for (lvl of levelFilters; track lvl) {
+          <button
+            type="button"
+            (click)="onLevelChange(lvl)"
+            [attr.aria-pressed]="level === lvl"
+            [attr.title]="'فیلتر سطح ' + levelLabels[lvl]"
+            [attr.aria-label]="'فیلتر سطح ' + levelLabels[lvl]"
+            class="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            [class]="level === lvl ? 'bg-indigo-600 text-white shadow-sm' : 'text-fg-muted hover:text-fg hover:bg-surface'"
+          >
+            {{ levelLabels[lvl] }}
+          </button>
+        }
+      </div>
+
+      @if (level !== 'company' && !projectsFailed) {
+        <div class="min-w-[160px] flex-1 sm:flex-none">
+          <label for="archive-project-filter" class="sr-only">انتخاب پروژه</label>
+          <select
+            id="archive-project-filter"
+            [ngModel]="projectId"
+            (ngModelChange)="onProjectChange($event)"
+            title="انتخاب پروژه"
+            aria-label="انتخاب پروژه"
+            class="w-full min-h-[40px] px-3 py-2 text-xs font-bold bg-surface-muted border border-line rounded-xl text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <option [ngValue]="null">همهٔ پروژه‌ها</option>
+            @for (p of projects; track p.id) {
+              <option [ngValue]="p.id">{{ p.name }}</option>
+            }
+          </select>
+        </div>
+      }
+
+      @if ((level === 'section' || level === 'all') && projectId !== null && !projectsFailed && !sectionsFailed) {
+        <div class="min-w-[160px] flex-1 sm:flex-none">
+          <label for="archive-section-filter" class="sr-only">انتخاب بخش</label>
+          <select
+            id="archive-section-filter"
+            [ngModel]="sectionId"
+            (ngModelChange)="onSectionChange($event)"
+            title="انتخاب بخش"
+            aria-label="انتخاب بخش"
+            class="w-full min-h-[40px] px-3 py-2 text-xs font-bold bg-surface-muted border border-line rounded-xl text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <option [ngValue]="null">همهٔ بخش‌ها</option>
+            @for (s of sections; track s.id) {
+              <option [ngValue]="s.id">{{ s.name }}</option>
+            }
+          </select>
+        </div>
+      }
+
+      <button
+        type="button"
+        (click)="toggleExpiringSoon()"
+        [attr.aria-pressed]="expiry === 'expiring_soon'"
+        [attr.title]="texts.expiringSoon"
+        [attr.aria-label]="texts.expiringSoon + ' (' + (expiringSoonCount | faNumber) + ')'"
+        class="min-h-[40px] ms-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        [class]="expiry === 'expiring_soon' ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-surface-muted text-fg-muted border-line hover:bg-amber-50 hover:text-amber-800'"
+      >
+        <svg appIcon="clock" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+        <span>{{ texts.expiringSoon }} (<span class="tabular-nums">{{ expiringSoonCount | faNumber }}</span>)</span>
+      </button>
+    </section>
+
+    <app-archive-document-list
+      [companyId]="companyId"
+      [view]="activeTab"
+      [level]="level"
+      [projectId]="projectId"
+      [sectionId]="sectionId"
+      [expiry]="expiry"
+      [canWrite]="canWrite"
+      storageKey="archive-documents"
+    />
+  }
+</div>

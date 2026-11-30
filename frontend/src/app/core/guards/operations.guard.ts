@@ -1,7 +1,9 @@
-import { inject } from '@angular/core';
+import { Injector, inject } from '@angular/core';
 import { Router, CanActivateFn, CanActivateChildFn } from '@angular/router';
 import { map } from 'rxjs/operators';
 import { AuthService } from '../auth/auth.service';
+import { Company } from '../models/company.model';
+import { ARCHIVE_PERMISSION_SECTION } from '../models/company-archive.helpers';
 import { ActiveCompanyService } from '../services/active-company.service';
 
 /**
@@ -55,5 +57,38 @@ export const CompaniesManageGuard: CanActivateFn = (route, state) => {
   }
   return companies.loadManageableCompanies().pipe(
     map(list => list.length > 0 ? true : router.parseUrl('/app/launcher'))
+  );
+};
+
+function hasArchiveReadAccess(list: Company[]): boolean {
+  return list.some(c => (c.section_levels?.[ARCHIVE_PERMISSION_SECTION] ?? 'none') !== 'none');
+}
+
+/** «بایگانی»: مدیر کل، یا کاربری که بایگانی مدارک دست‌کم یک شرکت را می‌خواند (همان شرط ArchiveAccessGuard) */
+export function canSeeArchive(inj: Injector): boolean {
+  if (inj.get(AuthService).user()?.is_superuser) return true;
+  return hasArchiveReadAccess(inj.get(ActiveCompanyService).manageableCompanies());
+}
+
+/**
+ * صفحهٔ «بایگانی» (/app/archive، پوستهٔ شرکت‌ها): مدیر کل، یا کاربری که بخش مجوز بایگانی
+ * دست‌کم یک شرکت را می‌خواند. کاربرِ بی آن به فهرست شرکت‌ها (اگر شرکتی دارد) یا لانچر می‌رود.
+ */
+export const ArchiveAccessGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  const companies = inject(ActiveCompanyService);
+
+  if (!auth.isLoggedIn()) {
+    return router.parseUrl('/login');
+  }
+  if (auth.user()?.is_superuser) {
+    return true;
+  }
+  return companies.loadManageableCompanies().pipe(
+    map(list => {
+      if (hasArchiveReadAccess(list)) return true;
+      return router.parseUrl(list.length > 0 ? '/app/companies' : '/app/launcher');
+    })
   );
 };

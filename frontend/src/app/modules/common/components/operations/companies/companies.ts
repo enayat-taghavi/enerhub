@@ -20,6 +20,8 @@ import { WebSocketService } from '../../../../../core/http/websocket.service';
 import { OfflineSyncService } from '../../../../../core/services/offline-sync.service';
 import { NetworkStatusService } from '../../../../../core/services/network-status.service';
 import { ModuleRegistryService } from '../../../../../core/modules/module-registry.service';
+import { ARCHIVE_URL } from '../../../../../core/modules/documents-archive-route';
+import { ARCHIVE_PERMISSION_SECTION } from '../../../../../core/models/company-archive.helpers';
 import { LazyContributions } from '../../../../../core/modules/lazy-contributions';
 import { CompanyListCell, CompanyRowAction, CompanyStudioSection, CompanyStudioTab } from '../../../../../core/modules/module-contract';
 import { CompanyStudioContextService } from '../../../../../core/services/company-studio-context.service';
@@ -93,6 +95,7 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     return this.route?.snapshot?.data?.['studioMode'] === 'restricted';
   }
   private static readonly CORE_DOC_MAX_BYTES = 20 * 1024 * 1024;
+  private static readonly LIST_VIEW_STORAGE_KEY = 'companies.view';
   /** فیلدهایی که زیرشان پیام خطا نمایش داده می‌شود */
   private static readonly FIELD_ERROR_KEYS = [
     'code', 'name', 'national_id', 'registration_number', 'phone', 'postal_code', 'economic_code'
@@ -119,6 +122,8 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
 
   // حالت نمای جاری: 'list' (فهرست شرکت‌ها) یا 'studio' (استودیوی تمام‌صفحه)
   public viewMode: 'list' | 'studio' = 'list';
+  // نمای فهرست شرکت‌ها: پیش‌فرض کارتی، یا جدولی
+  public listView: 'cards' | 'table' = 'cards';
 
   public isOnline = this.network.isOnline;
 
@@ -860,6 +865,20 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     return (company.section_levels?.[key] ?? 'none') !== 'none';
   }
 
+  /** دسترسی باز کردن تب پروژه‌ها و بخش‌های این شرکت از کارت فهرست */
+  companyCanOpenProjects(company: Company): boolean {
+    return this.companyCanRead(company, 'projects');
+  }
+
+  /** دسترسی باز کردن تب بایگانی مدارک این شرکت (مدارک پایه یا بخش‌های مشارکتی جایگاه documents) */
+  companyCanOpenDocuments(company: Company): boolean {
+    if (this.companyCanRead(company, 'founding_docs')) return true;
+    return this.moduleRegistry
+      .getExtensions('companies')
+      .flatMap(e => e.extension.studioSections || [])
+      .some(s => s.slot === 'documents' && (!s.permissionSection || this.companyCanRead(company, s.permissionSection)));
+  }
+
   /** دکمه‌های مشارکتی ردیف که تب مقصدشان برای همین شرکت دیدنی است */
   rowActionsFor(company: Company): CompanyRowAction[] {
     if (!this.isRestricted || this.isSuperuserActor) return this.rowActions;
@@ -1040,6 +1059,49 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     this.openEditModal(company, 'access');
   }
 
+  /**
+   * دکمهٔ «مدارک» کارت: صفحهٔ «بایگانی» همین شرکت (`/app/archive?company=`) اگر کاربر بایگانی
+   * این شرکت را می‌خواند؛ وگرنه تب «مدارک» استودیو (مثلاً دارندهٔ فقط «مدارک پایه»).
+   */
+  openDocuments(company: Company): void {
+    if (this.companyCanRead(company, ARCHIVE_PERMISSION_SECTION)) {
+      this.router?.navigate([ARCHIVE_URL], { queryParams: { company: company.id } });
+      return;
+    }
+    this.openEditModal(company, 'documents');
+  }
+
+  /** باز کردن مستقیم تب «پروژه‌ها و بخش‌ها» استودیو از کارت فهرست */
+  openProjects(company: Company): void {
+    this.openEditModal(company, 'projects');
+  }
+
+  private readStoredListView(): 'cards' | 'table' {
+    try {
+      const saved = localStorage.getItem(CompaniesManagementComponent.LIST_VIEW_STORAGE_KEY);
+      return saved === 'table' ? 'table' : 'cards';
+    } catch {
+      return 'cards';
+    }
+  }
+
+  /** جابه‌جایی میان نمای کارتی و جدولی با ذخیره در حافظه و همگام‌سازی پارامتر نشانی */
+  setListView(view: 'cards' | 'table'): void {
+    this.listView = view;
+    try {
+      localStorage.setItem(CompaniesManagementComponent.LIST_VIEW_STORAGE_KEY, view);
+    } catch {}
+    if (this.viewMode === 'list' && this.router && this.route) {
+      this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { view: view === 'table' ? 'table' : null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true
+      });
+    }
+    this.cdr.markForCheck();
+  }
+
   private setupRouteNavigation(): void {
     if (!this.route || !this.router) return;
 
@@ -1068,6 +1130,9 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
     });
 
     this.route.queryParamMap.pipe(takeUntil(this.destroy$)).subscribe(queryParams => {
+      const viewParam = queryParams.get('view');
+      // نشانی صریح (`?view=table|cards`) بر حافظه برتری دارد
+      this.listView = viewParam === 'table' || viewParam === 'cards' ? viewParam : this.readStoredListView();
       const tabParam = queryParams.get('tab');
       if (tabParam) {
         if (this.isKnownTab(tabParam) && (this.isTabAvailable(tabParam) || this.actorLevelsLoading)) {
@@ -1078,8 +1143,8 @@ export class CompaniesManagementComponent implements OnInit, OnDestroy {
           // تب ناشناخته یا پیوند مستقیم به تب ماژولی که نصب نیست: بازگشت به تب مشخصات
           this.setModalTab(this.firstAvailableTab());
         }
-        this.cdr.markForCheck();
       }
+      this.cdr.markForCheck();
     });
   }
 

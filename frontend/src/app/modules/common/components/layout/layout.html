@@ -23,7 +23,7 @@
 
     <nav class="flex-1 p-3 overflow-y-auto overflow-x-hidden flex flex-col" [ngClass]="{'md:px-1.5': isDesktopSidebarCollapsed}" id="sidebar-nav">
       <!-- دکمهٔ ثابت «کار من» در منوی اصلی کاربر -->
-      <div class="space-y-0.5 shrink-0" [ngClass]="(showCompaniesLink || store.isWarehouseContext() || primaryNavItems().length > 0) ? 'pb-3 mb-3 border-b border-slate-800/60' : ''">
+      <div class="space-y-0.5 shrink-0" [ngClass]="(showGeneralGroup || store.isWarehouseContext() || primaryNavItems().length > 0) ? 'pb-3 mb-3 border-b border-slate-800/60' : ''">
         <button
           type="button"
           data-testid="sidebar-my-tasks"
@@ -65,14 +65,17 @@
         </button>
       </div>
 
-      <!-- تنها پیوند شرکت: استودیوی شرکت (مدارک و پروژه‌ها تب‌های همان صفحه‌اند) -->
-      @if (showCompaniesLink) {
-        <div class="space-y-0.5 shrink-0">
+      <!-- گروه «عمومی»: «شرکت‌ها» (هسته) و آیتم‌های ماژولی layoutNav.generalItems (مثل «بایگانی» و «تن‌خواه من») -->
+      @if (showGeneralGroup) {
+        <div class="space-y-0.5 shrink-0" role="group" aria-labelledby="sidebar-general-title" data-testid="sidebar-general">
+          <div id="sidebar-general-title" class="px-3 pb-1 text-[10px] font-black text-slate-500 select-none" [class.md:hidden]="isDesktopSidebarCollapsed">عمومی</div>
+          @if (showCompaniesLink) {
           <button
             type="button"
+            data-testid="sidebar-companies"
             (click)="openCompaniesList()"
-            [attr.aria-current]="isCompaniesShell ? 'page' : null"
-            [class.active]="isCompaniesShell"
+            [attr.aria-current]="isCompaniesShell && !isArchiveShellPage ? 'page' : null"
+            [class.active]="isCompaniesShell && !isArchiveShellPage"
             [class.md:flex-col]="isDesktopSidebarCollapsed"
             [class.md:justify-center]="isDesktopSidebarCollapsed"
             [class.md:gap-1]="isDesktopSidebarCollapsed"
@@ -80,9 +83,51 @@
             [class.md:py-2]="isDesktopSidebarCollapsed"
             class="sidebar-link w-full min-h-[40px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-300 hover:text-white hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
             title="فهرست شرکت‌های من">
-            <span class="shrink-0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="building"></svg></span>
+            <span class="shrink-0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="building" aria-hidden="true"></svg></span>
             <span [class.md:text-[10px]]="isDesktopSidebarCollapsed" [class.md:leading-tight]="isDesktopSidebarCollapsed" [class.md:text-center]="isDesktopSidebarCollapsed">شرکت‌ها</span>
           </button>
+          }
+          @for (entry of generalNavItems(); track entry.moduleCode + ':' + entry.item.id) {
+          <button
+            type="button"
+            (click)="openGeneralItem(entry)"
+            [attr.data-testid]="'sidebar-general-' + entry.item.id"
+            [class.active]="isGeneralItemActive(entry)"
+            [attr.aria-current]="isGeneralItemActive(entry) ? 'page' : null"
+            [class.md:flex-col]="isDesktopSidebarCollapsed"
+            [class.md:justify-center]="isDesktopSidebarCollapsed"
+            [class.md:gap-1]="isDesktopSidebarCollapsed"
+            [class.md:px-1]="isDesktopSidebarCollapsed"
+            [class.md:py-2]="isDesktopSidebarCollapsed"
+            class="sidebar-link w-full min-h-[40px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-slate-300 hover:text-white hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            [title]="entry.item.label"
+            [attr.aria-label]="personalItemBadge(entry.item) > 0 ? entry.item.label + '، ' + personalItemBadge(entry.item) + ' مورد' : entry.item.label">
+            <span class="relative shrink-0 flex items-center justify-center">
+              @if (menuIcon(entry.item.icon); as icon) {<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="icon" aria-hidden="true"></svg>}
+              @if (isDesktopSidebarCollapsed && personalItemBadge(entry.item) > 0) {
+                <span data-testid="general-nav-badge-collapsed" class="hidden md:flex absolute -top-1.5 -end-2 min-w-[18px] h-[18px] text-white text-[10px] font-mono font-black tabular-nums rounded-full items-center justify-center px-1 bg-rose-600 border border-slate-900 shadow-sm" aria-hidden="true">
+                  {{ personalItemBadge(entry.item) > 99 ? '+99' : personalItemBadge(entry.item) }}
+                </span>
+              }
+            </span>
+            @if (isDesktopSidebarCollapsed) {
+              <span class="hidden md:block w-full text-center text-[10px] font-bold leading-tight whitespace-normal break-words">{{ entry.item.shortLabel || entry.item.label }}</span>
+              <span class="md:hidden truncate flex-1 text-start">{{ entry.item.label }}</span>
+              @if (personalItemBadge(entry.item) > 0) {
+                <span data-testid="general-nav-badge" class="md:hidden text-[10px] font-mono font-black tabular-nums px-1.5 py-0.5 rounded-full bg-rose-600 text-white min-w-[20px] text-center shrink-0" aria-hidden="true">
+                  {{ personalItemBadge(entry.item) > 99 ? '+99' : personalItemBadge(entry.item) }}
+                </span>
+              }
+            } @else {
+              <span class="truncate flex-1 text-start">{{ entry.item.label }}</span>
+              @if (personalItemBadge(entry.item) > 0) {
+                <span data-testid="general-nav-badge" class="text-[10px] font-mono font-black tabular-nums px-1.5 py-0.5 rounded-full bg-rose-600 text-white min-w-[20px] text-center shrink-0" aria-hidden="true">
+                  {{ personalItemBadge(entry.item) > 99 ? '+99' : personalItemBadge(entry.item) }}
+                </span>
+              }
+            }
+          </button>
+          }
         </div>
       }
       @if (!isCompaniesOnlyShell) {
@@ -112,7 +157,7 @@
         </button>
       </div>
 
-      <!-- منوی شخصی مستقل از نقش (مثل «کارها» و «تن‌خواه من») -->
+      <!-- منوی شخصی مستقل از نقش (layoutNav.personalItems اپ فعال) -->
       @if (!store.isWarehouseContext() && personalNavItems().length > 0) {
         <div class="mt-3 pt-3 border-t border-slate-800/60 space-y-0.5 shrink-0">
           @for (item of personalNavItems(); track item.id) {

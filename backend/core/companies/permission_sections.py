@@ -41,6 +41,11 @@ CORE_SECTIONS = (
     {'key': 'board', 'label_fa': 'هیئت‌مدیره', 'order': 120, 'kind': 'levels',
      'sensitive': False, 'studio': 'governance',
      'templates': {'viewer': 'read', 'manager': 'write'}},
+    {'key': 'docs_archive', 'label_fa': 'بایگانی مدارک', 'order': 140, 'kind': 'levels', 'sensitive': False,
+     'studio': 'archive', 'templates': {'viewer': 'read', 'docs_clerk': 'write', 'manager': 'write'},
+     'legacy': {'docs_read': 'read', 'docs_write': 'write'}},
+    {'key': 'docs_confidential', 'label_fa': 'مدارک محرمانه', 'order': 210, 'kind': 'levels', 'sensitive': True,
+     'studio': 'archive'},
 )
 
 # فیلدهای مدل Company در هسته ← بخش. فیلد بی‌نگاشت فقط برای superuser است (بسته به‌طور پیش‌فرض).

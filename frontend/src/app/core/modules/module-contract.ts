@@ -179,6 +179,8 @@ export interface ModuleNavItem {
    * شمارندهٔ اختیاری کنار آیتم منو؛ وقتی بیشتر از صفر باشد به‌صورت نشان کوچک نمایش داده می‌شود.
    */
   badgeCount?: (injector: Injector) => number;
+  /** آیتم گروه «عمومی» برای کاربرِ بی‌برنامه در پوستهٔ «شرکت‌ها» هم دیده می‌شود (مثل «بایگانی»؛ نه «تن‌خواه من») */
+  showInCompaniesShell?: boolean;
 }
 
 /**
@@ -402,8 +404,13 @@ export interface ExtensionMap {
   layoutNav?: {
     primaryItems?: ModuleNavItem[];
     contextItems?: ModuleNavItem[];
-    /** آیتم‌های شخصی مستقل از پرسونا (مثل «تن‌خواه من»)؛ با هر نقشی و فقط با visibleWhen یا مجوز خودشان دیده می‌شوند */
+    /** آیتم‌های شخصی مستقل از پرسونا؛ فقط وقتی این ماژول اپ فعال است، با visibleWhen یا مجوز خودشان دیده می‌شوند */
     personalItems?: ModuleNavItem[];
+    /**
+     * آیتم‌های گروه «عمومی» منو، زیر «شرکت‌ها» (مثل «بایگانی» و «تن‌خواه من»): از همهٔ ماژول‌های نصب‌شده، با هر اپ فعال،
+     * با visibleWhen یا مجوز خودشان؛ `route` نشانی مستقیم است و بی آن `<routePrefix ماژول>/<id>`.
+     */
+    generalItems?: ModuleNavItem[];
     roleMenus?: Array<{
       role: string;
       items: ModuleNavItem[];

@@ -29,6 +29,7 @@ urlpatterns = [
     path('api/numbering/', include('numbering.urls')),
     path('api/reports/', include('reports.urls')),
     path('api/org/', include('companies.urls')),
+    path('api/archive/', include('archive.urls')),
     path('api/integrations/', include('integrations.urls')),
     path('api/settings/global/', SettingsViewSet.as_view({'get': 'global_settings', 'post': 'global_settings'})),
     path('api/settings/company/<int:company_id>/', CompanySettingsView.as_view(), name='company-settings'),

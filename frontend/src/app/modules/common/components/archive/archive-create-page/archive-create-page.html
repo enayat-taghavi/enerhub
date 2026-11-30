@@ -1,0 +1,414 @@
+<div class="max-w-4xl mx-auto p-3 sm:p-5 flex flex-col gap-4 min-w-0" dir="rtl" data-testid="archive-create-page">
+  <app-command-center>
+    <div cc-tabs class="flex items-center gap-3 min-w-0">
+      <button
+        type="button"
+        appAction="back"
+        label="بازگشت"
+        size="sm"
+        (click)="goBack()"
+        data-testid="archive-create-back"
+      ></button>
+      <div class="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center shrink-0">
+        <svg appIcon="file-plus" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-sm md:text-base font-black text-fg truncate" data-testid="archive-create-heading">
+          {{ texts.addDocument }}
+        </h1>
+        @if (companyName) {
+          <p class="text-[11px] font-bold text-fg-muted truncate" data-testid="archive-create-company">{{ companyName }}</p>
+        }
+      </div>
+    </div>
+    @if (canWrite) {
+      <div cc-actions class="flex items-center gap-2">
+        <button
+          type="button"
+          appAction="save"
+          label="ثبت"
+          display="label"
+          size="md"
+          [busy]="submitting"
+          [disabled]="submitting"
+          (click)="submit()"
+          data-testid="archive-create-submit"
+        ></button>
+      </div>
+    }
+  </app-command-center>
+
+  @if (!canWrite) {
+    <div
+      role="alert"
+      class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-6 text-center flex flex-col items-center gap-3"
+      data-testid="archive-create-no-access"
+    >
+      <svg appIcon="alert-circle" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-rose-600" aria-hidden="true"></svg>
+      <p class="text-xs sm:text-sm font-bold text-rose-700">دسترسی نوشتن بایگانی این شرکت را ندارید.</p>
+    </div>
+  } @else {
+    <app-archive-offline-banner
+      message="آفلاین هستید؛ با ثبت مدرک، درخواست در صف ارسال می‌ماند و با برگشت اتصال فرستاده می‌شود."
+      testId="archive-create-offline"
+    />
+
+    <app-draft-restored-bar [draft]="draft" />
+
+    <div class="bg-surface rounded-2xl border border-line p-4 sm:p-5 shadow-sm flex flex-col gap-4 min-w-0">
+      <!-- سطح مدرک -->
+      <div class="flex flex-col gap-1.5 min-w-0">
+        <span class="text-xs font-bold text-fg">سطح مدرک</span>
+        <div role="group" aria-label="سطح مدرک" class="flex flex-wrap gap-2" data-testid="archive-level-group">
+          @for (lvl of levels; track lvl) {
+            <button
+              type="button"
+              (click)="setLevel(lvl)"
+              [title]="levelLabels[lvl]"
+              [attr.aria-label]="levelLabels[lvl]"
+              [attr.aria-pressed]="level === lvl"
+              [attr.data-testid]="'archive-level-' + lvl"
+              class="min-h-[40px] px-4 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              [ngClass]="level === lvl ? 'border-indigo-600 bg-indigo-50 text-indigo-700 shadow-sm' : 'border-line bg-surface-muted text-fg hover:bg-indigo-50/50'"
+            >
+              {{ levelLabels[lvl] }}
+            </button>
+          }
+        </div>
+      </div>
+
+      <!-- پروژه و بخش -->
+      @if (level === 'project' || level === 'section') {
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+          <div class="flex flex-col gap-1.5 min-w-0">
+            <label for="archive-project" class="text-xs font-bold text-fg">
+              پروژه <span class="text-rose-600">*</span>
+            </label>
+            <select
+              id="archive-project"
+              [ngModel]="projectId ?? ''"
+              (ngModelChange)="onProjectChange($event)"
+              aria-label="پروژه"
+              data-testid="archive-project-select"
+              class="w-full min-h-[40px] px-3 rounded-xl border border-line bg-surface-muted text-xs font-bold text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <option value="">{{ projectsLoading ? 'در حال بارگذاری…' : 'انتخاب پروژه…' }}</option>
+              @for (p of projects; track p.id) {
+                <option [value]="p.id">{{ p.name }}</option>
+              }
+            </select>
+          </div>
+
+          @if (level === 'section') {
+            <div class="flex flex-col gap-1.5 min-w-0">
+              <label for="archive-section" class="text-xs font-bold text-fg">
+                بخش <span class="text-rose-600">*</span>
+              </label>
+              <select
+                id="archive-section"
+                [ngModel]="sectionId ?? ''"
+                (ngModelChange)="onSectionChange($event)"
+                [disabled]="!projectId"
+                aria-label="بخش"
+                data-testid="archive-section-select"
+                class="w-full min-h-[40px] px-3 rounded-xl border border-line bg-surface-muted text-xs font-bold text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+              >
+                <option value="">{{ sectionsLoading ? 'در حال بارگذاری…' : 'انتخاب بخش…' }}</option>
+                @for (s of sections; track s.id) {
+                  <option [value]="s.id">{{ s.name }}</option>
+                }
+              </select>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- نوع مدرک و شماره -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+        <div class="flex flex-col gap-1.5 min-w-0">
+          <label for="archive-type" class="text-xs font-bold text-fg">
+            نوع مدرک <span class="text-rose-600">*</span>
+          </label>
+          <select
+            id="archive-type"
+            [ngModel]="selectedTypeKey"
+            (ngModelChange)="onTypeSelectChange($event)"
+            aria-label="نوع مدرک"
+            data-testid="archive-type-select"
+            class="w-full min-h-[40px] px-3 rounded-xl border border-line bg-surface-muted text-xs font-bold text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <option value="">{{ typesLoading ? 'در حال بارگذاری…' : 'انتخاب نوع مدرک…' }}</option>
+            @for (t of availableTypes; track typeOptionKey(t)) {
+              <option [value]="typeOptionKey(t)">{{ t.title }}</option>
+            }
+            <option [value]="newTypeOptionValue">{{ texts.newType }}</option>
+          </select>
+          <app-archive-duplicate-notice [message]="typeDuplicateNotice" testId="archive-type-duplicate" />
+        </div>
+
+        <div class="flex flex-col gap-1.5 min-w-0">
+          <label for="archive-doc-number" class="text-xs font-bold text-fg">{{ texts.docNumber }}</label>
+          <input
+            id="archive-doc-number"
+            type="text"
+            dir="ltr"
+            maxlength="50"
+            [(ngModel)]="docNumber"
+            [placeholder]="texts.docNumber"
+            [attr.aria-label]="texts.docNumber"
+            data-testid="archive-doc-number"
+            class="w-full min-h-[40px] px-3 rounded-xl border border-line bg-surface-muted text-xs sm:text-sm font-bold text-fg placeholder:text-fg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          />
+        </div>
+      </div>
+
+      <!-- باکس درجای نوع تازه -->
+      @if (showNewTypeBox) {
+        <section
+          class="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3.5 sm:p-4 flex flex-col gap-3 min-w-0"
+          data-testid="archive-new-type-box"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-xs font-black text-indigo-900">ساخت نوع مدرک تازه</h2>
+            <button
+              type="button"
+              appAction="close"
+              display="icon"
+              size="md"
+              label="بستن"
+              (click)="cancelNewTypeBox()"
+              data-testid="archive-new-type-cancel"
+            ></button>
+          </div>
+
+          <app-archive-new-type-form
+            testIdPrefix="archive-new-type"
+            chipVerb="انتخاب"
+            [disableInactiveChips]="true"
+            [existingTypes]="allTypes"
+            [(title)]="newTypeTitle"
+            [(scope)]="newTypeScope"
+            [(hasExpiry)]="newTypeHasExpiry"
+            [error]="newTypeError"
+            [creating]="creatingType"
+            (chipClick)="selectExistingType($event)"
+            (create)="createInlineType()"
+          />
+        </section>
+      }
+
+      <!-- تاریخ صدور و انقضا -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0 items-end">
+        <div class="flex flex-col gap-1.5 min-w-0">
+          <label for="archive-issue-date" class="text-xs font-bold text-fg">تاریخ صدور</label>
+          <app-date-input
+            inputId="archive-issue-date"
+            label="تاریخ صدور"
+            [clearable]="true"
+            [formControl]="issueDateControl"
+            (dateChange)="onDraftActivity()"
+            data-testid="archive-issue-date"
+          ></app-date-input>
+        </div>
+
+        <div class="flex flex-col gap-1.5 min-w-0">
+          @if (isExpiryVisible) {
+            <div class="flex items-center justify-between gap-2">
+              <label for="archive-expiry-date" class="text-xs font-bold text-fg">تاریخ انقضا</label>
+              @if (!selectedType?.has_expiry && !expiryDateControl.value) {
+                <button
+                  type="button"
+                  (click)="toggleExpiryField()"
+                  title="بستن تاریخ انقضا"
+                  aria-label="بستن تاریخ انقضا"
+                  class="text-[11px] font-bold text-fg-muted hover:text-fg min-h-[40px] px-2 rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  بستن
+                </button>
+              }
+            </div>
+            <app-date-input
+              inputId="archive-expiry-date"
+              label="تاریخ انقضا"
+              popupAlign="end"
+              [clearable]="true"
+              [formControl]="expiryDateControl"
+              (dateChange)="onDraftActivity()"
+              data-testid="archive-expiry-date"
+            ></app-date-input>
+          } @else {
+            <button
+              type="button"
+              (click)="toggleExpiryField()"
+              title="تاریخ انقضا"
+              aria-label="تاریخ انقضا"
+              data-testid="archive-expiry-toggle"
+              class="min-h-[40px] px-3 py-2 rounded-xl border border-dashed border-line bg-surface-muted text-xs font-bold text-fg-muted hover:text-fg hover:border-indigo-400 inline-flex items-center justify-center gap-2 cursor-pointer self-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <svg appIcon="calendar" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+              <span>تاریخ انقضا</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <!-- توضیح -->
+      <div class="flex flex-col gap-1.5 min-w-0">
+        <label for="archive-description" class="text-xs font-bold text-fg">توضیح</label>
+        <textarea
+          id="archive-description"
+          rows="3"
+          [(ngModel)]="description"
+          placeholder="توضیح اختیاری دربارهٔ مدرک…"
+          aria-label="توضیح"
+          data-testid="archive-description"
+          class="w-full px-3 py-2 rounded-xl border border-line bg-surface-muted text-xs sm:text-sm text-fg placeholder:text-fg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        ></textarea>
+      </div>
+
+      <!-- محرمانه -->
+      @if (canWriteConfidential) {
+        <label
+          class="inline-flex items-center gap-2 min-h-[40px] cursor-pointer text-xs font-bold text-fg select-none self-start"
+          data-testid="archive-confidential-wrap"
+        >
+          <input
+            type="checkbox"
+            [(ngModel)]="isConfidential"
+            data-testid="archive-confidential"
+            class="w-4 h-4 rounded border-line text-indigo-600 focus:ring-indigo-500"
+          />
+          <svg appIcon="lock" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-amber-600" aria-hidden="true"></svg>
+          <span>{{ texts.confidential }}</span>
+        </label>
+      }
+
+      <!-- فایل‌ها -->
+      <div class="flex flex-col gap-3 min-w-0 pt-2 border-t border-line">
+        <span class="text-xs font-bold text-fg">
+          فایل‌ها <span class="text-rose-600">*</span>
+        </span>
+
+        <app-file-upload
+          mode="zone"
+          [multiple]="true"
+          [maxSizeMB]="20"
+          label="فایل‌های مدرک را بکشید یا انتخاب کنید"
+          (filesSelected)="onFilesAdded($event)"
+          data-testid="archive-file-upload"
+        />
+
+        @if (isTouch) {
+          <app-file-upload
+            mode="button"
+            [camera]="true"
+            [multiple]="true"
+            accept="image/*"
+            [maxSizeMB]="20"
+            [label]="texts.camera"
+            [buttonLabel]="texts.camera"
+            (filesSelected)="onFilesAdded($event)"
+            (fileSelected)="onSingleFileAdded($event)"
+            data-testid="archive-camera-upload"
+          />
+        }
+
+        @if (fileRows.length > 0) {
+          <div class="flex flex-col gap-2" data-testid="archive-file-rows">
+            @for (row of fileRows; track row.id; let idx = $index) {
+              <div
+                class="rounded-xl border border-line bg-surface-muted p-3 flex flex-col gap-2"
+                [attr.data-testid]="'archive-file-row-' + idx"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <svg appIcon="file" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-indigo-600 shrink-0" aria-hidden="true"></svg>
+                  <input
+                    type="text"
+                    [(ngModel)]="row.title"
+                    (ngModelChange)="onRowTitleChange()"
+                    [disabled]="row.status === 'sending' || row.status === 'done'"
+                    [attr.aria-label]="'عنوان مدرک برای ' + row.file.name"
+                    [attr.data-testid]="'archive-file-title-' + idx"
+                    placeholder="عنوان مدرک"
+                    class="flex-1 min-w-0 min-h-[40px] px-3 rounded-xl border border-line bg-surface text-xs font-bold text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60"
+                  />
+                  <button
+                    type="button"
+                    (click)="removeFileRow(row.id)"
+                    [disabled]="submitting || row.status === 'sending'"
+                    title="حذف فایل"
+                    aria-label="حذف فایل"
+                    [attr.data-testid]="'archive-file-remove-' + idx"
+                    class="min-w-[40px] min-h-[40px] rounded-xl border border-line bg-surface text-rose-600 hover:bg-rose-50 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                  >
+                    <svg appIcon="trash-2" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+                  </button>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span class="text-fg-muted truncate">{{ row.file.name }}</span>
+
+                  @switch (row.status) {
+                    @case ('sending') {
+                      <span class="inline-flex items-center gap-1 font-bold text-indigo-700" [attr.data-testid]="'archive-file-status-' + idx">
+                        <svg appIcon="loader-arc" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="animate-spin" aria-hidden="true"></svg>
+                        <span>در حال ارسال…</span>
+                      </span>
+                    }
+                    @case ('done') {
+                      <span class="inline-flex items-center gap-1 font-bold text-emerald-700" [attr.data-testid]="'archive-file-status-' + idx">
+                        <svg appIcon="check-circle" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+                        <span>ثبت شد</span>
+                      </span>
+                    }
+                    @case ('failed') {
+                      <span role="alert" class="inline-flex items-center gap-1 font-bold text-rose-700" [attr.data-testid]="'archive-file-error-' + idx">
+                        <svg appIcon="x-circle" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+                        <span>{{ row.errorMessage }}</span>
+                      </span>
+                    }
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      @if (validationError) {
+        <div
+          role="alert"
+          class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 flex items-center gap-2 text-xs font-bold text-rose-700"
+          data-testid="archive-create-error"
+        >
+          <svg appIcon="alert-circle" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="shrink-0" aria-hidden="true"></svg>
+          <span>{{ validationError }}</span>
+        </div>
+      }
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-line">
+        <button
+          type="button"
+          appAction="close"
+          label="لغو"
+          display="label"
+          size="md"
+          [disabled]="submitting"
+          (click)="goBack()"
+          data-testid="archive-create-cancel"
+        ></button>
+        <button
+          type="button"
+          appAction="save"
+          label="ثبت"
+          display="label"
+          size="lg"
+          [busy]="submitting"
+          [disabled]="submitting"
+          (click)="submit()"
+          data-testid="archive-create-submit-bottom"
+        ></button>
+      </div>
+    </div>
+  }
+</div>

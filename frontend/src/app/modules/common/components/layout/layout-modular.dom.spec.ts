@@ -504,6 +504,75 @@ describe('Layout Modular Extension Points & Shell Behavior Tests', () => {
     });
   });
 
+  describe('گروه «عمومی» (layoutNav.generalItems همهٔ ماژول‌ها، زیر «شرکت‌ها»)', () => {
+    const ARCHIVE = { id: 'archive', label: 'بایگانی', icon: 'book', permission: '', route: '/app/archive', showInCompaniesShell: true, visibleWhen: () => true };
+    const PETTY = { id: 'employee-petty-cash', label: 'تن‌خواه من', icon: 'wallet', permission: '', visibleWhen: () => true };
+    const HIDDEN = { id: 'hidden', label: 'پنهان', icon: 'box', permission: '', visibleWhen: () => false };
+    const go = (url: string) => mockRouter.events.next(new NavigationEnd(1, url, url));
+
+    beforeEach(() => {
+      mockStore.isWarehouseContext.mockReturnValue(false);
+      // اپ فعال بی سوییچر انبار (در اپ دارای سوییچر انبار گروه پنهان است، مثل منوی شخصی)
+      mockPersona.activeApp.mockReturnValue('accounting');
+      mockRegistry.getExtensions.mockImplementation((extKey: string) => (
+        extKey === 'layoutNav'
+          ? [{ moduleCode: 'accounting', module: { code: 'accounting', routePrefix: '/app/finance' }, extension: { generalItems: [ARCHIVE, PETTY, HIDDEN] } }]
+          : []
+      ));
+    });
+
+    it('آیتم‌های دیدنی همهٔ ماژول‌ها با نشانی مستقیم یا پیشوند ماژول باز می‌شوند و اول نوار پایین می‌آیند', () => {
+      expect(component.generalNavItems().map(e => e.item.id)).toEqual(['archive', 'employee-petty-cash']);
+      expect(component.showGeneralGroup).toBe(true);
+      const [archive, petty] = component.generalNavItems();
+      component.openGeneralItem(archive);
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/app/archive']);
+      component.openGeneralItem(petty);
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/app/finance/employee-petty-cash']);
+
+      go('/app/archive/12');
+      expect(component.isGeneralItemActive(archive)).toBe(true);
+      expect(component.isGeneralItemActive(petty)).toBe(false);
+      const bottom = component.mobileBottomNavItems();
+      expect(bottom.slice(0, 2).map(i => [i.id, i.active])).toEqual([
+        ['__general:accounting:archive', true], ['__general:accounting:employee-petty-cash', false]
+      ]);
+      component.onMobileBottomNavItem('__general:accounting:employee-petty-cash');
+      expect(mockRouter.navigate).toHaveBeenLastCalledWith(['/app/finance/employee-petty-cash']);
+    });
+
+    it('صفحهٔ «بایگانی» در پوستهٔ شرکت‌ها: «شرکت‌ها» فعال نیست؛ کاربر بی‌برنامه فقط آیتم‌های showInCompaniesShell را می‌بیند', () => {
+      (component as any).shellRoute = { snapshot: { data: { shell: 'companies', shellPage: 'archive' } } };
+      mockPersona.accessibleApps = () => [];
+      expect(component.isArchiveShellPage).toBe(true);
+      expect(component.generalNavItems().map(e => e.item.id)).toEqual(['archive']);
+      go('/app/archive?company=7');
+      expect(component.currentTitle).toBe('بایگانی');
+      expect(component.mobileBottomNavItems().map(i => [i.id, i.active])).toEqual([
+        ['__companies', false], ['__general:accounting:archive', true]
+      ]);
+    });
+
+    it('در بافت انبار پنهان است', () => {
+      mockStore.isWarehouseContext.mockReturnValue(true);
+      expect(component.generalNavItems()).toEqual([]);
+    });
+
+    it('آیتم هستهٔ «بایگانی» با خواندن docs_archive بدون ماژول هم دیده می‌شود و به /app/archive می‌رود', () => {
+      mockRegistry.getExtensions.mockReturnValue([]);
+      mockActiveCompany.manageableCompanies.set([{ id: 7, section_levels: { docs_archive: 'read' } }]);
+      (component as any).shellRoute = { snapshot: { data: { shell: 'companies', shellPage: 'archive' } } };
+      mockPersona.accessibleApps = () => [];
+
+      const items = component.generalNavItems();
+      expect(items.map(e => [e.moduleCode, e.item.id, e.item.icon, e.item.route])).toEqual([
+        ['core', 'archive', 'book', '/app/archive']
+      ]);
+      component.openGeneralItem(items[0]);
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/app/archive']);
+    });
+  });
+
   describe('پیوند یگانهٔ «شرکت‌ها» بیرون از پوستهٔ شرکت‌ها', () => {
     beforeEach(() => {
       mockStore.isWarehouseContext.mockReturnValue(false);

@@ -1,0 +1,400 @@
+<div class="max-w-4xl mx-auto p-3 sm:p-5 flex flex-col gap-4 min-w-0" dir="rtl" data-testid="archive-detail-page">
+  <app-command-center>
+    <div cc-tabs class="flex items-center gap-3 min-w-0">
+      <button
+        type="button"
+        appAction="back"
+        label="بازگشت"
+        size="sm"
+        (click)="goBack()"
+        data-testid="archive-detail-back"
+      ></button>
+      <div class="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center shrink-0">
+        <svg appIcon="file-text" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-sm md:text-base font-black text-fg truncate" data-testid="archive-detail-heading">
+          {{ doc?.title || 'مدرک' }}
+        </h1>
+        @if (doc?.company_name) {
+          <p class="text-[11px] font-bold text-fg-muted truncate">{{ doc?.company_name }}</p>
+        }
+      </div>
+    </div>
+
+    @if (doc && canWrite) {
+      <div cc-actions class="flex flex-wrap items-center gap-2">
+        @if (!doc.deleted_at) {
+          @if (!doc.is_superseded) {
+            <button
+              type="button"
+              appAction="create"
+              icon="file-plus"
+              display="label"
+              size="md"
+              [label]="texts.newVersion"
+              (click)="openNewVersionBox()"
+              data-testid="archive-detail-new-version-btn"
+            ></button>
+          }
+          <button
+            type="button"
+            appAction="delete"
+            [label]="texts.remove"
+            display="label"
+            size="md"
+            appOnlineOnly
+            [disabled]="acting"
+            (click)="onDelete()"
+            data-testid="archive-detail-delete-btn"
+          ></button>
+        } @else {
+          <button
+            type="button"
+            appAction="restore"
+            [label]="texts.restore"
+            display="label"
+            size="md"
+            appOnlineOnly
+            [disabled]="acting"
+            (click)="onRestore()"
+            data-testid="archive-detail-restore-btn"
+          ></button>
+        }
+      </div>
+    }
+  </app-command-center>
+
+  <app-archive-offline-banner
+    message="آفلاین هستید؛ مدرک و نسخه‌های ذخیره‌شده نمایش داده می‌شوند و تغییر مدرک تا برگشت اتصال ممکن نیست."
+    testId="archive-detail-offline"
+  />
+
+  @if (loading) {
+    <div role="status" aria-busy="true" data-testid="archive-detail-loading">
+      <app-loading-skeleton type="card" [count]="2" />
+      <span class="sr-only">در حال بارگذاری جزئیات مدرک</span>
+    </div>
+  } @else if (notFound) {
+    <div
+      role="status"
+      class="bg-surface border border-line rounded-2xl p-6 text-center flex flex-col items-center gap-3 shadow-sm"
+      data-testid="archive-detail-not-found"
+    >
+      <svg appIcon="file" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-fg-muted" aria-hidden="true"></svg>
+      <p class="text-xs sm:text-sm font-bold text-fg">مدرک پیدا نشد.</p>
+      <button type="button" appAction="back" label="بازگشت" display="label" size="sm" (click)="goBack()"></button>
+    </div>
+  } @else if (loadError) {
+    <div
+      role="alert"
+      class="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-center flex flex-col items-center gap-3 shadow-sm"
+      data-testid="archive-detail-error"
+    >
+      <svg appIcon="alert-circle" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-rose-600" aria-hidden="true"></svg>
+      <p class="text-xs sm:text-sm font-bold text-rose-700">{{ loadError }}</p>
+      <button
+        type="button"
+        appAction="refresh"
+        display="label"
+        size="md"
+        label="تلاش دوباره"
+        (click)="retry()"
+        data-testid="archive-detail-retry"
+      ></button>
+    </div>
+  } @else if (doc) {
+    @if (doc.deleted_at) {
+      <div
+        role="status"
+        class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 flex flex-wrap items-center gap-2 text-xs font-bold text-rose-800"
+        data-testid="archive-detail-deleted-banner"
+      >
+        <svg appIcon="trash-2" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="shrink-0" aria-hidden="true"></svg>
+        <span>این مدرک حذف شده است.</span>
+        @if (doc.deleted_by_name) {
+          <span>حذف‌کننده: {{ doc.deleted_by_name }}</span>
+        }
+        <span>تاریخ حذف: {{ formatDateText(doc.deleted_at) }}</span>
+      </div>
+    }
+
+    <!-- کارت جزئیات مدرک -->
+    <section
+      class="bg-surface rounded-2xl border border-line p-4 sm:p-5 shadow-sm flex flex-col gap-4 min-w-0"
+      data-testid="archive-detail-card"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span
+            class="px-2.5 py-1 rounded-lg border text-xs font-bold"
+            [ngClass]="expiryChipClass(doc.expiry_status)"
+            data-testid="archive-detail-expiry-chip"
+          >
+            {{ expiryLabels[doc.expiry_status] }}
+          </span>
+          <span
+            class="px-2.5 py-1 rounded-lg border border-line bg-surface-muted text-xs font-bold text-fg"
+            data-testid="archive-detail-version-chip"
+          >
+            نسخهٔ {{ formatDigits(doc.version) }}
+          </span>
+          @if (doc.is_superseded) {
+            <span class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 text-xs font-bold text-amber-800">
+              نسخهٔ پیشین
+            </span>
+          }
+          @if (doc.is_confidential) {
+            <span
+              class="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 text-xs font-bold text-amber-800 inline-flex items-center gap-1"
+              data-testid="archive-detail-confidential-chip"
+            >
+              <svg appIcon="lock" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+              <span>{{ texts.confidential }}</span>
+            </span>
+          }
+        </div>
+
+        @if (fileHref) {
+          <a
+            [href]="fileHref"
+            [appExternalLink]="fileHref"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="مشاهدهٔ فایل"
+            aria-label="مشاهدهٔ فایل"
+            data-testid="archive-detail-view-file"
+            class="min-h-[40px] px-4 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold inline-flex items-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <svg appIcon="external-link" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            <span>مشاهدهٔ فایل</span>
+          </a>
+        }
+      </div>
+
+      <dl class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+        <div class="rounded-xl bg-surface-muted border border-line p-3">
+          <dt class="text-fg-muted font-bold mb-1">نوع مدرک</dt>
+          <dd class="text-fg font-black" data-testid="archive-detail-type">{{ doc.document_type_display }}</dd>
+        </div>
+
+        <div class="rounded-xl bg-surface-muted border border-line p-3">
+          <dt class="text-fg-muted font-bold mb-1">{{ texts.docNumber }}</dt>
+          <dd class="text-fg font-black" data-testid="archive-detail-number">
+            @if (doc.doc_number) {
+              <bdi dir="ltr" class="font-mono tabular-nums">{{ doc.doc_number }}</bdi>
+            } @else {
+              —
+            }
+          </dd>
+        </div>
+
+        <div class="rounded-xl bg-surface-muted border border-line p-3">
+          <dt class="text-fg-muted font-bold mb-1">سطح</dt>
+          <dd class="text-fg font-black" data-testid="archive-detail-level">{{ levelDisplayText }}</dd>
+        </div>
+
+        <div class="rounded-xl bg-surface-muted border border-line p-3">
+          <dt class="text-fg-muted font-bold mb-1">تاریخ صدور</dt>
+          <dd class="text-fg font-bold tabular-nums" data-testid="archive-detail-issue-date">{{ formatDateText(doc.issue_date) }}</dd>
+        </div>
+
+        <div class="rounded-xl bg-surface-muted border border-line p-3">
+          <dt class="text-fg-muted font-bold mb-1">تاریخ انقضا</dt>
+          <dd class="text-fg font-bold tabular-nums" data-testid="archive-detail-expiry-date">{{ formatDateText(doc.expiry_date) }}</dd>
+        </div>
+
+        <div class="rounded-xl bg-surface-muted border border-line p-3">
+          <dt class="text-fg-muted font-bold mb-1">نسخه</dt>
+          <dd class="text-fg font-bold tabular-nums" data-testid="archive-detail-version">{{ formatDigits(doc.version) }}</dd>
+        </div>
+
+        <div class="rounded-xl bg-surface-muted border border-line p-3">
+          <dt class="text-fg-muted font-bold mb-1">{{ texts.confidential }}</dt>
+          <dd class="text-fg font-bold" data-testid="archive-detail-confidential">{{ doc.is_confidential ? 'بله' : 'خیر' }}</dd>
+        </div>
+
+        <div class="rounded-xl bg-surface-muted border border-line p-3">
+          <dt class="text-fg-muted font-bold mb-1">بارگذارنده</dt>
+          <dd class="text-fg font-bold" data-testid="archive-detail-uploader">{{ doc.uploaded_by_name || '—' }}</dd>
+        </div>
+
+        <div class="rounded-xl bg-surface-muted border border-line p-3">
+          <dt class="text-fg-muted font-bold mb-1">تاریخ ثبت</dt>
+          <dd class="text-fg font-bold tabular-nums" data-testid="archive-detail-created">{{ formatDateText(doc.created_at) }}</dd>
+        </div>
+
+        @if (doc.deleted_at) {
+          <div class="rounded-xl bg-rose-50/60 border border-rose-200 p-3">
+            <dt class="text-rose-700 font-bold mb-1">حذف‌شده توسط</dt>
+            <dd class="text-rose-900 font-bold" data-testid="archive-detail-deleted-by">{{ doc.deleted_by_name || '—' }}</dd>
+          </div>
+          <div class="rounded-xl bg-rose-50/60 border border-rose-200 p-3">
+            <dt class="text-rose-700 font-bold mb-1">تاریخ حذف</dt>
+            <dd class="text-rose-900 font-bold tabular-nums" data-testid="archive-detail-deleted-at">{{ formatDateText(doc.deleted_at) }}</dd>
+          </div>
+        }
+      </dl>
+
+      <div class="rounded-xl bg-surface-muted border border-line p-3 text-xs">
+        <span class="block text-fg-muted font-bold mb-1">توضیح</span>
+        <p class="text-fg leading-relaxed whitespace-pre-wrap break-words" data-testid="archive-detail-description">
+          {{ doc.description || '—' }}
+        </p>
+      </div>
+    </section>
+
+    <!-- فهرست نسخه‌ها -->
+    <section
+      class="bg-surface rounded-2xl border border-line p-4 sm:p-5 shadow-sm flex flex-col gap-3 min-w-0"
+      data-testid="archive-detail-versions"
+    >
+      <h2 class="text-sm font-black text-fg">{{ texts.versions }}</h2>
+
+      @if (versionsLoading) {
+        <app-loading-skeleton type="text" [lines]="2" />
+      } @else if (versionsList.length === 0) {
+        <p class="text-xs text-fg-muted">نسخه‌ای یافت نشد.</p>
+      } @else {
+        <ul class="flex flex-col gap-2">
+          @for (v of versionsList; track v.id) {
+            <li
+              class="rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+              [ngClass]="v.id === doc.id ? 'border-indigo-300 bg-indigo-50/40' : 'border-line bg-surface-muted'"
+              [attr.data-testid]="'archive-version-item-' + v.id"
+            >
+              <div class="flex flex-wrap items-center gap-2 min-w-0">
+                <span class="font-black text-fg">نسخهٔ {{ formatDigits(v.version) }}</span>
+                @if (v.id === doc.id) {
+                  <span
+                    class="px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-bold"
+                    data-testid="archive-version-current"
+                  >
+                    نسخهٔ فعلی
+                  </span>
+                }
+                <span class="text-fg-muted tabular-nums">{{ formatDateText(v.created_at) }}</span>
+                <span class="text-fg-muted">{{ v.uploaded_by_name || '—' }}</span>
+              </div>
+
+              @if (v.id !== doc.id) {
+                <a
+                  [routerLink]="['/app/archive', v.id]"
+                  [queryParams]="{ company: v.company }"
+                  [title]="'مشاهده نسخهٔ ' + formatDigits(v.version)"
+                  [attr.aria-label]="'مشاهده نسخهٔ ' + formatDigits(v.version)"
+                  [attr.data-testid]="'archive-version-link-' + v.id"
+                  class="min-h-[40px] sm:min-h-[34px] px-3 py-1.5 rounded-xl bg-surface border border-line text-indigo-700 hover:bg-indigo-50 text-xs font-bold inline-flex items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  <span>مشاهده</span>
+                </a>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <!-- باکس نسخهٔ تازه -->
+    @if (canCreateNewVersion && newVersionOpen) {
+      <section
+        #newVersionSection
+        class="bg-surface rounded-2xl border border-indigo-200 p-4 sm:p-5 shadow-sm flex flex-col gap-4 min-w-0"
+        data-testid="archive-new-version-box"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-black text-fg">{{ texts.newVersion }}</h2>
+          <button
+            type="button"
+            appAction="close"
+            display="icon"
+            size="md"
+            label="بستن"
+            (click)="cancelNewVersion()"
+            data-testid="archive-new-version-close"
+          ></button>
+        </div>
+
+        <div class="flex flex-col gap-1.5 min-w-0">
+          <span class="text-xs font-bold text-fg">
+            فایل نسخهٔ تازه <span class="text-rose-600">*</span>
+          </span>
+          <app-file-upload
+            mode="zone"
+            [maxSizeMB]="20"
+            label="فایل نسخهٔ تازه را بکشید یا انتخاب کنید"
+            [selectedFile]="newVersionFile"
+            (fileSelected)="onNewVersionFileSelected($event)"
+            (fileRemoved)="newVersionFile = null"
+            data-testid="archive-new-version-upload"
+          />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+          <div class="flex flex-col gap-1.5 min-w-0">
+            <label for="archive-nv-issue-date" class="text-xs font-bold text-fg">تاریخ صدور (اختیاری)</label>
+            <app-date-input
+              inputId="archive-nv-issue-date"
+              label="تاریخ صدور"
+              [clearable]="true"
+              [formControl]="newVersionIssueDate"
+              data-testid="archive-new-version-issue-date"
+            ></app-date-input>
+          </div>
+          <div class="flex flex-col gap-1.5 min-w-0">
+            <label for="archive-nv-expiry-date" class="text-xs font-bold text-fg">تاریخ انقضا (اختیاری)</label>
+            <app-date-input
+              inputId="archive-nv-expiry-date"
+              label="تاریخ انقضا"
+              popupAlign="end"
+              [clearable]="true"
+              [formControl]="newVersionExpiryDate"
+              data-testid="archive-new-version-expiry-date"
+            ></app-date-input>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-1.5 min-w-0">
+          <label for="archive-nv-description" class="text-xs font-bold text-fg">توضیح (اختیاری)</label>
+          <textarea
+            id="archive-nv-description"
+            rows="2"
+            [(ngModel)]="newVersionDescription"
+            placeholder="توضیح نسخهٔ تازه…"
+            aria-label="توضیح"
+            data-testid="archive-new-version-description"
+            class="w-full px-3 py-2 rounded-xl border border-line bg-surface-muted text-xs sm:text-sm text-fg placeholder:text-fg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          ></textarea>
+        </div>
+
+        @if (newVersionError) {
+          <p role="alert" class="text-xs font-bold text-rose-700" data-testid="archive-new-version-error">{{ newVersionError }}</p>
+        }
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-line">
+          <button
+            type="button"
+            appAction="close"
+            label="انصراف"
+            display="label"
+            size="md"
+            [disabled]="submittingNewVersion"
+            (click)="cancelNewVersion()"
+          ></button>
+          <button
+            type="button"
+            appAction="save"
+            appOnlineOnly
+            display="label"
+            size="lg"
+            [label]="submittingNewVersion ? 'در حال ثبت…' : 'ثبت نسخهٔ تازه'"
+            [busy]="submittingNewVersion"
+            [disabled]="submittingNewVersion"
+            (click)="submitNewVersion()"
+            data-testid="archive-new-version-submit"
+          ></button>
+        </div>
+      </section>
+    }
+  }
+</div>

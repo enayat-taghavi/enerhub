@@ -1,0 +1,246 @@
+<div class="max-w-4xl mx-auto p-3 sm:p-5 flex flex-col gap-4 min-w-0" dir="rtl" data-testid="archive-types-page">
+  <app-command-center>
+    <div cc-tabs class="flex items-center gap-3 min-w-0">
+      <button
+        type="button"
+        appAction="back"
+        label="بازگشت"
+        size="sm"
+        (click)="goBack()"
+        data-testid="archive-types-back"
+      ></button>
+      <div class="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center shrink-0">
+        <svg appIcon="tag" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-sm md:text-base font-black text-fg truncate" data-testid="archive-types-heading">
+          {{ texts.typesTitle }}
+        </h1>
+        @if (companyName) {
+          <p class="text-[11px] font-bold text-fg-muted truncate" data-testid="archive-types-company">{{ companyName }}</p>
+        }
+      </div>
+    </div>
+  </app-command-center>
+
+  @if (!canRead) {
+    <div
+      role="alert"
+      class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-6 text-center flex flex-col items-center gap-3"
+      data-testid="archive-types-no-access"
+    >
+      <svg appIcon="alert-circle" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-rose-600" aria-hidden="true"></svg>
+      <p class="text-xs sm:text-sm font-bold text-rose-700">دسترسی مشاهدهٔ بایگانی این شرکت را ندارید.</p>
+    </div>
+  } @else {
+    <app-archive-offline-banner
+      message="آفلاین هستید؛ فهرست ذخیره‌شده نمایش داده می‌شود و ساخت یا تغییر نوع تا برگشت اتصال ممکن نیست."
+      testId="archive-types-offline"
+    />
+
+    @if (canWrite) {
+      <section
+        class="bg-surface rounded-2xl border border-line p-4 sm:p-5 shadow-sm flex flex-col gap-3 min-w-0"
+        data-testid="archive-types-create-form"
+      >
+        <h2 class="text-sm font-black text-fg">ساخت نوع مدرک تازه</h2>
+
+        <app-archive-new-type-form
+          testIdPrefix="archive-types-new"
+          chipVerb="مشاهده"
+          [existingTypes]="allTypes"
+          [(title)]="newTitle"
+          [(scope)]="newScope"
+          [(hasExpiry)]="newHasExpiry"
+          [duplicateMessage]="duplicateMessage"
+          [error]="createError"
+          [creating]="creating"
+          (titleEdited)="onNewTitleInput()"
+          (chipClick)="focusExistingType($event)"
+          (create)="createType()"
+        />
+      </section>
+    }
+
+    <section class="min-w-0" data-testid="archive-types-list">
+      <h2 class="sr-only">فهرست نوع‌ها</h2>
+      <app-data-table
+        [data]="typeRows"
+        [totalCount]="typeRows.length"
+        [pageSize]="typeRows.length || 1"
+        itemLabel="نوع"
+        emptyMessage="نوعی ثبت نشده است."
+        trackByKey="key"
+        [highlightKeys]="highlightKeys"
+        [showRowNumber]="true"
+        [showHeader]="true"
+        [alwaysShowHeader]="true"
+        [showRecordCount]="true"
+        [showColumnToggle]="true"
+        [showFilters]="false"
+        [showFilterChips]="false"
+        [showClearFilters]="false"
+        [showGlobalSearch]="false"
+        [showPagination]="false"
+        [stickyActions]="true"
+        [isLoading]="loading"
+        [errorMessage]="loadError || null"
+        [isOffline]="isOffline"
+        storageKey="archive-types"
+        tableHeightClass="max-h-[72vh]"
+        [zoomMin]="0.75"
+        [zoomMax]="1.2"
+        [zoomStep]="0.05"
+        [resetIncludesZoom]="false"
+        (retry)="retry()"
+      >
+        <ng-template appTableCol="title" label="عنوان" [sortable]="false" [filterable]="false" let-row>
+          <ng-container *ngTemplateOutlet="titleCell; context: { $implicit: row }" />
+        </ng-template>
+
+        <ng-template appTableCol="levels" label="دامنه" [sortable]="false" [filterable]="false" let-row>
+          <span class="px-2 py-0.5 rounded-md border border-indigo-200 bg-indigo-50 text-[11px] font-bold text-indigo-700">
+            {{ scopeLabel(row.levels) }}
+          </span>
+        </ng-template>
+
+        <ng-template appTableCol="has_expiry" label="انقضا" [sortable]="false" [filterable]="false" let-row>
+          @if (row.has_expiry) {
+            <span class="px-2 py-0.5 rounded-md border border-amber-200 bg-amber-50 text-[11px] font-bold text-amber-800">
+              تاریخ انقضا دارد
+            </span>
+          } @else {
+            <span class="text-fg-muted">—</span>
+          }
+        </ng-template>
+
+        <ng-template appTableCol="is_active" label="وضعیت" [sortable]="false" [filterable]="false" let-row>
+          <ng-container *ngTemplateOutlet="statusBadge; context: { $implicit: row }" />
+        </ng-template>
+
+        <ng-template #mobileCard let-row>
+          <div class="space-y-1.5">
+            <ng-container *ngTemplateOutlet="titleCell; context: { $implicit: row }" />
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-md border border-indigo-200 bg-indigo-50 text-[11px] font-bold text-indigo-700">
+                {{ scopeLabel(row.levels) }}
+              </span>
+              @if (row.has_expiry) {
+                <span class="px-2 py-0.5 rounded-md border border-amber-200 bg-amber-50 text-[11px] font-bold text-amber-800">
+                  تاریخ انقضا دارد
+                </span>
+              }
+              <ng-container *ngTemplateOutlet="statusBadge; context: { $implicit: row }" />
+            </div>
+          </div>
+        </ng-template>
+
+        <ng-template #rowActions let-row>
+          @if (canWrite && !row.is_builtin && row.id !== null) {
+            @if (editingTypeId !== row.id) {
+              <button
+                type="button"
+                appAction="edit"
+                appOnlineOnly
+                size="md"
+                label="تغییر نام"
+                (click)="startRename(row)"
+                [attr.data-testid]="'archive-type-rename-btn-' + row.id"
+              ></button>
+            }
+            @if (row.is_active) {
+              <button
+                type="button"
+                appAction="hide"
+                appOnlineOnly
+                size="md"
+                label="غیرفعال کردن"
+                [busy]="savingTypeId === row.id"
+                [disabled]="savingTypeId === row.id"
+                (click)="toggleActive(row)"
+                [attr.data-testid]="'archive-type-toggle-btn-' + row.id"
+              ></button>
+            } @else {
+              <button
+                type="button"
+                appAction="restore"
+                appOnlineOnly
+                size="md"
+                label="فعال کردن"
+                [busy]="savingTypeId === row.id"
+                [disabled]="savingTypeId === row.id"
+                (click)="toggleActive(row)"
+                [attr.data-testid]="'archive-type-toggle-btn-' + row.id"
+              ></button>
+            }
+          }
+        </ng-template>
+      </app-data-table>
+    </section>
+
+    <!-- عنوان نوع، با ویرایش درجای نام (یک الگو برای جدول و کارت موبایل) -->
+    <ng-template #titleCell let-t>
+      @if (!t.is_builtin && editingTypeId === t.id) {
+        <div class="flex flex-col gap-1.5 min-w-0">
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <input
+              type="text"
+              maxlength="120"
+              [(ngModel)]="editingTitle"
+              aria-label="عنوان تازهٔ نوع"
+              [attr.data-testid]="'archive-type-rename-input-' + t.id"
+              class="min-h-[40px] px-3 rounded-xl border border-indigo-400 bg-surface text-xs font-bold text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            />
+            <button
+              type="button"
+              appAction="save"
+              appOnlineOnly
+              size="md"
+              label="ذخیره"
+              [busy]="savingTypeId === t.id"
+              [disabled]="savingTypeId === t.id"
+              (click)="saveRename(t)"
+              [attr.data-testid]="'archive-type-rename-save-' + t.id"
+            ></button>
+            <button
+              type="button"
+              appAction="close"
+              size="md"
+              label="انصراف"
+              (click)="cancelRename()"
+              [attr.data-testid]="'archive-type-rename-cancel-' + t.id"
+            ></button>
+          </div>
+          @if (renameError) {
+            <p role="alert" class="text-xs font-bold text-rose-700" [attr.data-testid]="'archive-type-rename-error-' + t.id">
+              {{ renameError }}
+            </p>
+          }
+        </div>
+      } @else {
+        <span class="text-xs sm:text-sm font-black text-fg" [attr.data-testid]="'archive-type-title-' + t.key">
+          {{ t.title }}
+        </span>
+      }
+    </ng-template>
+
+    <ng-template #statusBadge let-t>
+      @if (t.is_builtin) {
+        <span
+          class="px-2 py-0.5 rounded-md border border-line bg-surface text-[11px] font-bold text-fg-muted"
+          [attr.data-testid]="'archive-type-builtin-' + t.key"
+        >
+          ثابت
+        </span>
+      } @else {
+        <span
+          class="px-2 py-0.5 rounded-md border text-[11px] font-bold"
+          [ngClass]="t.is_active ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-line bg-surface text-fg-muted'"
+          [attr.data-testid]="'archive-type-active-badge-' + t.id"
+        >
+          {{ t.is_active ? 'فعال' : 'غیرفعال' }}
+        </span>
+      }
+    </ng-template>
+  }
+</div>

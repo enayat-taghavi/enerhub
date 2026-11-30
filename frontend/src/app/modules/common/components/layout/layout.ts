@@ -49,10 +49,21 @@ import { TasksAccessService } from '../../../../core/services/tasks-access.servi
 import { TasksService } from '../../../../core/services/tasks.service';
 import { faNumber } from '../../../../core/utils/fa-number';
 import { FaNumberPipe } from '../../../../shared/pipes/fa-number.pipe';
+import { canSeeArchive } from '../../../../core/guards/operations.guard';
+
+/** آیتم‌های هستهٔ گروه «عمومی» منو، زیر «شرکت‌ها» (بایگانی در مسیر هستهٔ /app/archive) */
+const CORE_GENERAL_NAV_ITEMS: ModuleNavItem[] = [
+  {
+    id: 'archive', label: 'بایگانی', shortLabel: 'بایگانی', icon: 'book',
+    permission: '', route: '/app/archive', showInCompaniesShell: true,
+    visibleWhen: canSeeArchive
+  },
+];
 
 /** شناسه‌های تب‌های ویژهٔ نوار پایین موبایل (جدا از شناسهٔ منوها) */
 const MOBILE_NAV_COMPANIES = '__companies';
 const MOBILE_NAV_MODULE_PREFIX = '__module:';
+const MOBILE_NAV_GENERAL_PREFIX = '__general:';
 
 @Component({
   selector: 'app-layout',
@@ -101,14 +112,19 @@ export class Layout implements OnInit, OnDestroy {
     return this.isCompaniesShell && this.personaService.accessibleApps().length === 0;
   }
 
+  /** صفحهٔ «بایگانی» (/app/archive) در پوستهٔ شرکت‌ها؛ پیوند «شرکت‌ها» آن‌جا فعال نیست */
+  get isArchiveShellPage(): boolean {
+    return this.shellRoute?.snapshot?.data?.['shellPage'] === 'archive';
+  }
+
   /** کاربرِ بی‌برنامه برنامه و نقشی ندارد؛ سوئیچر برنامه و نقش برایش پنهان است */
   get showRoleSwitcher(): boolean {
     return !this.isCompaniesOnlyShell;
   }
 
   /**
-   * تنها پیوند شرکت در منوی کناری: در پوستهٔ شرکت‌ها، و بیرون از آن برای هر کاربری که دست‌کم یک بخشِ شرکتی را
-   * می‌خواند (همان شرط کاشی «شرکت‌ها»ی لانچر). مدارک و پروژه‌ها تب‌های همان استودیواند و پیوند جدا ندارند.
+   * پیوند «شرکت‌ها» (نخستین آیتم گروه «عمومی»): در پوستهٔ شرکت‌ها، و بیرون از آن برای هر کاربری که دست‌کم یک بخشِ
+   * شرکتی را می‌خواند (همان شرط کاشی «شرکت‌ها»ی لانچر). پروژه‌ها تب همان استودیوست و «بایگانی» آیتم ماژولی همین گروه.
    */
   get showCompaniesLink(): boolean {
     if (this.isCompaniesShell) return true;
@@ -1202,6 +1218,45 @@ export class Layout implements OnInit, OnDestroy {
     return [...platformItems, ...moduleItems];
   });
 
+  /**
+   * آیتم‌های ماژولی گروه «عمومی» (زیر «شرکت‌ها»؛ `layoutNav.generalItems` همهٔ ماژول‌های نصب‌شده، با هر اپ فعال).
+   * مثل منوی شخصی در حالت انبار و اپ دارای سوییچر انبار پنهان است، جز در پوستهٔ شرکت‌ها؛ کاربرِ بی‌برنامه در پوستهٔ
+   * شرکت‌ها فقط آیتم‌های `showInCompaniesShell` را می‌بیند.
+   */
+  readonly generalNavItems = computed<Array<{ moduleCode: string; item: ModuleNavItem }>>(() => {
+    if (this.store.isWarehouseContext()) return [];
+    if (!this.isCompaniesShell && this.activeAppModule?.extensions?.layoutNav?.showWarehouseSwitcher) return [];
+    const userPerms = this.auth.userPermissions();
+    const isAdmin = userPerms.includes('admin_all');
+    const companiesOnly = this.isCompaniesOnlyShell;
+    const isVisible = (item: ModuleNavItem): boolean =>
+      (!companiesOnly || !!item.showInCompaniesShell)
+      && this.sectionToggles.isEnabled(item.sectionKey)
+      && (item.visibleWhen ? item.visibleWhen(this.injector) : (isAdmin || userPerms.includes(item.permission)));
+    const coreEntries = CORE_GENERAL_NAV_ITEMS
+      .filter(isVisible)
+      .map(item => ({ moduleCode: 'core', item }));
+    const moduleEntries = this.moduleRegistry.getExtensions('layoutNav')
+      .flatMap(e => (e.extension.generalItems || []).map(item => ({ moduleCode: e.moduleCode, item })))
+      .filter(({ item }) => isVisible(item) && !coreEntries.some(c => c.item.id === item.id));
+    return [...coreEntries, ...moduleEntries];
+  });
+
+  /** گروه «عمومی» دیده می‌شود: «شرکت‌ها» یا دست‌کم یک آیتم ماژولی */
+  get showGeneralGroup(): boolean {
+    return this.showCompaniesLink || this.generalNavItems().length > 0;
+  }
+
+  isGeneralItemActive(entry: { moduleCode: string; item: ModuleNavItem }): boolean {
+    const url = this.currentUrl().split('?')[0].split('#')[0];
+    const route = this.moduleNavItemRoute(entry.moduleCode, entry.item);
+    return url === route || url.startsWith(route + '/');
+  }
+
+  openGeneralItem(entry: { moduleCode: string; item: ModuleNavItem }): void {
+    this.openModuleNavItem(entry.moduleCode, entry.item);
+  }
+
   /** شمارندهٔ نشان کنار آیتم منوی شخصی (وقتی صفر یا کمتر باشد نمایش داده نمی‌شود) */
   personalItemBadge(item: ModuleNavItem): number {
     return item.badgeCount ? item.badgeCount(this.injector) : 0;
@@ -1320,10 +1375,18 @@ export class Layout implements OnInit, OnDestroy {
    */
   readonly mobileBottomNavItems = computed<MobileBottomNavItem[]>(() => {
     const companiesItem: MobileBottomNavItem = {
-      id: MOBILE_NAV_COMPANIES, label: 'شرکت‌ها', title: 'فهرست شرکت‌های من', icon: 'building', active: this.isCompaniesShell, url: '/app/companies'
+      id: MOBILE_NAV_COMPANIES, label: 'شرکت‌ها', title: 'فهرست شرکت‌های من', icon: 'building',
+      active: this.isCompaniesShell && !this.isArchiveShellPage, url: '/app/companies'
     };
+    // آیتم‌های ماژولی گروه «عمومی» جای پیشین منوی شخصی (اول) را می‌گیرند و «شرکت‌ها» مثل قبل آخر می‌ماند
+    const generalItems: MobileBottomNavItem[] = this.generalNavItems().map(entry => ({
+      id: `${MOBILE_NAV_GENERAL_PREFIX}${entry.moduleCode}:${entry.item.id}`,
+      label: entry.item.shortLabel || entry.item.label, title: entry.item.label,
+      icon: this.menuIcon(entry.item.icon, 'box') as string, active: this.isGeneralItemActive(entry),
+      url: this.moduleNavItemRoute(entry.moduleCode, entry.item)
+    }));
     if (this.isCompaniesShell) {
-      return [companiesItem];
+      return [companiesItem, ...generalItems];
     }
     const tabItems = [
       ...this.personalNavItems(),
@@ -1335,11 +1398,11 @@ export class Layout implements OnInit, OnDestroy {
       ...this.managerNavItems(),
       ...this.treasurerNavItems(),
     ].filter((item, i, all) => !item.isPending && all.findIndex(x => x.id === item.id) === i);
-    const items: MobileBottomNavItem[] = tabItems.map(item => ({
+    const items: MobileBottomNavItem[] = [...generalItems, ...tabItems.map(item => ({
       id: item.id, label: item.shortLabel || item.label, title: item.label,
       icon: this.menuIcon(item.icon, 'box') as string, active: this.currentTab === item.id,
       url: this.resolveRouteForTab(item.id)
-    }));
+    }))].filter((item, i, all) => all.findIndex(x => x.url === item.url) === i);
     for (const sec of this.otherModuleNavSections()) {
       for (const item of sec.items) {
         items.push({
@@ -1362,16 +1425,20 @@ export class Layout implements OnInit, OnDestroy {
       const [code, ...rest] = id.slice(MOBILE_NAV_MODULE_PREFIX.length).split(':');
       const item = this.otherModuleNavSections().find(s => s.module.code === code)?.items.find(i => i.id === rest.join(':'));
       if (item) this.openModuleNavItem(code, item);
+    } else if (id.startsWith(MOBILE_NAV_GENERAL_PREFIX)) {
+      const entry = this.generalNavItems().find(e => `${MOBILE_NAV_GENERAL_PREFIX}${e.moduleCode}:${e.item.id}` === id);
+      if (entry) this.openGeneralItem(entry);
     } else {
       this.switchTab(id);
     }
   }
 
-  /** ماژولی که تب را در منوهای نقش یا extraRouteTabs خود اعلام کرده است */
+  /** ماژولی که تب را در منوهای نقش یا extraRouteTabs خود اعلام کرده است (آیتم «عمومی» بی نشانی مستقیم هم) */
   private tabOwnerModule(tabId: string): WhFrontendModule | undefined {
     for (const e of this.moduleRegistry.getExtensions('layoutNav')) {
       const owns = !!e.extension.extraRouteTabs?.includes(tabId) ||
         !!e.extension.personalItems?.some(i => i.id === tabId) ||
+        !!e.extension.generalItems?.some(i => i.id === tabId && !i.route) ||
         !!e.extension.roleMenus?.some(m => m.items.some(i => i.id === tabId));
       if (owns) return e.module ?? this.moduleRegistry.getSpec(e.moduleCode);
     }
@@ -1379,6 +1446,11 @@ export class Layout implements OnInit, OnDestroy {
   }
 
   private resolveRouteForTab(tabId: string): string {
+    const coreGeneralItem = CORE_GENERAL_NAV_ITEMS.find(i => i.id === tabId);
+    if (coreGeneralItem?.route) {
+      return coreGeneralItem.route;
+    }
+
     const platformItem = PLATFORM_PERSONAL_NAV_ITEMS.find(i => i.id === tabId);
     if (platformItem?.route) {
       return platformItem.route;
@@ -1408,6 +1480,7 @@ export class Layout implements OnInit, OnDestroy {
       if (!layoutNav) continue;
 
       const allItems: ModuleNavItem[] = [
+        ...(layoutNav.generalItems || []),
         ...(layoutNav.personalItems || []),
         ...(layoutNav.primaryItems || []),
         ...(layoutNav.contextItems || []),
@@ -1558,6 +1631,8 @@ export class Layout implements OnInit, OnDestroy {
   /** ──── Private ──── */
   /** عنوان صفحه‌ای که در فهرست زیر نیست: برچسب همان گزینه در منوی ماژول‌های نصب‌شده */
   private navLabelForTab(tab: string, url?: string): string {
+    const coreGeneralItem = CORE_GENERAL_NAV_ITEMS.find(i => i.id === tab);
+    if (coreGeneralItem) return coreGeneralItem.label;
     const platformItem = PLATFORM_PERSONAL_NAV_ITEMS.find(i => i.id === tab);
     if (platformItem) return platformItem.label;
     const cleanUrl = (url || '').split('?')[0];
@@ -1565,6 +1640,7 @@ export class Layout implements OnInit, OnDestroy {
     for (const e of this.moduleRegistry.getExtensions('layoutNav')) {
       const nav = e.extension;
       const items: ModuleNavItem[] = [
+        ...(nav.generalItems || []),
         ...(nav.personalItems || []),
         ...(nav.primaryItems || []),
         ...(nav.contextItems || []),
@@ -1658,7 +1734,9 @@ export class Layout implements OnInit, OnDestroy {
       health: 'مرکز جامع پایش سلامت و تاب‌آوری سامانه'
     };
     const routeTitle = this.activeRouteTitle();
-    this.currentTitle = this.isCompaniesShell
+    this.currentTitle = this.isArchiveShellPage
+      ? 'بایگانی'
+      : this.isCompaniesShell
       ? 'شرکت‌های من'
       : (routeTitle || titles[tab] || this.navLabelForTab(tab, url) || tab);
     this.baseTitle = `${this.appTitle} — ${this.currentTitle}`;

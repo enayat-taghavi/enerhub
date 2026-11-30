@@ -59,28 +59,56 @@
         </span>
       </div>
 
-      <!-- In-place Live Search Box -->
-      <div class="relative w-full md:w-80">
-        <span class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-slate-400">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-search" aria-hidden="true"></svg>
-        </span>
-        <input 
-          type="text" 
-          [(ngModel)]="searchQuery" 
-          (ngModelChange)="onSearchChange()" 
-          placeholder="جستجو در نام، کد، شناسه ملی، مدیرعامل، کارگاه..."
-          aria-label="جستجو در فهرست شرکت‌ها"
-          class="w-full pe-10 ps-8 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
-        />
-        <button 
-          *ngIf="searchQuery" 
-          type="button" 
-          (click)="clearSearch()" 
-          title="پاک کردن جستجو"
-          aria-label="پاک کردن جستجو"
-          class="absolute inset-y-0 end-0 w-10 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-close" aria-hidden="true"></svg>
-        </button>
+      <div class="flex items-center gap-2 w-full md:w-auto">
+        <!-- جابه‌جایی میان نمای کارتی و جدولی در نمایشگرهای بزرگ -->
+        <div role="group" aria-label="نوع نمایش فهرست" class="hidden xl:inline-flex items-center bg-surface-muted p-1 rounded-xl border border-line gap-1 shrink-0">
+          <button
+            type="button"
+            (click)="setListView('cards')"
+            [attr.aria-pressed]="listView === 'cards'"
+            [ngClass]="listView === 'cards' ? 'bg-surface text-indigo-700 shadow-sm font-black' : 'text-fg-muted hover:text-fg font-bold'"
+            class="min-h-[40px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            title="نمای کارتی"
+            aria-label="نمای کارتی">
+            <svg appIcon="grid" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            <span>کارت</span>
+          </button>
+          <button
+            type="button"
+            (click)="setListView('table')"
+            [attr.aria-pressed]="listView === 'table'"
+            [ngClass]="listView === 'table' ? 'bg-surface text-indigo-700 shadow-sm font-black' : 'text-fg-muted hover:text-fg font-bold'"
+            class="min-h-[40px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            title="نمای جدول"
+            aria-label="نمای جدول">
+            <svg appIcon="list" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+            <span>جدول</span>
+          </button>
+        </div>
+
+        <!-- In-place Live Search Box -->
+        <div class="relative w-full md:w-80">
+          <span class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-slate-400">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-search" aria-hidden="true"></svg>
+          </span>
+          <input 
+            type="text" 
+            [(ngModel)]="searchQuery" 
+            (ngModelChange)="onSearchChange()" 
+            placeholder="جستجو در نام، کد، شناسه ملی، مدیرعامل، کارگاه..."
+            aria-label="جستجو در فهرست شرکت‌ها"
+            class="w-full pe-10 ps-8 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+          />
+          <button 
+            *ngIf="searchQuery" 
+            type="button" 
+            (click)="clearSearch()" 
+            title="پاک کردن جستجو"
+            aria-label="پاک کردن جستجو"
+            class="absolute inset-y-0 end-0 w-10 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="action-close" aria-hidden="true"></svg>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -105,7 +133,7 @@
     </div>
 
     <!-- Table Content (Desktop View) -->
-    <div *ngIf="!(isLoading && companies.length === 0) && !(listLoadError && companies.length === 0)" class="hidden xl:block overflow-x-auto">
+    <div *ngIf="listView === 'table' && !(isLoading && companies.length === 0) && !(listLoadError && companies.length === 0)" class="hidden xl:block overflow-x-auto">
       <table class="w-full text-right text-xs">
         <thead class="bg-slate-100/75 border-b border-slate-200/80 text-slate-600 font-black">
           <tr>
@@ -234,15 +262,15 @@
     <!-- ═════════════════════════════════════════════════════════════════════════ -->
     <!-- نمایش کارت‌های موبایل (Mobile Ergonomic Cards for Companies)               -->
     <!-- ═════════════════════════════════════════════════════════════════════════ -->
-    <div *ngIf="!(isLoading && companies.length === 0) && !(listLoadError && companies.length === 0)" class="block xl:hidden divide-y divide-slate-100">
+    <div *ngIf="!(isLoading && companies.length === 0) && !(listLoadError && companies.length === 0)" class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 md:p-4" [ngClass]="listView === 'cards' ? 'xl:grid-cols-3' : 'xl:hidden'">
       <!-- وضعیت خالی موبایل -->
-      <div *ngIf="!isLoading && filteredCompanies.length === 0" class="p-8 text-center text-slate-400 font-bold text-xs">
+      <div *ngIf="!isLoading && filteredCompanies.length === 0" class="col-span-full p-8 text-center text-slate-400 font-bold text-xs">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="text-slate-300 mx-auto mb-2" [appIcon]="icons.company" aria-hidden="true"></svg>
         <div>{{ searchQuery.trim() ? 'هیچ شرکتی با معیارهای جستجو یافت نشد.' : (isRestricted ? 'شرکتی با دسترسی شما یافت نشد؛ برای دسترسی با مدیر سیستم تماس بگیرید.' : 'هنوز شرکتی ثبت نشده است.') }}</div>
       </div>
 
       <!-- کارت‌های شرکت در صفحات موبایل -->
-      <div *ngFor="let company of filteredCompanies; let i = index" class="p-4 space-y-3 bg-white">
+      <div *ngFor="let company of filteredCompanies; let i = index" class="p-4 space-y-3 bg-surface rounded-2xl border border-line shadow-sm flex flex-col">
         <!-- هدر کارت: لوگو، نام شرکت و وضعیت فعال -->
         <div class="flex items-start justify-between gap-3">
           <div class="flex items-center gap-2.5 min-w-0">
@@ -306,41 +334,67 @@
         </ng-container>
 
         <!-- نوار دکمه‌های عملیاتی کارت در موبایل (آیکونی با تولتیپ و دسترس‌پذیری) -->
-        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-          <button
-            *ngIf="companyCanRead(company, 'user_access')"
-            type="button"
-            (click)="openAccessTab(company)"
-            [disabled]="isPendingRecord(company)"
-            class="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 hover:text-emerald-600 bg-slate-50 hover:bg-emerald-50 border border-slate-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            [title]="isPendingRecord(company) ? 'پس از ارسال به سرور در دسترس است' : 'مدیریت دسترسی کاربران به این شرکت'"
-            aria-label="دسترسی‌ها">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="icons.permissions" aria-hidden="true"></svg>
-            <span class="sr-only">دسترسی‌ها</span>
-          </button>
-          <button
-            type="button"
-            (click)="openEditModal(company)"
-            [disabled]="isPendingRecord(company)"
-            class="w-10 h-10 rounded-xl flex items-center justify-center text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            [title]="isPendingRecord(company) ? 'پس از ارسال به سرور در دسترس است' : 'ویرایش مشخصات و مدارک شرکت (استودیو)'"
-            aria-label="استودیو">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-edit" aria-hidden="true"></svg>
-            <span class="sr-only">استودیو</span>
-          </button>
-          <!-- دکمه‌های مشارکتی ماژول‌ها (rowActions) که تبی از استودیو را باز می‌کنند -->
-          <button
-            *ngFor="let action of rowActionsFor(company)"
-            type="button"
-            (click)="openEditModal(company, action.tab)"
-            [disabled]="isPendingRecord(company)"
-            class="w-10 h-10 rounded-xl flex items-center justify-center text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            [title]="isPendingRecord(company) ? 'پس از ارسال به سرور در دسترس است' : (action.hintFa || action.labelFa)"
-            [attr.aria-label]="action.labelFa">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="action.icon" aria-hidden="true"></svg>
-            <span class="sr-only">{{ action.labelFa }}</span>
-          </button>
-          <button *ngIf="!isRestricted" type="button" appAction="delete" [disabled]="!isOnline || isPendingRecord(company)" [hint]="isOnline ? undefined : 'حذف فقط در حالت برخط'" (click)="confirmDelete(company)"></button>
+        <div class="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <button
+              *ngIf="companyCanOpenDocuments(company)"
+              type="button"
+              (click)="openDocuments(company)"
+              [disabled]="isPendingRecord(company)"
+              class="h-10 min-w-10 px-2.5 sm:px-3 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-bold text-slate-700 bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 border border-slate-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              [title]="isPendingRecord(company) ? 'پس از ارسال به سرور در دسترس است' : 'بایگانی مدارک این شرکت'"
+              aria-label="مدارک">
+              <svg appIcon="book" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+              <span class="hidden sm:inline md:hidden 2xl:inline">مدارک</span>
+            </button>
+            <button
+              *ngIf="companyCanOpenProjects(company)"
+              type="button"
+              (click)="openProjects(company)"
+              [disabled]="isPendingRecord(company)"
+              class="h-10 min-w-10 px-2.5 sm:px-3 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-bold text-slate-700 bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 border border-slate-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              [title]="isPendingRecord(company) ? 'پس از ارسال به سرور در دسترس است' : 'پروژه‌ها و بخش‌های این شرکت'"
+              aria-label="پروژه‌ها">
+              <svg [appIcon]="icons.projects" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+              <span class="hidden sm:inline md:hidden 2xl:inline">پروژه‌ها</span>
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center justify-end gap-2 min-w-0 ms-auto">
+            <button
+              *ngIf="companyCanRead(company, 'user_access')"
+              type="button"
+              (click)="openAccessTab(company)"
+              [disabled]="isPendingRecord(company)"
+              class="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 hover:text-emerald-600 bg-slate-50 hover:bg-emerald-50 border border-slate-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              [title]="isPendingRecord(company) ? 'پس از ارسال به سرور در دسترس است' : 'مدیریت دسترسی کاربران به این شرکت'"
+              aria-label="دسترسی‌ها">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="icons.permissions" aria-hidden="true"></svg>
+              <span class="sr-only">دسترسی‌ها</span>
+            </button>
+            <button
+              type="button"
+              (click)="openEditModal(company)"
+              [disabled]="isPendingRecord(company)"
+              class="w-10 h-10 rounded-xl flex items-center justify-center text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              [title]="isPendingRecord(company) ? 'پس از ارسال به سرور در دسترس است' : 'ویرایش مشخصات و مدارک شرکت (استودیو)'"
+              aria-label="استودیو">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" appIcon="action-edit" aria-hidden="true"></svg>
+              <span class="sr-only">استودیو</span>
+            </button>
+            <!-- دکمه‌های مشارکتی ماژول‌ها (rowActions) که تبی از استودیو را باز می‌کنند -->
+            <button
+              *ngFor="let action of rowActionsFor(company)"
+              type="button"
+              (click)="openEditModal(company, action.tab)"
+              [disabled]="isPendingRecord(company)"
+              class="w-10 h-10 rounded-xl flex items-center justify-center text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              [title]="isPendingRecord(company) ? 'پس از ارسال به سرور در دسترس است' : (action.hintFa || action.labelFa)"
+              [attr.aria-label]="action.labelFa">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [appIcon]="action.icon" aria-hidden="true"></svg>
+              <span class="sr-only">{{ action.labelFa }}</span>
+            </button>
+            <button *ngIf="!isRestricted" type="button" appAction="delete" [disabled]="!isOnline || isPendingRecord(company)" [hint]="isOnline ? undefined : 'حذف فقط در حالت برخط'" (click)="confirmDelete(company)"></button>
+          </div>
         </div>
       </div>
     </div>

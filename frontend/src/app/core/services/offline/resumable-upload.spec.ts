@@ -283,4 +283,13 @@ describe('resumable upload of queued files (step 5b)', () => {
     expect(stagedUploadFieldsFor('POST', '/api/tasks/12/action/')).toEqual([]);
     expect(stagedUploadFieldsFor('GET', '/api/tasks/')).toEqual([]);
   });
+
+  it('core archive staged patterns match /api/archive/documents/ create and update URLs only', () => {
+    expect(stagedUploadFieldsFor('POST', '/api/archive/documents/')).toEqual(['file']);
+    expect(stagedUploadFieldsFor('PATCH', '/api/archive/documents/42/')).toEqual(['file']);
+    expect(stagedUploadFieldsFor('PUT', '/api/archive/documents/42/?x=1')).toEqual(['file']);
+    expect(stagedUploadFieldsFor('POST', '/api/archive/documents/42/restore/')).toEqual([]);
+    expect(stagedUploadFieldsFor('POST', '/api/archive/documents/42/new-version/')).toEqual([]);
+    expect(stagedUploadFieldsFor('GET', '/api/archive/documents/')).toEqual([]);
+  });
 });

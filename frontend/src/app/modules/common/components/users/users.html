@@ -1390,7 +1390,7 @@
                     </span>
                   </div>
                   <div class="relative">
-                    <input type="text" [(ngModel)]="userForm.national_code" (input)="clearUserFormError('national_code')" name="national_code" id="user-national-code" placeholder="۱۰ رقم (مانند 2280000000)" class="w-full px-3.5 py-2.5 rounded-xl text-xs outline-none text-left font-mono transition-all" dir="ltr" [class]="getFieldClass('national_code')" [attr.aria-invalid]="userFieldMessages['national_code'] ? 'true' : null" [attr.aria-describedby]="userFieldMessages['national_code'] ? 'user-field-error-national_code' : null">
+                    <input type="text" [(ngModel)]="userForm.national_code" (input)="clearUserFormError('national_code')" name="national_code" id="user-national-code" inputmode="numeric" placeholder="۱۰ رقم (مانند 2280000000)" class="w-full px-3.5 py-2.5 rounded-xl text-xs outline-none text-left font-mono transition-all" dir="ltr" [class]="getFieldClass('national_code')" [attr.aria-invalid]="userFieldMessages['national_code'] ? 'true' : null" [attr.aria-describedby]="userFieldMessages['national_code'] ? 'user-field-error-national_code' : null">
                     <div *ngIf="isFieldValid('national_code')" class="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none text-emerald-600 flex items-center">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" appIcon="check"></svg>
                     </div>

@@ -3,7 +3,7 @@ import { SvgIconDirective } from '../../icons/svg-icon.directive';
 import { faNumber } from '../../../core/utils/fa-number';
 
 /**
- * نوار مشترک پایین صفحه برای «در حال دریافت نسخهٔ جدید» و «نسخهٔ تازه آماده است» در وب‌اپ‌ها (پنل و پرتال).
+ * نوار مشترک پایین صفحه برای «در حال دریافت نسخهٔ جدید» و «نسخهٔ تازه آماده است» در همهٔ وب‌اپ‌ها.
  */
 @Component({
   selector: 'app-web-update-bar',

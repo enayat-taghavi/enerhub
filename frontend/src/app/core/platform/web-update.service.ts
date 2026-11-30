@@ -3,7 +3,7 @@ import { SwUpdate, provideServiceWorker } from '@angular/service-worker';
 import { Subscription, fromEvent } from 'rxjs';
 import { isNativePlatform } from './platform';
 
-/** ثبت مشترک Service Worker برای وب‌اپ‌های انرهاب (پنل کارکنان و پرتال مشترکین) */
+/** ثبت مشترک Service Worker برای همهٔ وب‌اپ‌های یک پروژه (پنل اصلی و هر اپ وب دیگر) */
 export function provideAppServiceWorker() {
   return provideServiceWorker('ngsw-worker.js', {
     enabled: !isDevMode() && !isNativePlatform(),

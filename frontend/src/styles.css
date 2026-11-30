@@ -605,6 +605,22 @@ ng-persian-datepicker {
   }
 }
 
+/* صفحه‌کلید گوشی باز است (KeyboardLiftService کلاس را می‌گذارد): نوار تب‌های پایین جای صفحه را
+   نگیرد و نوار چسبان پایین فرم روی فیلدی که در آن می‌نویسیم ننشیند (تا آخر فرم می‌رود). */
+html.keyboard-open {
+  --mobile-bottom-nav-height: 0px;
+}
+html.keyboard-open app-mobile-bottom-nav {
+  display: none;
+}
+html.keyboard-open .keyboard-unstick {
+  position: static;
+}
+/* نوارهای شناور بالای نوار تب‌ها (ذخیرهٔ حضور، عملیات گروهی، ثبت سریع تنخواه) تا بسته شدن صفحه‌کلید پنهان */
+html.keyboard-open .bottom-nav-offset-3 {
+  display: none;
+}
+
 /* Edge elements: mobile bottom navigation */
 .bottom-nav,
 .mobile-bottom-nav {

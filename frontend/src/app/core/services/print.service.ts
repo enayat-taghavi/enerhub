@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { SKIP_GLOBAL_ERROR_TOAST } from '../error/error.interceptor';
 import { FileOutputService } from '../platform/file-output';
-import { isNativePlatform } from '../platform/platform';
+import { isNativePlatform, isTouchDevice } from '../platform/platform';
 import { NetworkStatusService } from './network-status.service';
 import { isServerUnreachable } from './server-reachability';
 import { ToastService } from '../../shared/components/toast/toast.component';
@@ -14,10 +14,6 @@ export const PRINT_OFFLINE_TITLE = 'چاپ در حالت آفلاین در دس�
 
 export type PrintPaperSize = 'A4' | 'A5';
 
-/** گوشی/تبلت مرورگری: PDF درون iframe را چاپ نمی‌کند */
-function isTouchDevice(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-}
 
 /** بیشترین انتظار برای بار شدن PDF در iframe پیش از آزاد شدن دکمهٔ چاپ */
 const PRINT_FRAME_WAIT_MS = 10_000;

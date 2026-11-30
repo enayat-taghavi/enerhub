@@ -14,6 +14,7 @@ import { uploadPhotoInterceptor } from './core/interceptors/upload-photo.interce
 import { CustomRouteReuseStrategy } from './core/strategies/custom-route-reuse-strategy';
 import { OfflineSyncService } from './core/services/offline-sync.service';
 import { CacheWarmupService } from './core/services/cache-warmup.service';
+import { KeyboardLiftService } from './core/services/keyboard-lift.service';
 import { ConfigApiService } from './core/api/config-api.service';
 import { resolveServerUrl } from './core/platform/server-origin';
 import { isNativePlatform } from './core/platform/platform';
@@ -63,6 +64,8 @@ export const appConfig: ApplicationConfig = {
       OfflineSyncService.getInstance().initialize();
       // ص۵ طرح ۲.۵: پیش‌خوانی کش GET ماژول‌ها بعد از ورود، برگشت اتصال و بروزرسانی عمیق
       inject(CacheWarmupService).start();
+      // گوشی: فهرست‌های بازشونده زیر صفحه‌کلید نمانند (سراسری)
+      inject(KeyboardLiftService).start();
       // درخواست ماندگاری storage — بدون آن مرورگر می‌تواند تحت فشار دیسک
       // IndexedDB (صف و دادهٔ آفلاین کاربر) را پاک کند. fire-and-forget.
       navigator.storage?.persist?.().then(

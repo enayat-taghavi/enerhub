@@ -8,7 +8,8 @@
 export function isIosDevice(nav: Pick<Navigator, 'userAgent' | 'platform' | 'maxTouchPoints'> | undefined): boolean {
   if (!nav) return false;
   if (/iPad|iPhone|iPod/.test(nav.userAgent || '')) return true;
-  return nav.platform === 'MacIntel' && (nav.maxTouchPoints || 0) > 1;
+  // iPadOS 13 به بعد خودش را مک معرفی می‌کند
+  return (nav.platform === 'MacIntel' || /Macintosh/.test(nav.userAgent || '')) && (nav.maxTouchPoints || 0) > 1;
 }
 
 export function preventIosInputZoom(doc: Document | undefined, nav: Navigator | undefined): boolean {

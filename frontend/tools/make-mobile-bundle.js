@@ -25,7 +25,7 @@ const project = projIdx > -1 && process.argv[projIdx + 1] ? process.argv[projIdx
 const sourceDir = path.join(frontDir, 'dist-mobile', project, 'browser');
 if (!fs.existsSync(sourceDir)) {
   console.error(`Source build directory does not exist: ${sourceDir}`);
-  console.error(project === 'portal' ? 'Run the mobile build first: npm run build:portal-mobile' : 'Run the mobile build first: npm run build:mobile');
+  console.error(`Run the mobile build first: npm run ${project === 'warehouse-app' ? 'build:mobile' : `build:${project}-mobile`}`);
   process.exit(1);
 }
 

@@ -1,5 +1,10 @@
 export type AppPlatform = 'web' | 'android' | 'ios';
 
+/** گوشی یا تبلت لمسی (اشاره‌گر درشت)؛ تنها تعریف مشترک در برنامه. */
+export function isTouchDevice(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+}
+
 /**
  * Returns true if the application is running inside a native mobile container (Capacitor).
  * Detects runtime purely via `globalThis.Capacitor` without importing any npm packages.

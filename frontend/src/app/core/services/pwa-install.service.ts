@@ -1,6 +1,7 @@
 import { Injectable, signal, computed, inject } from '@angular/core';
 import { ToastService } from '../../shared/components/toast/toast.component';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.component';
+import { isIosDevice } from '../utils/ios-viewport';
 
 @Injectable({
   providedIn: 'root'
@@ -42,9 +43,7 @@ export class PwaInstallService {
     this.isInstalled.set(Boolean(isStandalone));
 
     // ۲. تشخیص سیستم‌عامل iOS
-    const ua = window.navigator.userAgent.toLowerCase();
-    const isIosDevice = /iphone|ipad|ipod/.test(ua) && !(window as any).MSStream;
-    this.isIos.set(isIosDevice);
+    this.isIos.set(isIosDevice(window.navigator));
 
     // ۳. گوش دادن به رویداد قبل از نصب مرورگر
     window.addEventListener('beforeinstallprompt', (e: Event) => {

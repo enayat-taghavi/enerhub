@@ -1,7 +1,7 @@
 {
   "_readme": "One-way core sync from comanager (CLAUDE.md hard rule 6). Used by scripts/core_sync/core_sync.py. source_commit is the comanager commit the core here was last synced to. differences is the 'difference from core' list: every core file changed here, with the reason; the sync stops when comanager changes one of them. removed_here are core paths deleted here on purpose; the sync skips them.",
   "source_repo": "E:/comanager",
-  "source_commit": "cd83383aa5512da0f8571867be0a60e38502408c",
+  "source_commit": "e85886892c1d7756c6ee62f335a704528a2051ba",
   "core_paths": [
     ".gitattributes",
     "deploy.ps1",
@@ -163,36 +163,8 @@
       "reason": "Enerhub app name, short name and description (deploy.ps1 rewrites them for production)."
     },
     {
-      "path": "frontend/src/app/core/auth/auth.service.ts",
-      "reason": "Clear ActiveCompanyService in-memory state in the current tab on logout/clearAuth so re-login re-populates X-Company-ID."
-    },
-    {
-      "path": "frontend/src/app/core/auth/auth.service.refresh.spec.ts",
-      "reason": "Regression test verifying ActiveCompanyService in-memory state is cleared on logout."
-    },
-    {
-      "path": "frontend/src/app/core/services/active-company.service.ts",
-      "reason": "Add ensureCompanyReady(), sync stored active_company_id when missing from storage, and avoid competing router navigation inside clearActiveCompany() and during route guards/active navigations."
-    },
-    {
-      "path": "frontend/src/app/core/services/active-company.service.spec.ts",
-      "reason": "Regression tests for ensureCompanyReady(), storage repair on loadAvailableCompanies(), and non-cancelling URL sync during active navigation."
-    },
-    {
-      "path": "backend/config/settings.py",
-      "reason": "Ensure capacitor://localhost and https://localhost remain in CORS_ALLOWED_ORIGINS when DJANGO_CORS_ALLOWED_ORIGINS is set."
-    },
-    {
       "path": "frontend/capacitor.config.ts",
       "reason": "Enerhub staff panel appId (ir.enerhub.panel), Persian appName, and Enerhub-only live-update config."
-    },
-    {
-      "path": "frontend/server.js",
-      "reason": "Serve ngsw-worker.js and safety-worker.js with no-cache headers."
-    },
-    {
-      "path": "frontend/src/app/app.config.ts",
-      "reason": "Register the Service Worker via shared provideAppServiceWorker()."
     },
     {
       "path": "frontend/src/app/core/platform/app-version.ts",
@@ -207,14 +179,6 @@
       "reason": "Enerhub 1.0.0 Persian release notes."
     },
     {
-      "path": "frontend/src/app/core/services/pwa-update.service.ts",
-      "reason": "Delegate shared Service Worker update lifecycle to WebUpdateService."
-    },
-    {
-      "path": "frontend/src/app/shared/components/update-bar/update-bar.component.ts",
-      "reason": "Reuse shared WebUpdateBarComponent for web PWA update states."
-    },
-    {
       "path": "frontend/src/environments/environment.mobile.ts",
       "reason": "Enerhub staff panel production mobile serverOrigin (https://panel.enerhub.ir)."
     },
@@ -225,10 +189,6 @@
     {
       "path": "frontend/tools/generate-pwa-assets.js",
       "reason": "Generate Enerhub PWA and Android assets for both staff panel and subscriber portal."
-    },
-    {
-      "path": "frontend/tools/make-mobile-bundle.js",
-      "reason": "Support --project flag so portal mobile bundles use the shared packager."
     },
     {
       "path": "frontend/tools/sync-app-version.js",
@@ -329,14 +289,6 @@
     {
       "path": "frontend/public/icons/apple-splash-1290x2796.png",
       "reason": "Regenerated from Enerhub logo."
-    },
-    {
-      "path": "frontend/src/app/core/platform/web-update.service.ts",
-      "reason": "New shared Service Worker registration and update lifecycle used by both the staff panel and the subscriber portal (never resets caches silently)."
-    },
-    {
-      "path": "frontend/src/app/shared/components/web-update-bar/web-update-bar.component.ts",
-      "reason": "New shared 'downloading / new version ready' bar used by the staff panel update bar and the subscriber portal."
     }
   ],
   "not_core": "Project-owned and never synced: CLAUDE.md, .gitignore, .importlinter, .agentignore, .claude/, .agents/, config/core-sync.json, scripts/core_sync/, scripts/dev/, backend/modules/, backend/env.example, frontend/src/app/modules/energy/, Documents/, doc/, logo/."

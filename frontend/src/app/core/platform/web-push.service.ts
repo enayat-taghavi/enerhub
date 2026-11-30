@@ -7,6 +7,7 @@ import { SKIP_OFFLINE } from '../interceptors/offline.interceptor';
 import { SKIP_GLOBAL_ERROR_TOAST } from '../error/error.interceptor';
 import { isServerUnreachable } from '../services/server-reachability';
 import { isNativePlatform } from './platform';
+import { isIosDevice } from '../utils/ios-viewport';
 
 /**
  * وضعیت اعلان وب (Web Push استاندارد، فقط وب/PWA؛ اپ نیتیو همچنان FCM دارد):
@@ -36,14 +37,6 @@ const MSG_SERVER_DISABLED = 'اعلان وب فعلاً روی سرور فعال
 const MSG_OFFLINE = 'به سرور دسترسی نیست. پس از برقراری اتصال دوباره تلاش کنید.';
 const MSG_FAILED = 'روشن کردن اعلان انجام نشد. دوباره تلاش کنید.';
 const MSG_DISABLE_FAILED = 'خاموش کردن اعلان انجام نشد. دوباره تلاش کنید.';
-
-function isIosDevice(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  if (/iPhone|iPad|iPod/.test(ua)) return true;
-  // iPadOS 13+ خودش را Macintosh معرفی می‌کند
-  return /Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1;
-}
 
 function isStandalone(): boolean {
   if (typeof window === 'undefined') return false;
@@ -102,7 +95,7 @@ export class WebPushService {
     }
     const perm = Notification.permission;
     this._permission.set(perm);
-    if (isIosDevice() && !isStandalone()) {
+    if (isIosDevice(globalThis.navigator) && !isStandalone()) {
       this._state.set('ios-needs-install');
     } else if (perm === 'denied') {
       this._state.set('blocked');

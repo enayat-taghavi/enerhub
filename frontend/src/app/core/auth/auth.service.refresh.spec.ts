@@ -98,7 +98,7 @@ describe('AuthService.refreshToken', () => {
 
   it('logout clears in-memory ActiveCompanyService so re-login restores X-Company-ID', () => {
     const companies = TestBed.inject(ActiveCompanyService);
-    const tst = { id: 1, name: 'آزمایشی انرهاب', code: 'TST', enabled_modules: ['energy'] } as any;
+    const tst = { id: 1, name: 'شرکت آزمایشی', code: 'TST', enabled_modules: [] } as any;
     companies.selectCompany(tst, false, false);
     expect(companies.activeCompanyId).toBe(1);
 

@@ -8,5 +8,6 @@ class IntegrationsConfig(AppConfig):
     verbose_name = 'سامانه‌های خارجی'
 
     def ready(self):
-        # ثبت سامانهٔ جیبیت در رجیستری سامانه‌های خارجی
+        # ثبت سامانهٔ جیبیت و کاوه‌نگار در رجیستری سامانه‌های خارجی
         from .providers.jibit import spec  # noqa: F401
+        from .providers.kavenegar import spec  # noqa: F401

@@ -32,10 +32,9 @@ DEFAULTS = {
     # خالی (پیش‌فرض) یعنی ورود پیامکی بسته است. test فقط با تنظیم صریح روی دستگاه آزمایشی: کد ثابت
     # PORTAL_SMS_TEST_CODE، هیچ پیامکی نمی‌رود و کد هیچ‌جا چاپ نمی‌شود؛ با DJANGO_ENV=production یا
     # KARVAR_BACKEND=real پذیرفته نمی‌شود. kavenegar: پیامک واقعی با کلید و الگویی که مدیر کل در
-    # «سامانه‌های خارجی» ثبت کرده (energy_portal/integration.py، رمزدار).
+    # «سامانه‌های خارجی» ثبت کرده (کاوه‌نگار مشترک هسته، integrations.providers.kavenegar، رمزدار).
     'PORTAL_SMS_BACKEND': '',
     'PORTAL_SMS_TEST_CODE': '123456',
-    'KAVENEGAR_BASE_URL': 'https://api.kavenegar.com/v1',
     'PORTAL_OTP_TTL_SECONDS': 120,
     'PORTAL_OTP_MAX_ATTEMPTS': 5,
     # فاصله‌ی فزاینده‌ی کدهای پیاپی یک موبایل (ثانیه): کد دوم پس از اولی، سوم پس از دومی، ...؛ آخرین عدد برای

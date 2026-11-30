@@ -1,17 +1,16 @@
 """
-آزمون‌های ه۵: فرستنده‌ی کاوه‌نگار با انتقال ساختگی (هیچ آزمونی به اینترنت نمی‌رود)، حساب پیامک در پنل کارکنان،
+آزمون‌های ه۵: ورود با کاوه‌نگار مشترک هسته و انتقال ساختگی (هیچ آزمونی به اینترنت نمی‌رود؛ خود کلاینت در
+integrations/providers/kavenegar/tests آزموده می‌شود)، حساب پیامک در پنل کارکنان،
 معمای محاسباتی و فاصله‌ی فزاینده‌ی کدها.
 """
-import io
 import json
 import logging
 import time
-import urllib.error
 from datetime import timedelta
 from unittest import mock
 
 from django.core.cache import cache
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -24,9 +23,9 @@ from integrations.crypto import encrypt_json
 from integrations.models import IntegrationCall, IntegrationConfig
 from settings_core.google_drive_client import encrypt_secret
 
-from . import kavenegar
-from .integration import mask_mobile
-from .kavenegar import HttpTransport, KavenegarClient, KavenegarError
+from integrations.providers.kavenegar import client as kavenegar_client
+from integrations.providers.kavenegar.client import KavenegarError
+from integrations.providers.kavenegar.services import mask_mobile
 from .models import LoginCode, PortalSmsAccount, SubscriberAccount
 from .pow import make_challenge, solve
 from .test_login import CHALLENGE, REQUEST, VERIFY, solved
@@ -54,7 +53,7 @@ class FakeTransport:
 
 
 def use_transport(test, transport):
-    patcher = mock.patch.object(kavenegar, 'get_transport', return_value=transport)
+    patcher = mock.patch.object(kavenegar_client, 'get_transport', return_value=transport)
     patcher.start()
     test.addCleanup(patcher.stop)
     return transport
@@ -148,7 +147,7 @@ class KavenegarLoginTests(TestCase):
 
     def test_bad_service_address_is_clean_failure(self):
         configure_account()
-        patcher = mock.patch.object(kavenegar, 'get_transport', side_effect=ValueError('https only'))
+        patcher = mock.patch.object(kavenegar_client, 'get_transport', side_effect=ValueError('https only'))
         patcher.start()
         self.addCleanup(patcher.stop)
         with self.assertLogs('energy_portal', level='ERROR'):
@@ -172,83 +171,7 @@ class KavenegarLoginTests(TestCase):
 
     def test_real_transport_refused_in_tests(self):
         with self.assertRaises(RuntimeError):
-            kavenegar.get_transport()
-
-
-# ---------------------------------------------------------------- انتقال HTTP و کلاینت
-
-class _Resp(io.BytesIO):
-    def __init__(self, status, body: bytes):
-        super().__init__(body)
-        self.status = status
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-
-class KavenegarTransportTests(SimpleTestCase):
-    def transport(self, opener_result=None, opener_error=None):
-        transport = HttpTransport('https://api.example.test/v1')
-        opener = mock.Mock()
-        if opener_error:
-            opener.open.side_effect = opener_error
-        else:
-            opener.open.return_value = opener_result
-        transport._opener = opener
-        return transport, opener
-
-    def test_https_only(self):
-        with self.assertRaises(ValueError):
-            HttpTransport('http://api.kavenegar.com/v1')
-
-    def test_post_form_with_key_in_path(self):
-        body = json.dumps({'return': {'status': 200}, 'entries': [{'messageid': 1}]}).encode()
-        transport, opener = self.transport(_Resp(200, body))
-        KavenegarClient('K/EY+1', transport).lookup('09171234567', 'tpl', '123456')
-        req = opener.open.call_args[0][0]
-        self.assertEqual(req.get_method(), 'POST')
-        self.assertEqual(req.full_url, 'https://api.example.test/v1/K%2FEY%2B1/verify/lookup.json')
-        self.assertIn(b'token=123456', req.data)
-        self.assertIn(b'template=tpl', req.data)
-
-    def test_error_status_from_body_or_http(self):
-        body = json.dumps({'return': {'status': 418, 'message': 'x'}, 'entries': None}).encode()
-        transport, _ = self.transport(_Resp(418, body))
-        with self.assertRaises(KavenegarError) as ctx:
-            KavenegarClient('k', transport).lookup('09171234567', 'tpl', '1')
-        self.assertEqual(ctx.exception.code, 'KAVENEGAR_418')
-        http_error = urllib.error.HTTPError('u', 502, 'bad', {}, io.BytesIO(b'<html>gateway</html>'))
-        transport, _ = self.transport(opener_error=http_error)
-        with self.assertRaises(KavenegarError) as ctx:
-            KavenegarClient('k', transport).lookup('09171234567', 'tpl', '1')
-        self.assertEqual(ctx.exception.code, 'KAVENEGAR_502')
-
-    def test_network_and_bad_responses(self):
-        cases = (
-            (None, urllib.error.URLError('down'), 'NETWORK_ERROR'),
-            (None, TimeoutError(), 'NETWORK_ERROR'),
-            (_Resp(200, b'not json'), None, 'BAD_RESPONSE'),
-            (_Resp(200, b'[]'), None, 'BAD_RESPONSE'),
-            (_Resp(200, b'{"return": {"status": "200"}}'), None, 'BAD_RESPONSE'),
-            (_Resp(200, b'x' * (2 * 1024 * 1024 + 10)), None, 'BAD_RESPONSE'),
-        )
-        for result, error, expected in cases:
-            transport, _ = self.transport(result, error)
-            with self.assertRaises(KavenegarError) as ctx:
-                KavenegarClient('secret-key', transport).lookup('09171234567', 'tpl', '1')
-            self.assertEqual(ctx.exception.code, expected)
-            self.assertNotIn('secret-key', str(ctx.exception))
-
-    def test_remain_credit(self):
-        body = json.dumps({'return': {'status': 200}, 'entries': {'remaincredit': 2500000}}).encode()
-        transport, _ = self.transport(_Resp(200, body))
-        self.assertEqual(KavenegarClient('k', transport).remain_credit(), 2500000)
-        transport, _ = self.transport(_Resp(200, json.dumps({'return': {'status': 200}, 'entries': {}}).encode()))
-        with self.assertRaises(KavenegarError):
-            KavenegarClient('k', transport).remain_credit()
+            kavenegar_client.get_transport()
 
 
 # ---------------------------------------------------------------- معمای محاسباتی و فاصله‌ی فزاینده

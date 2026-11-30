@@ -5,6 +5,7 @@ API پرتال مشترکین (api/portal/).
 - بقیه‌ی مسیرها فقط با نشست مشترک (SubscriberTokenAuthentication)؛ JWT کارمند اینجا پذیرفته نیست.
 - همه‌ی پاسخ‌ها no-store هستند تا داده‌ی مشترک در کش مرورگر یا واسطه نماند.
 """
+from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import AllowAny
@@ -13,10 +14,12 @@ from rest_framework.throttling import BaseThrottle, SimpleRateThrottle
 from rest_framework.views import APIView
 
 from accounts.audit_utils import log_audit_event
-from energy import services
+from energy import conf, services
 from energy.karvar import KarvarError
 from energy.karvar.normalize import normalize_mobile, normalize_otp
 from energy.views import karvar_error_response
+from settings_core.mobile_release import get_apk_dir, is_safe_filename
+from settings_core.mobile_views import MobileFileDownloadView
 
 from . import enrollment
 from .auth import IsSubscriber, SubscriberTokenAuthentication
@@ -73,6 +76,10 @@ class KarvarOtpThrottle(_PortalThrottle):
     scope, rate = 'portal_karvar_otp', '10/min'
 
 
+class PortalApkThrottle(_PortalThrottle):
+    scope, rate = 'portal_apk', '30/hour'
+
+
 # ---------------------------------------------------------------- پایه
 
 class PortalAPIView(APIView):
@@ -105,6 +112,38 @@ def _mobile(request):
         return normalize_mobile(raw) or None
     except ValueError:
         return None
+
+
+# ---------------------------------------------------------------- پیکربندی و اپ
+
+def _portal_apk_published() -> bool:
+    name = conf.get('PORTAL_ANDROID_APK_FILE') or ''
+    return is_safe_filename(name) and name.endswith('.apk') and (get_apk_dir() / name).is_file()
+
+
+class PortalConfigView(PortalAPIView):
+    """
+    پیکربندی عمومی پرتال مشترکین. پیوند اپ اندروید فقط نشانی دانلود خود پرتال است و فقط وقتی APK منتشر شده؛
+    نشانی دلخواه از تنظیمات پذیرفته نمی‌شود تا صفحه‌ی ورود هرگز مشترک را به فایل بیرونی نفرستد.
+    """
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [PortalReadThrottle]
+
+    def get(self, request):
+        url = reverse('portal_android_apk') if _portal_apk_published() else ''
+        return Response({'android_download_url': url})
+
+
+class PortalApkDownloadView(MobileFileDownloadView):
+    """
+    دریافت APK پرتال مشترکین (MEDIA_ROOT/mobile/apk/<PORTAL_ANDROID_APK_FILE>) روی دامنه‌ی پرتال، که فقط
+    api/portal/ را می‌پذیرد. بررسی نام و مسیر همان نمای دانلود هسته است؛ سقف جدا چون هر پاسخ چند مگابایت است.
+    """
+    throttle_classes = [PortalApkThrottle]
+
+    def get(self, request):
+        return super().get(request, 'apk', conf.get('PORTAL_ANDROID_APK_FILE') or '')
 
 
 # ---------------------------------------------------------------- ورود

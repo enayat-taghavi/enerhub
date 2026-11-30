@@ -353,6 +353,9 @@ DEFAULT_CORS_ALLOWED_ORIGINS = [
 _env_cors_origins = os.environ.get('DJANGO_CORS_ALLOWED_ORIGINS')
 if _env_cors_origins:
     CORS_ALLOWED_ORIGINS = [o.strip() for o in _env_cors_origins.split(',') if o.strip()]
+    for _mobile_origin in ('capacitor://localhost', 'https://localhost'):
+        if _mobile_origin not in CORS_ALLOWED_ORIGINS:
+            CORS_ALLOWED_ORIGINS.append(_mobile_origin)
 else:
     CORS_ALLOWED_ORIGINS = list(DEFAULT_CORS_ALLOWED_ORIGINS)
 

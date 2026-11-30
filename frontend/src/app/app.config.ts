@@ -1,8 +1,7 @@
-import { ApplicationConfig, provideZoneChangeDetection, provideBrowserGlobalErrorListeners, isDevMode, provideAppInitializer, ErrorHandler, inject } from '@angular/core';
+import { ApplicationConfig, provideZoneChangeDetection, provideBrowserGlobalErrorListeners, provideAppInitializer, ErrorHandler, inject } from '@angular/core';
 import { ActivatedRouteSnapshot, provideRouter, RouteReuseStrategy, withViewTransitions } from '@angular/router';
 import { IMAGE_LOADER, ImageLoaderConfig } from '@angular/common';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { provideServiceWorker } from '@angular/service-worker';
 import { firstValueFrom, of, catchError, timeout } from 'rxjs';
 
 import { routes } from './app.routes';
@@ -18,6 +17,7 @@ import { CacheWarmupService } from './core/services/cache-warmup.service';
 import { ConfigApiService } from './core/api/config-api.service';
 import { resolveServerUrl } from './core/platform/server-origin';
 import { isNativePlatform } from './core/platform/platform';
+import { provideAppServiceWorker } from './core/platform/web-update.service';
 
 /** مسیر اصلی (بدون query و fragment) از ریشهٔ snapshot تا عمیق‌ترین فرزند. */
 function primaryPath(snapshot: ActivatedRouteSnapshot | null): string {
@@ -58,15 +58,7 @@ export const appConfig: ApplicationConfig = {
       : []),
     { provide: ErrorHandler, useClass: GlobalErrorHandler },
     { provide: RouteReuseStrategy, useClass: CustomRouteReuseStrategy },
-    provideServiceWorker('ngsw-worker.js', {
-      // 'registerWhenStable:30000' یعنی تا پایدار شدن برنامه (حداکثر ۳۰ ثانیه)
-      // هیچ چیزی کش نمی‌شود. برای یک PWA انبارگردانی که کاربر بلافاصله پس از
-      // نصب ممکن است وارد محیط بدون شبکه شود، این پنجره خطرناک است: اگر در آن
-      // فاصله اتصال قطع شود، پوسته برنامه هرگز کش نمی‌شود و دفعه بعد به‌جای
-      // حالت آفلاین، صفحه خطای مرورگر بالا می‌آید.
-      enabled: !isDevMode() && !isNativePlatform(),
-      registrationStrategy: 'registerImmediately'
-    }),
+    provideAppServiceWorker(),
     provideAppInitializer(() => {
       OfflineSyncService.getInstance().initialize();
       // ص۵ طرح ۲.۵: پیش‌خوانی کش GET ماژول‌ها بعد از ورود، برگشت اتصال و بروزرسانی عمیق

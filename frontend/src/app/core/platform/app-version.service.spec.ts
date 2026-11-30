@@ -162,7 +162,7 @@ describe('AppVersionService & version comparison', () => {
   it('6-b. should compare the installed APK version, not the live-updated bundle version', async () => {
     setNativeStub('android');
     (globalThis as any).Capacitor.Plugins = {
-      App: { getInfo: vi.fn().mockResolvedValue({ version: '1.0.0', build: '10000' }) },
+      App: { getInfo: vi.fn().mockResolvedValue({ version: '0.9.0', build: '900' }) },
     };
     const service = TestBed.inject(AppVersionService);
 

@@ -54,6 +54,8 @@ DEFAULTS = {
     'ENERGY_PORTAL_COMPANY': '',
     # سقف ثبت اشتراک (submit-key، هر کدام یک پیامک کاروران) در ۲۴ ساعت برای هر حساب مشترک
     'PORTAL_SUBMIT_DAILY_PER_ACCOUNT': 5,
+    # نام فایل APK اپ اندروید پرتال زیر MEDIA_ROOT/mobile/apk/ (پیوند صفحه‌ی ورود فقط وقتی این فایل هست)
+    'PORTAL_ANDROID_APK_FILE': 'enerhub-portal.apk',
 }
 
 

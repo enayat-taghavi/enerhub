@@ -232,7 +232,78 @@
                   "inlineCritical": false
                 },
                 "fonts": false
-              }
+              },
+              "serviceWorker": "src/app/modules/energy/portal/ngsw-config.json"
+            },
+            "mobile": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "700kB",
+                  "maximumError": "900kB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
+                "fonts": false
+              },
+              "serviceWorker": false,
+              "outputPath": "dist-mobile/portal",
+              "index": {
+                "input": "src/app/modules/energy/portal/index.mobile.html",
+                "output": "index.html"
+              },
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/app/modules/energy/portal/environments/environment.mobile.ts"
+                }
+              ]
+            },
+            "mobile-test": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "700kB",
+                  "maximumError": "900kB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
+                "fonts": false
+              },
+              "serviceWorker": false,
+              "outputPath": "dist-mobile/portal",
+              "index": {
+                "input": "src/app/modules/energy/portal/index.mobile-test.html",
+                "output": "index.html"
+              },
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/app/modules/energy/portal/environments/environment.mobile-test.ts"
+                }
+              ]
             },
             "development": {
               "optimization": false,

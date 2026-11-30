@@ -6,8 +6,8 @@ import { environment } from '../../../../environments/environment';
 import { PortalSession } from './portal-session';
 
 const PORTAL_API = `${environment.apiUrl}/portal/`;
-/** ورود بی‌توکن است؛ ۴۰۱ نمی‌دهد و نشست را هم نمی‌بندد */
-const PUBLIC_API = [`${PORTAL_API}auth/request-code/`, `${PORTAL_API}auth/verify-code/`];
+/** ورود و پیکربندی بی‌توکن است؛ ۴۰۱ نمی‌دهد و نشست را هم نمی‌بندد */
+const PUBLIC_API = [`${PORTAL_API}config/`, `${PORTAL_API}auth/request-code/`, `${PORTAL_API}auth/verify-code/`];
 
 /**
  * آدرس برگشت پس از ورود: فقط صفحه‌های خود پرتال (جلوی هدایت باز به بیرون).

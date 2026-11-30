@@ -29,6 +29,7 @@ module.exports = {
       // کامپوننت‌های مشترکی که پرتال به کار می‌برد
       '../../../shared/components/action-button/*.ts',
       '../../../shared/components/loading-skeleton/*.ts',
+      '../../../shared/components/web-update-bar/*.ts',
     ],
   },
   theme: {

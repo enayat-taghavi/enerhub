@@ -20,10 +20,12 @@ if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
   process.exit(1);
 }
 
-const sourceDir = path.join(frontDir, 'dist-mobile', 'warehouse-app', 'browser');
+const projIdx = process.argv.indexOf('--project');
+const project = projIdx > -1 && process.argv[projIdx + 1] ? process.argv[projIdx + 1].trim() : 'warehouse-app';
+const sourceDir = path.join(frontDir, 'dist-mobile', project, 'browser');
 if (!fs.existsSync(sourceDir)) {
   console.error(`Source build directory does not exist: ${sourceDir}`);
-  console.error('Run the mobile build first: npm run build:mobile');
+  console.error(project === 'portal' ? 'Run the mobile build first: npm run build:portal-mobile' : 'Run the mobile build first: npm run build:mobile');
   process.exit(1);
 }
 
@@ -36,7 +38,8 @@ if (!fs.existsSync(indexHtml)) {
 const bundlesDir = path.join(frontDir, 'dist-mobile', 'bundles');
 fs.mkdirSync(bundlesDir, { recursive: true });
 
-const targetZip = path.join(bundlesDir, `${version}.zip`);
+const bundlePrefix = project === 'warehouse-app' ? '' : `${project}-`;
+const targetZip = path.join(bundlesDir, `${bundlePrefix}${version}.zip`);
 
 console.log(`Zipping mobile assets from ${sourceDir}...`);
 const zip = new AdmZip();

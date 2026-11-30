@@ -44,4 +44,5 @@ export const PORTAL_ICONS = {
   error: STATUS_ICONS.error,
   warning: STATUS_ICONS.warning,
   next: 'chevron-left',
+  download: 'download',
 } as const satisfies Record<string, IconName>;

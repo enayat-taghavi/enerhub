@@ -1,6 +1,6 @@
 /**
- * Environment — Mobile Production (soft.comanage.ir)
- * در زمان build نهایی اپ موبایل استفاده می‌شود
+ * Environment — Mobile Production (panel.enerhub.ir)
+ * در زمان build نهایی اپ موبایل پنل کارکنان استفاده می‌شود
  */
 
 export const environment = {
@@ -10,6 +10,6 @@ export const environment = {
   useMockData: false,
   // Local-First شمارش: false = برگشت فوری به مسیر سرور-محور قبلی (feature flag)
   useLocalFirstCounting: true,
-  serverOrigin: 'https://soft.comanage.ir',
+  serverOrigin: 'https://panel.enerhub.ir',
   appChannel: 'direct',
 };

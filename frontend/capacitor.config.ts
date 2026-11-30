@@ -1,11 +1,11 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 /**
- * پیکربندی Capacitor برای اپ موبایل CoManage.
+ * پیکربندی Capacitor برای اپ موبایل پنل کارکنان انرهاب.
  *
- * هشدار حیاتی (AGENTS §10 و بند ۴-د طرح):
+ * هشدار حیاتی:
  * مقادیر زیر پس از اولین انتشار دائمی و تغییرناپذیر هستند:
- * - appId: 'ir.comanage.soft'
+ * - appId: 'ir.enerhub.panel'
  * - server.androidScheme: 'https'
  * - server.hostname: 'localhost'
  *
@@ -13,8 +13,8 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * و دسترسی به پایگاه‌داده آفلاین کاربر (IndexedDB/Dexie) و localStorage را برای همیشه از بین می‌برد.
  */
 const config: CapacitorConfig = {
-  appId: 'ir.comanage.soft',
-  appName: 'CoManage',
+  appId: 'ir.enerhub.panel',
+  appName: 'انرهاب',
   webDir: 'dist-mobile/warehouse-app/browser',
   server: {
     androidScheme: 'https',

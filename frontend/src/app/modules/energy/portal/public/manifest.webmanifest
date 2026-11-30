@@ -1,0 +1,40 @@
+{
+  "name": "انرهاب — پرتال مشترکین",
+  "short_name": "انرهاب",
+  "description": "پرتال مشترکین انرهاب: ثبت اشتراک گاز در طرح بهینه‌سازی مصرف و دیدن وضعیت آن",
+  "dir": "rtl",
+  "lang": "fa",
+  "theme_color": "#1e449c",
+  "background_color": "#eef3fc",
+  "display": "standalone",
+  "scope": "/",
+  "start_url": "/",
+  "id": "/",
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

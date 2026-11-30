@@ -66,6 +66,11 @@ function syncAppVersion(root) {
   if (writeIfChanged(tsFile, renderAppVersionTs(version))) changed.push(tsFile);
   const propsFile = path.join(root, 'android', 'app', 'version.properties');
   if (writeIfChanged(propsFile, renderVersionProperties(version))) changed.push(propsFile);
+  const portalMobileDir = path.join(root, 'portal-mobile');
+  if (fs.existsSync(path.join(portalMobileDir, 'capacitor.config.ts'))) {
+    const portalProps = path.join(portalMobileDir, 'android', 'app', 'version.properties');
+    if (writeIfChanged(portalProps, renderVersionProperties(version))) changed.push(portalProps);
+  }
   return { version, versionCode: versionCodeOf(version), changed };
 }
 

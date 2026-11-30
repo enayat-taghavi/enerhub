@@ -82,6 +82,16 @@
       }
     </section>
 
+    @if (showAndroidDownload()) {
+      <p class="mt-4 text-center">
+        <a [href]="androidDownloadUrl()" download rel="noopener" data-testid="android-app-download"
+           class="inline-flex items-center gap-1.5 min-h-[44px] text-sm font-bold text-brand-700 hover:text-brand-800 underline underline-offset-4 py-2 px-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <svg [appIcon]="icons.download" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
+          دریافت اپ اندروید
+        </a>
+      </p>
+    }
+
     <p class="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-fg-muted">
       <svg [appIcon]="icons.secure" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"></svg>
       {{ brand }} — بهینه‌سازی مصرف گاز

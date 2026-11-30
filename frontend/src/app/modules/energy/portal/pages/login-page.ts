@@ -1,8 +1,9 @@
-import { Component, ElementRef, Injector, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, OnInit, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { ActionButtonComponent } from '../../../../shared/components/action-button/action-button.component';
 import { SvgIconDirective } from '../../../../shared/icons/svg-icon.directive';
 import { BRANDING } from '../../../../core/branding';
+import { isNativePlatform } from '../../../../core/platform/platform';
 import { faDigits } from '../../../../core/utils/date-utils';
 import { PortalApiService, PortalError, readPortalError } from '../../api/portal-api.service';
 import { digitsOnly, faNumber, toIranMobile } from '../../energy-format';
@@ -13,6 +14,8 @@ import { portalReturnUrl } from '../portal-auth';
 
 /** طول کد ورود (CODE_LENGTH در energy_portal/login.py) */
 export const LOGIN_CODE_LENGTH = 6;
+/** نشانی دانلود APK پرتال روی سرور خودمان (api/portal/app/android/) */
+const PORTAL_APK_PATH = '/api/portal/app/android/';
 
 /** ورود مشترک: موبایل، سپس کد ۶ رقمی پیامک */
 @Component({
@@ -20,7 +23,7 @@ export const LOGIN_CODE_LENGTH = 6;
   imports: [ActionButtonComponent, SvgIconDirective],
   templateUrl: './login-page.html',
 })
-export class PortalLoginPage {
+export class PortalLoginPage implements OnInit {
   private api = inject(PortalApiService);
   private session = inject(PortalSession);
   private router = inject(Router);
@@ -40,6 +43,7 @@ export class PortalLoginPage {
   readonly error = signal<PortalError | null>(null);
   readonly fieldError = signal('');
   readonly notice = signal('');
+  readonly androidDownloadUrl = signal('');
   /** موبایل یکسان‌شده‌ای که کد برایش فرستاده شد */
   readonly sentTo = signal('');
   readonly sentToText = computed(() => faDigits(this.sentTo()));
@@ -47,6 +51,34 @@ export class PortalLoginPage {
 
   private readonly mobileInput = viewChild<ElementRef<HTMLInputElement>>('mobileInput');
   private readonly codeInput = viewChild<ElementRef<HTMLInputElement>>('codeInput');
+
+  ngOnInit(): void {
+    if (this.isAndroidBrowser()) {
+      this.api.config().subscribe({
+        next: (cfg) => {
+          const url = typeof cfg?.android_download_url === 'string' ? cfg.android_download_url.trim() : '';
+          // فقط نشانی دانلود خود پرتال (هم‌مبدأ)؛ هیچ پیوند بیرونی پذیرفته نمی‌شود
+          if (url === PORTAL_APK_PATH) {
+            this.androidDownloadUrl.set(url);
+          }
+        },
+        error: () => {
+          // خطای پیکربندی دانلود اپ نباید مانع ورود مشترک شود
+        },
+      });
+    }
+  }
+
+  isAndroidBrowser(): boolean {
+    if (isNativePlatform() || typeof navigator === 'undefined') {
+      return false;
+    }
+    return /Android/i.test(navigator.userAgent || '');
+  }
+
+  showAndroidDownload(): boolean {
+    return this.isAndroidBrowser() && this.androidDownloadUrl().length > 0;
+  }
 
   onMobileInput(value: string): void {
     this.mobile.set(value);

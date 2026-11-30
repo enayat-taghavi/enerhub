@@ -42,7 +42,7 @@ app.use(backendProxy);
 app.use(express.static(DIST_DIR, {
   maxAge: '1d',
   setHeaders: (res, filePath) => {
-    if (filePath.endsWith('index.html') || filePath.endsWith('ngsw.json') || filePath.endsWith('manifest.webmanifest')) {
+    if (filePath.endsWith('index.html') || filePath.endsWith('ngsw.json') || filePath.endsWith('manifest.webmanifest') || filePath.endsWith('ngsw-worker.js') || filePath.endsWith('safety-worker.js')) {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     } else if (filePath.match(/\.[0-9a-fA-Z]{8,}\.(js|css)$/) || filePath.match(/chunk-[a-zA-Z0-9_-]+\.js$/)) {
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');

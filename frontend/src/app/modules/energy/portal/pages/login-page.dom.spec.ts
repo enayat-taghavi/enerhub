@@ -40,6 +40,7 @@ describe('PortalLoginPage (mobile, then SMS code)', () => {
 
   beforeEach(() => {
     api = {
+      config: vi.fn().mockReturnValue(of({ android_download_url: '' })),
       requestCode: vi.fn().mockReturnValue(of({ expires_in: 120, resend_in: 120 })),
       verifyCode: vi.fn().mockReturnValue(of({ token: 'tok', expires_at: '', account: { mobile: '09171234567' } })),
     };
@@ -121,5 +122,39 @@ describe('PortalLoginPage (mobile, then SMS code)', () => {
     await submit('mobile-form');
     expect(q('mobile-form')).not.toBeNull();
     expect(q('login-error')?.textContent).toContain('سقف درخواست کد');
+  });
+
+  it('8. shows Android download link only on Android browser when configured, never inside native app', async () => {
+    const uaSpy = vi.spyOn(navigator, 'userAgent', 'get');
+    api['config'].mockReturnValue(of({ android_download_url: '/api/portal/app/android/' }));
+
+    // Desktop browser: hidden
+    uaSpy.mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+    await render();
+    expect(q('android-app-download')).toBeNull();
+
+    // Android browser: shown with configured href
+    uaSpy.mockReturnValue('Mozilla/5.0 (Linux; Android 14; Pixel 7)');
+    await render();
+    const link = q('android-app-download') as HTMLAnchorElement | null;
+    expect(link).not.toBeNull();
+    expect(link?.getAttribute('href')).toBe('/api/portal/app/android/');
+    expect(link?.textContent).toContain('دریافت اپ اندروید');
+
+    // Inside native Capacitor Android app: hidden
+    (globalThis as any).Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android' };
+    try {
+      await render();
+      expect(q('android-app-download')).toBeNull();
+    } finally {
+      delete (globalThis as any).Capacitor;
+    }
+  });
+
+  it('9. never shows an external download link, even on Android', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14; Pixel 7)');
+    api['config'].mockReturnValue(of({ android_download_url: 'https://evil.example/app.apk' }));
+    await render();
+    expect(q('android-app-download')).toBeNull();
   });
 });

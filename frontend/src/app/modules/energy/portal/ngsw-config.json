@@ -1,0 +1,30 @@
+{
+  "$schema": "../../../../../node_modules/@angular/service-worker/config/schema.json",
+  "index": "/index.html",
+  "navigationUrls": [
+    "/**",
+    "!/**/*.*",
+    "!/api/**",
+    "!/media/**",
+    "!/ws/**"
+  ],
+  "assetGroups": [
+    {
+      "name": "app",
+      "installMode": "prefetch",
+      "resources": {
+        "files": [
+          "/index.html",
+          "/manifest.webmanifest",
+          "/enerhub-symbol.svg",
+          "/enerhub-logo.svg",
+          "/*.css",
+          "/*.js",
+          "/fonts/vazirmatn/*.woff2",
+          "/icons/icon-*.png",
+          "/icons/apple-touch-icon-*.png"
+        ]
+      }
+    }
+  ]
+}

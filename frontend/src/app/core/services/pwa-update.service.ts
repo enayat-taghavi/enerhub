@@ -1,14 +1,15 @@
-import { Injectable, inject, signal, NgZone, OnDestroy } from '@angular/core';
+import { Injectable, NgZone, inject, signal } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
-import { Subscription, interval, fromEvent } from 'rxjs';
 import { ToastService } from '../../shared/components/toast/toast.component';
 import { ConfirmDialogService } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { NetworkStatusService } from './network-status.service';
 import { USER_FILE_CACHE_NAMES } from './offline/viewed-file-cache';
+import { WebUpdateService } from '../platform/web-update.service';
 
 @Injectable({ providedIn: 'root' })
-export class PwaUpdateService implements OnDestroy {
+export class PwaUpdateService {
   private swUpdate = inject(SwUpdate);
+  private webUpdate = inject(WebUpdateService);
   private toast = inject(ToastService);
   private confirmDialog = inject(ConfirmDialogService);
   private ngZone = inject(NgZone);
@@ -20,184 +21,80 @@ export class PwaUpdateService implements OnDestroy {
   private isManualUpdateInProgress = false;
 
   /** نسخهٔ تازه دانلود شده و آمادهٔ فعال‌سازی است */
-  public readonly updateReady = signal(false);
+  public readonly updateReady = this.webUpdate.updateReady;
 
   /** کاربر نوار نسخهٔ تازه را با «بعداً» بسته است (نشان کوچک در منوی کاربر می‌ماند) */
-  public readonly updateDismissed = signal(false);
+  public readonly updateDismissed = this.webUpdate.updateDismissed;
 
   /** نسخهٔ تازه پیدا شده و فایل‌هایش در حال دریافت است (از VERSION_DETECTED تا آماده یا ناموفق شدن) */
-  public readonly updateDownloading = signal(false);
+  public readonly updateDownloading = this.webUpdate.updateDownloading;
 
   /** درصد دریافت فایل‌های نسخهٔ تازه؛ null یعنی هنوز معلوم نیست */
-  public readonly updateProgress = signal<number | null>(null);
+  public readonly updateProgress = this.webUpdate.updateProgress;
 
   /** کاربر هنگام دریافت پس‌زمینه «بروزرسانی» زده است: پس از آماده شدن خودکار فعال شود */
   private applyWhenReady = false;
-  private progressTimer: ReturnType<typeof setInterval> | null = null;
-
-  private subs: Subscription[] = [];
-  private periodicTimer: any = null;
 
   /**
    * مقداردهی اولیه و رجیستر کردن شنوندگان سراسری PWA
    */
   public init(): void {
-    if (!this.swUpdate.isEnabled) {
+    if (!this.webUpdate.isEnabled) {
       console.log('[PwaUpdate] سرویس‌ورکر فعال نیست (محیط توسعه یا مرورگر پشتیبانی نمی‌کند).');
       return;
     }
 
-    // ۱. گوش دادن به رویدادهای نسخهٔ تازه: «در حال دریافت» و «آماده» در نوار پایین صفحه (UpdateBarComponent)
-    const versionSub = this.swUpdate.versionUpdates.subscribe((evt) => {
-      if (evt.type === 'VERSION_DETECTED') {
-        this.startDownloadTracking(evt.version.hash);
-      } else if (evt.type === 'VERSION_READY') {
-        this.stopDownloadTracking();
-        this.ngZone.run(() => {
-          this.updateReady.set(true);
-          this.updateDismissed.set(false);
-        });
+    this.webUpdate.init({
+      shouldBackgroundCheck: () => {
+        const net = NetworkStatusService.getInstance();
+        return net.isBrowserOnline && !net.isServerUnreachable;
+      },
+      onVersionReady: () => {
         if (this.applyWhenReady) {
           this.applyWhenReady = false;
           void this.applyUpdate();
         }
-      } else if (evt.type === 'VERSION_INSTALLATION_FAILED') {
-        this.stopDownloadTracking();
+      },
+      onVersionFailed: () => {
         if (this.applyWhenReady) {
           this.applyWhenReady = false;
           this.toast.show('error', 'دریافت نسخهٔ جدید کامل نشد. دوباره «بروزرسانی» را بزنید.');
         }
-      }
+      },
+      onUnrecoverable: async (reason) => {
+        console.error('[PwaUpdate] 🚨 وضعیت غیرقابل بازیابی کش شناسایی شد:', reason);
+        const confirmed = await this.confirmDialog.open({
+          title: 'نیاز به نوسازی کش سامانه',
+          message: 'به دلیل انتشار نسخه جدید سرور، کش محلی با اختلال مواجه شده است. لطفاً برای عملکرد صحیح، کش برنامه را بازنشانی فرمایید.',
+          confirmText: 'بازنشانی و بارگذاری مجدد',
+          type: 'danger'
+        });
+
+        if (confirmed) {
+          await this.hardResetCache();
+        }
+      },
     });
-    this.subs.push(versionSub);
-
-    // ۲. مدیریت وضعیت غیرقابل بازیابی (Unrecoverable State) جهت جلوگیری از صفحه سفید مرگ
-    const unrecSub = this.swUpdate.unrecoverable.subscribe(async (evt) => {
-      console.error('[PwaUpdate] 🚨 وضعیت غیرقابل بازیابی کش شناسایی شد:', evt.reason);
-      const confirmed = await this.confirmDialog.open({
-        title: 'نیاز به نوسازی کش سامانه',
-        message: 'به دلیل انتشار نسخه جدید سرور، کش محلی با اختلال مواجه شده است. لطفاً برای عملکرد صحیح، کش برنامه را بازنشانی فرمایید.',
-        confirmText: 'بازنشانی و بارگذاری مجدد',
-        type: 'danger'
-      });
-
-      if (confirmed) {
-        await this.hardResetCache();
-      }
-    });
-    this.subs.push(unrecSub);
-
-    // ۳. بررسی دوره‌ای هر یک ساعت (با تایمر خارج از زون جهت جلوگیری از مسدود شدن پایداری انگولار)
-    this.ngZone.runOutsideAngular(() => {
-      // بررسی اولیه پس از ۱۰ ثانیه از لود اولیه برنامه
-      setTimeout(() => this.backgroundCheck(), 10000);
-
-      // استعلام پس‌زمینه هر ۶۰ دقیقه
-      this.periodicTimer = setInterval(() => {
-        this.backgroundCheck();
-      }, 60 * 60 * 1000);
-    });
-
-    // ۴. بررسی استعلام به هنگام برگشت آنلاین بودن مرورگر
-    if (typeof window !== 'undefined') {
-      const onlineSub = fromEvent(window, 'online').subscribe(() => {
-        this.backgroundCheck();
-      });
-      this.subs.push(onlineSub);
-    }
   }
 
   /**
    * فعال‌سازی نسخهٔ آماده و بارگذاری دوبارهٔ صفحه (صف آفلاین در IndexedDB می‌ماند؛ کشی پاک نمی‌شود)
    */
-  public async applyUpdate(): Promise<void> {
-    try {
-      await this.swUpdate.activateUpdate();
-    } catch (err) {
-      console.error('[PwaUpdate] خطا در فعال‌سازی نسخه:', err);
-    }
-    window.location.reload();
+  public applyUpdate(): Promise<void> {
+    return this.webUpdate.applyUpdate();
   }
 
   /** بستن نوار نسخهٔ تازه تا وقتی کاربر از منو به‌روزرسانی کند */
   public dismissUpdate(): void {
-    this.updateDismissed.set(true);
+    this.webUpdate.dismissUpdate();
   }
 
-  /** نمایش «در حال دریافت نسخهٔ جدید» و پیگیری درصد آن تا آماده یا ناموفق شدن (بی‌سقف زمانی) */
   private startDownloadTracking(hash: string): void {
-    if (this.updateDownloading()) return;
-    this.ngZone.run(() => {
-      this.updateDownloading.set(true);
-      this.updateProgress.set(null);
-    });
-    if (typeof caches === 'undefined' || typeof fetch === 'undefined') return;
-    void this.trackDownloadProgress(hash);
+    this.webUpdate.startDownloadTracking(hash);
   }
 
   private stopDownloadTracking(): void {
-    if (this.progressTimer) {
-      clearInterval(this.progressTimer);
-      this.progressTimer = null;
-    }
-    this.ngZone.run(() => {
-      this.updateDownloading.set(false);
-      this.updateProgress.set(null);
-    });
-  }
-
-  /**
-   * درصد دریافت = فایل‌های رسیده در کش نسخهٔ تازه ÷ فایل‌های prefetch در ngsw.json.
-   * فقط می‌خواند؛ اگر ساختار کش ورکر عوض شود درصد نمایش داده نمی‌شود ولی نوار می‌ماند.
-   */
-  private async trackDownloadProgress(hash: string): Promise<void> {
-    let groups: { name: string; urls: number }[] = [];
-    try {
-      const res = await fetch(`/ngsw.json?ngsw-bypass=true&t=${Date.now()}`, { cache: 'no-store' });
-      const manifest = await res.json();
-      groups = (manifest?.assetGroups || [])
-        .filter((g: any) => g?.installMode === 'prefetch' && Array.isArray(g.urls))
-        .map((g: any) => ({ name: String(g.name), urls: g.urls.length }));
-    } catch {
-      return;
-    }
-    const total = groups.reduce((sum, g) => sum + g.urls, 0);
-    if (!total || !this.updateDownloading()) return;
-
-    const read = async () => {
-      try {
-        const names = await caches.keys();
-        let done = 0;
-        for (const g of groups) {
-          const name = names.find((n) => n.endsWith(`:${hash}:assets:${g.name}:cache`));
-          if (name) done += (await (await caches.open(name)).keys()).length;
-        }
-        const percent = Math.min(99, Math.floor((done * 100) / total));
-        if (this.updateDownloading()) {
-          this.ngZone.run(() => this.updateProgress.set(percent));
-        }
-      } catch {}
-    };
-    if (this.progressTimer) clearInterval(this.progressTimer);
-    this.ngZone.runOutsideAngular(() => {
-      this.progressTimer = setInterval(() => void read(), 1500);
-    });
-    void read();
-  }
-
-  /**
-   * استعلام آرام در پس‌زمینه بدون ایجاد مزاحمت برای کاربر
-   */
-  private async backgroundCheck(): Promise<void> {
-    try {
-      if (!this.swUpdate.isEnabled) return;
-      const net = NetworkStatusService.getInstance();
-      if (net.isBrowserOnline && !net.isServerUnreachable) {
-        await this.swUpdate.checkForUpdate();
-      }
-    } catch (err) {
-      console.warn('[PwaUpdate] Background check failed:', err);
-    }
+    this.webUpdate.stopDownloadTracking();
   }
 
   /**
@@ -393,15 +290,7 @@ export class PwaUpdateService implements OnDestroy {
    */
   public async hardResetCache(): Promise<void> {
     try {
-      if (typeof caches !== 'undefined') {
-        const keys = await caches.keys();
-        // copies of files the user has seen stay (offline reading); only app/SW caches are reset
-        await Promise.all(keys.filter((key) => !USER_FILE_CACHE_NAMES.includes(key)).map((key) => caches.delete(key)));
-      }
-      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((reg) => reg.unregister()));
-      }
+      await this.webUpdate.hardResetCache(USER_FILE_CACHE_NAMES, { reload: false });
       this.toast.show('success', 'کش محلی سامانه پاکسازی شد. در حال بارگذاری مجدد...');
       setTimeout(() => window.location.reload(), 800);
     } catch (err: any) {
@@ -410,9 +299,6 @@ export class PwaUpdateService implements OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.subs.forEach((sub) => sub.unsubscribe());
-    if (this.periodicTimer) {
-      clearInterval(this.periodicTimer);
-    }
+    this.webUpdate.ngOnDestroy();
   }
 }

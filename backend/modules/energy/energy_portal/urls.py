@@ -3,6 +3,8 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path('config/', views.PortalConfigView.as_view(), name='portal_config'),
+    path('app/android/', views.PortalApkDownloadView.as_view(), name='portal_android_apk'),
     path('auth/challenge/', views.ChallengeView.as_view(), name='portal_challenge'),
     path('auth/request-code/', views.RequestCodeView.as_view(), name='portal_request_code'),
     path('auth/verify-code/', views.VerifyCodeView.as_view(), name='portal_verify_code'),
